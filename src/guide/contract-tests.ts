@@ -128,7 +128,7 @@ ${agent.reviewInputs}With the file-writing tool, write
 frontmatter, if present, then these task instructions:
 
 "Review uncommitted changes and new files in {ABSOLUTE WORKTREE PATH} against base
-{BASE BRANCH}. Read the contract at {ABSOLUTE CONTRACT PATH} first. These are failing
+{BASE BRANCH}. Read the contract at ${agent.reviewContract} first. These are failing
 acceptance tests written ahead of implementation. Check that they assert the design's
 behaviour, reject wrong implementations and avoid races and coupling to internals, following
 the repo's rules, including path-scoped rules (such as \`.claude/rules/\`) covering the changed

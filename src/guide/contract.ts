@@ -115,7 +115,7 @@ ${agent.reviewInputs}With the file-writing tool, write \`<review-directory>/prom
 2. These task instructions:
 
    "Review uncommitted changes and new files in {ABSOLUTE WORKTREE PATH} against base
-   {BASE BRANCH}. Read the contract at {ABSOLUTE CONTRACT PATH} first. ${agent.reviewLimits}
+   {BASE BRANCH}. Read the contract at ${agent.reviewContract} first. ${agent.reviewLimits}
    The author already ran the checks. Check the
    contract and repo rules, including path-scoped rules (such as \`.claude/rules/\`) covering
    the changed files, and report every real defect with a file:line reference."

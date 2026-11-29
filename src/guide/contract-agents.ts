@@ -21,6 +21,8 @@ export interface ContractAgent {
   readonly reviewWhere: string;
   /** Steps between `mktemp -d` and writing prompt.md, set off by blank lines; empty for Codex. */
   readonly reviewInputs: string;
+  /** Where the review prompt tells the reviewer to read the contract. */
+  readonly reviewContract: string;
   /** The review prompt's sentence limiting what the reviewer may do. */
   readonly reviewLimits: string;
   /** The review command block, followed by what to do when it produces nothing. */
@@ -40,6 +42,7 @@ itself, so don't ask it to read either.`,
   reviewWhere:
     "Run it from the worktree root, where Codex\nloads AGENTS.md and its installed skills itself.",
   reviewInputs: "",
+  reviewContract: "{ABSOLUTE CONTRACT PATH}",
   reviewLimits: "Your sandbox is read-only; don't run tests or edit files.",
   reviewCommand: `\`\`\`sh
 codex exec --ephemeral --sandbox read-only -m "{REVIEW MODEL}" -c 'model_reasoning_effort="high"' -c 'service_tier="priority"' -o "{REVIEW DIR}/review.md" - < "{REVIEW DIR}/prompt.md"
@@ -63,15 +66,20 @@ worktree to the repo root, so don't ask it to read those.`,
   reviewWhere:
     "Run it from the worktree root, where agy\nloads GEMINI.md, AGENTS.md and `.agents/` itself.",
   reviewInputs: `
-The reviewer can't run shell commands, so save the changes for it with two more plain
+The reviewer can't run shell commands, so save the changes and the contract for it with three more plain
 commands, replacing \`{REVIEW DIR}\` with that printed absolute path:
 
 \`\`\`sh
 git diff HEAD --output="{REVIEW DIR}/changes.diff"
 git status --short --untracked-files=all > "{REVIEW DIR}/status.txt"
+cp "{ABSOLUTE CONTRACT PATH}" "{REVIEW DIR}/contract.md"
 \`\`\`
 
+The copy matters: print mode reads only the worktree and the review directory, and a read
+outside them waits for a permission prompt that never shows.
+
 `,
+  reviewContract: "<review-directory>/contract.md",
   // One line: the two templates indent the quoted prompt differently.
   reviewLimits:
     "The diff is in <review-directory>/changes.diff and new files are the ?? lines in <review-directory>/status.txt. Make no edits and run no shell commands, not even git: read files with your file tools. A refused edit or command ends this review.",

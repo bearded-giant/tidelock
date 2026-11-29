@@ -195,6 +195,18 @@ describe("installed guidance", () => {
     }
   });
 
+  it("has the agy reviewer read a copy of the contract inside the directory it may read", () => {
+    for (const topic of ["contract agy", "contract tests agy"] as const) {
+      const text = guideTopics[topic];
+      expect(text).toContain('cp "{ABSOLUTE CONTRACT PATH}" "{REVIEW DIR}/contract.md"');
+      expect(text).toContain("Read the contract at <review-directory>/contract.md first.");
+      expect(text).not.toContain("Read the contract at {ABSOLUTE CONTRACT PATH} first.");
+    }
+    for (const topic of ["contract", "contract tests"] as const) {
+      expect(guideTopics[topic]).toContain("Read the contract at {ABSOLUTE CONTRACT PATH} first.");
+    }
+  });
+
   it("names only commands and flags that the real command tree exposes", () => {
     const texts = [...Object.values(guideTopics), skillText];
     const flags = new Set(
