@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2] - 2026-11-29
+
+### Fixed
+
+- An agy reviewer no longer hangs waiting on a permission prompt. agy's print mode can only read the worktree and the directories passed with its add-dir flag, so `foreman guide contract agy` now copies the contract into the review directory and points the review prompt at the copy. The Codex templates keep the absolute path.
+- Command help text is provider-neutral, and the agy steer documentation matches what agy does.
+
 ## [0.4.1] - 2026-11-22
 
 ### Fixed
