@@ -75,17 +75,24 @@ const daemonEndpoint = (dataDir: string) =>
     if (existing !== null && tokenPattern.test(existing)) return pipe(existing);
     yield* fs.makeDirectory(dataDir, { recursive: true });
     const token = randomBytes(16).toString("hex");
-    if (existing !== null) {
-      // Unreadable as a token; replace it. No daemon can be listening on a name it never had.
-      yield* fs.writeFileString(file, token);
-      return pipe(token);
-    }
-    // wx: when two processes create it at once, the loser reads the winner's token.
-    const created = yield* fs.writeFileString(file, token, { flag: "wx" }).pipe(
-      Effect.as(true),
-      Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.succeed(false)),
+    // Write the token in full under a temporary name, then put it in place in one step, so no
+    // reader ever sees a created but still empty file.
+    const temporary = win32.join(dataDir, `daemon.pipe.${token}.tmp`);
+    yield* fs.writeFileString(temporary, token);
+    const place =
+      existing === null
+        ? // A hard link fails if the file exists: the process that lost the race reads the winner's.
+          fs
+            .link(temporary, file)
+            .pipe(Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.void))
+        : // Unreadable as a token; replace it. No daemon can be listening on a name it never had.
+          fs.rename(temporary, file);
+    yield* place.pipe(
+      // The link leaves the temporary name behind; after a rename it is already gone.
+      Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.ignore)),
     );
-    return pipe(created ? token : yield* read);
+    const placed = yield* read;
+    return pipe(placed);
   });
 
 export const windows: Platform = {

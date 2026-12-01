@@ -34,22 +34,24 @@ describe("platformFor", () => {
 
 describe("daemon endpoint", () => {
   // Files in memory: enough of a filesystem for the Windows pipe token.
-  const memoryFilesystem = (files: Map<string, string>) =>
+  // beforeLink stands in for another process acting between this one's read and its link.
+  const memoryFilesystem = (files: Map<string, string>, beforeLink = () => {}) =>
     FileSystem.layerNoop({
       makeDirectory: () => Effect.void,
-      readFileString: (file) => {
-        const text = files.get(file);
-        return text === undefined
-          ? Effect.fail(
-              PlatformError.systemError({
-                _tag: "NotFound",
-                module: "FileSystem",
-                method: "readFileString",
-                pathOrDescriptor: file,
-              }),
-            )
-          : Effect.succeed(text);
-      },
+      readFileString: (file) =>
+        Effect.suspend(() => {
+          const text = files.get(file);
+          return text === undefined
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: "readFileString",
+                  pathOrDescriptor: file,
+                }),
+              )
+            : Effect.succeed(text);
+        }),
       writeFileString: (file, text, options) =>
         Effect.suspend(() => {
           if (options?.flag === "wx" && files.has(file))
@@ -64,6 +66,27 @@ describe("daemon endpoint", () => {
           files.set(file, text);
           return Effect.void;
         }),
+      link: (from, to) =>
+        Effect.suspend(() => {
+          beforeLink();
+          if (files.has(to))
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "AlreadyExists",
+                module: "FileSystem",
+                method: "link",
+                pathOrDescriptor: to,
+              }),
+            );
+          files.set(to, files.get(from) ?? "");
+          return Effect.void;
+        }),
+      rename: (from, to) =>
+        Effect.sync(() => {
+          files.set(to, files.get(from) ?? "");
+          files.delete(from);
+        }),
+      remove: (file) => Effect.sync(() => void files.delete(file)),
     });
 
   it.effect("is foreman.sock inside the home on POSIX", () =>
@@ -101,6 +124,8 @@ describe("daemon endpoint", () => {
         .daemonEndpoint("C:\\Users\\Other\\.foreman")
         .pipe(Effect.provide(memoryFilesystem(files)));
       assert.notStrictEqual(other, pipe);
+      // Only the two token files remain; the temporary names are gone.
+      assert.strictEqual(files.size, 2);
       assert.isFalse(windows.endpointIsFile);
     }),
   );
@@ -114,6 +139,7 @@ describe("daemon endpoint", () => {
         .pipe(Effect.provide(memoryFilesystem(garbled)));
       assert.strictEqual(replaced, `\\\\.\\pipe\\foreman-${garbled.get(file)}`);
       assert.match(garbled.get(file) ?? "", /^[0-9a-f]{32}$/);
+      assert.strictEqual(garbled.size, 1);
     }),
   );
 
@@ -122,39 +148,10 @@ describe("daemon endpoint", () => {
       const file = "C:\\h\\daemon.pipe";
       const winner = "0123456789abcdef0123456789abcdef";
       const files = new Map<string, string>();
-      // Another process writes the token between this one's read and its exclusive create.
-      const racing = FileSystem.layerNoop({
-        makeDirectory: () => Effect.void,
-        readFileString: (path) =>
-          Effect.suspend(() => {
-            const text = files.get(path);
-            return text === undefined
-              ? Effect.fail(
-                  PlatformError.systemError({
-                    _tag: "NotFound",
-                    module: "FileSystem",
-                    method: "readFileString",
-                    pathOrDescriptor: path,
-                  }),
-                )
-              : Effect.succeed(text);
-          }),
-        writeFileString: (path) =>
-          Effect.suspend(() => {
-            files.set(path, winner);
-            return Effect.fail(
-              PlatformError.systemError({
-                _tag: "AlreadyExists",
-                module: "FileSystem",
-                method: "writeFileString",
-                pathOrDescriptor: path,
-              }),
-            );
-          }),
-      });
+      const racing = memoryFilesystem(files, () => files.set(file, winner));
       const pipe = yield* windows.daemonEndpoint("C:\\h").pipe(Effect.provide(racing));
       assert.strictEqual(pipe, `\\\\.\\pipe\\foreman-${winner}`);
-      assert.strictEqual(files.get(file), winner);
+      assert.deepStrictEqual([...files], [[file, winner]]);
     }),
   );
 });
