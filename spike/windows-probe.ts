@@ -32,7 +32,8 @@ const effectTry = (cmd: string, args: string[]) =>
     return yield* spawner.string(ChildProcess.make(cmd, args, { env, extendEnv: false }));
   }).pipe(
     Effect.map((s) => ({ ok: s.trim() })),
-    Effect.catch((e) => Effect.succeed({ error: String(e) })),
+    Effect.exit,
+    Effect.map((exit) => (exit._tag === "Success" ? exit.value : { failed: String(exit.cause) })),
   );
 
 const statOf = (p: string) => {
@@ -94,17 +95,27 @@ const socketProbe = Effect.gen(function* () {
   return { missing, server };
 });
 
+const guard = <A>(label: string, effect: Effect.Effect<A, unknown>) =>
+  effect.pipe(
+    Effect.exit,
+    Effect.map((exit) => {
+      out[label] = exit._tag === "Success" ? exit.value : { failed: String(exit.cause) };
+      return label;
+    }),
+  );
 const program = Effect.gen(function* () {
-  out.effectBare = yield* effectTry("hello", ["a b", "c"]);
-  out.effectCmd = yield* effectTry("hello.cmd", ["a b", "c"]);
-  out.effectFull = yield* effectTry(path.join(bin, "hello.cmd"), ["a b", "c"]);
-  out.effectGit = yield* effectTry("git", ["--version"]);
-  out.gitToplevel = yield* effectTry("git", ["rev-parse", "--show-toplevel"]);
+  yield* guard("effectBare", effectTry("hello", ["a b", "c"]));
+  yield* guard("effectCmd", effectTry("hello.cmd", ["a b", "c"]));
+  yield* guard("effectFull", effectTry(path.join(bin, "hello.cmd"), ["a b", "c"]));
+  yield* guard("effectGit", effectTry("git", ["--version"]));
+  yield* guard("gitToplevel", effectTry("git", ["rev-parse", "--show-toplevel"]));
   out.cwd = process.cwd();
   out.realCwd = fs.realpathSync(process.cwd());
-  out.sockets = yield* socketProbe;
+  yield* guard("sockets", socketProbe);
 });
-await Effect.runPromise(program.pipe(Effect.provide(BunServices.layer)));
+await Effect.runPromise(program.pipe(Effect.provide(BunServices.layer))).catch((e) => {
+  out.programDefect = String(e);
+});
 out.home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, homedir: os.homedir() };
 out.comspec = process.env.ComSpec;
 console.log(JSON.stringify(out, null, 2));
