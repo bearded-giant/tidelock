@@ -172,7 +172,7 @@ describe("daemon file logging", () => {
             worktree: join(root, "removed"),
           }),
         );
-        const questions = `${runDir}/questions.jsonl`;
+        const questions = join(runDir, "questions.jsonl");
         if (kind === "platform") yield* fs.makeDirectory(questions);
         else yield* fs.writeFileString(questions, "PRIVATE_SECRET=do-not-record\n");
         const app = AppLayer(

@@ -3,7 +3,7 @@
  * Ctrl-C in cooked-mode editors such as ed also interrupts the monitor through its SIGINT handler.
  */
 import { Effect, FileSystem, Path, Result, Stream } from "effect";
-import { ChildProcessSpawner, CommandLine } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
 import type { SuspendTerminal } from "ink";
 import type { ActMessage, ActState } from "../core/monitor/act";
 import { CurrentPlatform, commandMaker } from "../platform";
@@ -21,20 +21,18 @@ export const makeEditorRunner = Effect.fn("tui.makeEditorRunner")(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const makeCommand = yield* commandMaker;
+  const platform = yield* CurrentPlatform;
   const editor =
-    environment.VISUAL?.trim() ||
-    environment.EDITOR?.trim() ||
-    (yield* CurrentPlatform).defaultEditor;
+    platform.envValue(environment, "VISUAL")?.trim() ||
+    platform.envValue(environment, "EDITOR")?.trim() ||
+    platform.defaultEditor;
   const runner: EditorRunner = (file) =>
     Effect.scoped(
       Effect.gen(function* () {
-        // $EDITOR may carry arguments ("code --wait"); the template parser splits them with shell quoting.
-        const parsed = CommandLine.template(Object.assign([editor], { raw: [editor] }));
+        const parsed = platform.splitCommand(editor);
         if (Result.isFailure(parsed)) return yield* Effect.fail(parsed.failure);
-        const words = parsed.success;
-        // A template parsed from a plain string yields only plain-string words.
-        const [program, ...args] = words.filter((word) => typeof word === "string");
-        if (program === undefined || args.length !== words.length - 1)
+        const [program, ...args] = parsed.success;
+        if (program === undefined)
           return yield* Effect.fail(new Error("Editor command must name an executable."));
         return yield* spawner.exitCode(
           yield* makeCommand(program, [...args, file], {
@@ -83,7 +81,7 @@ function editDraft(runner: EditorRunner, suspend: SuspendTerminal, request: Edit
         );
         if (code !== 0) return null;
         const content = yield* fs.readFileString(file);
-        return content.replace(/\n$/, "") || null;
+        return content.replace(/\r?\n$/, "").replaceAll("\r\n", "\n") || null;
       }).pipe(Effect.catch((error) => recover(error).pipe(Effect.as(null)))),
     );
     return {

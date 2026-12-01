@@ -62,9 +62,10 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     ChildProcessSpawner.ChildProcessSpawner,
   )(yield* Effect.context<AgyRequirements>());
   const platform = yield* CurrentPlatform;
+  const path = yield* Path.Path;
   const environment = yield* Effect.cached(
     probeSsh(options.inheritedEnvironment).pipe(
-      Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh)),
+      Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh, platform)),
       Effect.provide(context),
     ),
   );
@@ -97,7 +98,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
         effort,
       ).pipe(Effect.provide(context)),
     hookBypassMessage: (group, worktree) =>
-      `agy reports no hook runs, so foreman can't confirm the hooks in ${group}/.agents/hooks.json ran in ${worktree}.`,
+      `agy reports no hook runs, so foreman can't confirm the hooks in ${path.join(group, ".agents", "hooks.json")} ran in ${worktree}.`,
     connect: (stderr) =>
       Effect.gen(function* () {
         const connected = yield* connectAgy({

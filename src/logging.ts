@@ -13,6 +13,7 @@ import {
 } from "effect";
 import type { LogSettings } from "./config";
 import { redactDiagnosticText, secretKey } from "./diagnostic-redaction";
+import { CurrentPlatform, renameReplacing } from "./platform";
 import { Output } from "./services/output";
 
 export { redactDiagnosticText } from "./diagnostic-redaction";
@@ -21,6 +22,7 @@ export { redactDiagnosticText } from "./diagnostic-redaction";
 export const makeLogAppender = Effect.fnUntraced(function* (file: string, formatVersion?: 1) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const platform = yield* CurrentPlatform;
   const lock = yield* Semaphore.make(1);
   return (text: string) =>
     lock.withPermits(1)(
@@ -39,7 +41,10 @@ export const makeLogAppender = Effect.fnUntraced(function* (file: string, format
           info.size > 0n &&
           info.size + BigInt(new TextEncoder().encode(bounded).length) > 5_000_000n
         )
-          yield* fs.rename(file, `${file}.1`);
+          yield* renameReplacing(file, `${file}.1`).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.provideService(CurrentPlatform, platform),
+          );
         yield* fs.writeFileString(file, bounded, { flag: "a", mode: 0o600 });
       }),
     );

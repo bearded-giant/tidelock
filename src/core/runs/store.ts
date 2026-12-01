@@ -123,14 +123,16 @@ const versionedLogs = ["events.jsonl", "questions.jsonl", rawLogName("codex"), r
 const runFormatVersion = (record: RunRecord) => (providerOf(record) === "agy" ? 3 : 1);
 
 const forgetVersions = Effect.fnUntraced(function* (dir: string) {
+  const path = yield* Path.Path;
   const checks = checksFor(yield* FileSystem.FileSystem);
-  for (const file of versionedLogs) checks.delete(`${dir}/${file}`);
+  for (const file of versionedLogs) checks.delete(path.join(dir, file));
 });
 const assertLogVersions = Effect.fnUntraced(function* (runDir: string, fresh = false) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const checks = checksFor(fs);
   for (const file of versionedLogs) {
-    const fullPath = `${runDir}/${file}`;
+    const fullPath = path.join(runDir, file);
     const info = yield* fs
       .stat(fullPath)
       .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
@@ -146,7 +148,8 @@ const assertLogVersions = Effect.fnUntraced(function* (runDir: string, fresh = f
 });
 export const assertSupported = Effect.fnUntraced(function* (runDir: string) {
   const fs = yield* FileSystem.FileSystem;
-  yield* fs.readFileString(`${runDir}/run.json`).pipe(
+  const path = yield* Path.Path;
+  yield* fs.readFileString(path.join(runDir, "run.json")).pipe(
     Effect.flatMap(checkVersion),
     Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
   );

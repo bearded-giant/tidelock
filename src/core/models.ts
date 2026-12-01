@@ -32,14 +32,13 @@ type CatalogServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.C
 export const modelCatalogs = Effect.fnUntraced(function* () {
   const config = yield* AppConfig;
   const services = yield* Effect.context<CatalogServices>();
+  const platform = yield* CurrentPlatform;
   const agy = (refresh: boolean) =>
     Effect.gen(function* () {
-      const env = yield* Effect.sync(() =>
-        agyEnvironment(config.inheritedEnvironment, NO_SSH_PROBE),
-      );
+      const env = agyEnvironment(config.inheritedEnvironment, NO_SSH_PROBE, platform);
       return yield* readAgyCatalogIfInstalled({
         agyBin: config.agyBin,
-        searchPath: (yield* CurrentPlatform).envValue(config.inheritedEnvironment, "PATH") ?? "",
+        searchPath: platform.envValue(config.inheritedEnvironment, "PATH") ?? "",
         env,
         home: config.home,
         now: yield* Clock.currentTimeMillis,

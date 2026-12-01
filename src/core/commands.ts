@@ -2,6 +2,7 @@ import { Effect, type PlatformError, type Schema } from "effect";
 import { AppConfig } from "../config";
 import { call, outdated, passiveEvents, probe } from "../daemon/client";
 import { type AppError, PermissionDenied, RunConflict, RunNotFound, Usage } from "../errors";
+import { CurrentPlatform } from "../platform";
 import { resolveModel } from "../providers/routing";
 import {
   activeStates,
@@ -205,7 +206,10 @@ export const followEvents = Effect.fn("commands.followEvents")(function* (input:
   }
   const pong = checked.success;
   if (pong === null) return yield* saved("no daemon running");
-  if (pong._tag !== "Pong" || outdated(pong, host.build, { dataDir: config.home }))
+  if (
+    pong._tag !== "Pong" ||
+    outdated(pong, host.build, { dataDir: config.home }, yield* CurrentPlatform)
+  )
     return yield* saved("daemon is outdated");
   while (true) {
     const polled = yield* passiveEvents(config.home, input.name, after, 15000).pipe(

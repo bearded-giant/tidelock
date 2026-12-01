@@ -17,6 +17,7 @@ import { RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import {
+  claimFixtureEndpoint,
   daemonEndpoint,
   fixtureExecutable,
   systemEnvironment,
@@ -65,7 +66,7 @@ describe("daemon ownership regressions", () => {
     Effect.gen(function* () {
       const dataDir = yield* temp;
       const entered = yield* Deferred.make<void>();
-      const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
+      const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(dataDir) });
       yield* Effect.forkScoped(server.run(() => Effect.never));
       const observed = DaemonSockets.layer({
         connect: (path) =>
@@ -96,7 +97,7 @@ describe("daemon ownership regressions", () => {
       if (result._tag === "Failure") {
         assert.instanceOf(result.failure, DaemonUnavailable);
         assert.include(result.failure.detail, "connect");
-        assert.include(result.failure.detail, "logs/daemon.jsonl");
+        assert.include(result.failure.detail, join("logs", "daemon.jsonl"));
       }
     }).pipe(Effect.provide(platform)),
   );
@@ -383,7 +384,7 @@ describe("daemon ownership regressions", () => {
         const dataDir = yield* temp;
         const received = yield* Deferred.make<void>();
         const requests: string[] = [];
-        const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
+        const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(dataDir) });
         yield* Effect.forkScoped(
           server.run((socket) =>
             Effect.scoped(

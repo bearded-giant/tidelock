@@ -26,7 +26,7 @@ import { type DaemonOptions, daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { type DaemonRequest, type DaemonRequestBody, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
-import { daemonEndpoint, testTempRoot } from "./helpers/platform";
+import { claimFixtureEndpoint, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit");
 const platform = Layer.mergeAll(
@@ -139,7 +139,7 @@ it.effect.each(clients.flatMap((client) => replies.map((reply) => ({ ...client, 
         directory: testTempRoot(),
         prefix: "fm-reply-",
       });
-      const listener = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(home) });
+      const listener = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
       const requests = yield* Queue.unbounded<DaemonRequest>();
       const serving = yield* listener
         .run((socket) =>

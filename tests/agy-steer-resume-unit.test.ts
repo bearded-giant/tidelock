@@ -308,7 +308,7 @@ it.effect("resumes a session with the bridge, then the model and mode, and loads
                 name: "foreman",
                 command: "/opt/foreman/bin/foreman",
                 args: ["mcp-question", "--run", "unit"],
-                env: [{ name: "FOREMAN_HOME", value: `${agy.root}/home` }],
+                env: [{ name: "FOREMAN_HOME", value: join(agy.root, "home") }],
               },
             ],
           },

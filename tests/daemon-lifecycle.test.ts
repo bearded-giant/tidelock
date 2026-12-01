@@ -31,7 +31,13 @@ import { entry } from "../src/logging";
 import { type DaemonResult, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { runCli } from "./helpers/cli";
-import { bunExecutable, daemonEndpoint, testPlatform, testTempRoot } from "./helpers/platform";
+import {
+  bunExecutable,
+  claimFixtureEndpoint,
+  daemonEndpoint,
+  testPlatform,
+  testTempRoot,
+} from "./helpers/platform";
 
 const sockets = DaemonSockets.layer({
   connect: (path) => NodeSocket.makeNet({ path }),
@@ -138,7 +144,7 @@ describe("daemon lifecycle and protocol", () => {
       }).pipe(Effect.provide(platform)),
   );
 
-  it.effect("removes the temporary owner record when publication fails", () =>
+  it.live("removes the temporary owner record when publication fails", () =>
     Effect.gen(function* () {
       const dataDir = yield* temp();
       const fs = yield* FileSystem.FileSystem;
@@ -356,14 +362,14 @@ describe("daemon lifecycle and protocol", () => {
           codex.codexHome,
         ]);
         yield* Effect.addFinalizer(() =>
-          fs
-            .writeFileString(join(dataDir, "idle"), "")
-            .pipe(
-              Effect.andThen(shutdown(dataDir)),
-              Effect.asVoid,
-              Effect.orDie,
-              Effect.provide(replacement),
-            ),
+          Effect.gen(function* () {
+            const running = yield* ping(dataDir).pipe(Effect.result);
+            yield* fs.writeFileString(join(dataDir, "idle"), "");
+            yield* shutdown(dataDir);
+            // A detached daemon can still hold its working directory until the process exits.
+            if (running._tag === "Success" && running.success._tag === "Pong")
+              yield* waitForExit(running.success.pid);
+          }).pipe(Effect.orDie, Effect.provide(replacement)),
         );
         let notices = 0;
         const request = call(
@@ -464,7 +470,7 @@ describe("daemon lifecycle and protocol", () => {
   it.live("reports an undecodable daemon reply and recovery", () =>
     Effect.gen(function* () {
       const dataDir = yield* temp();
-      const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
+      const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(dataDir) });
       yield* Effect.forkScoped(
         server.run((socket) =>
           Effect.scoped(
@@ -1022,7 +1028,7 @@ describe("daemon lifecycle and protocol", () => {
   it.live("reports an unknown response error tag without exposing its detail", () =>
     Effect.gen(function* () {
       const dataDir = yield* temp();
-      const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
+      const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(dataDir) });
       yield* Effect.forkScoped(
         server.run((socket) =>
           Effect.scoped(
@@ -1427,7 +1433,7 @@ describe("daemon lifecycle and protocol", () => {
   it.effect("bounds a pending connection acquisition within the startup deadline", () =>
     Effect.gen(function* () {
       const dataDir = yield* temp();
-      yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
+      yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(dataDir) });
       const entered = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const delayed = DaemonSockets.layer({

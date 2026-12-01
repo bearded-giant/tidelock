@@ -11,8 +11,9 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Socket } from "effect/socket";
+import { processEnvironment } from "../config";
 import { type AppError, DaemonUnavailable, PermissionDenied } from "../errors";
-import { CurrentPlatform } from "../platform";
+import { CurrentPlatform, overrideEnvironment, type Platform } from "../platform";
 import type { DaemonRequestBody, DaemonResult, RunName } from "../schemas/daemon";
 import { Host } from "../services/host";
 import { takeLock } from "./lock";
@@ -54,6 +55,7 @@ const spawn = Effect.fn("daemon.spawn")(
   function* (options: CallOptions) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const platform = yield* CurrentPlatform;
     const dataDir = path.resolve(options.dataDir);
     yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 });
     yield* fs.chmod(dataDir, 0o700);
@@ -72,7 +74,7 @@ const spawn = Effect.fn("daemon.spawn")(
           .spawn(
             ChildProcess.make(executable, [...args, "daemon"], {
               cwd: dataDir,
-              env: {
+              env: overrideEnvironment(platform, processEnvironment(), {
                 FOREMAN_HOME: dataDir,
                 ...(options.codexBin === undefined ? {} : { CODEX_BIN: options.codexBin }),
                 ...(options.agyBin === undefined ? {} : { AGY_BIN: options.agyBin }),
@@ -80,8 +82,8 @@ const spawn = Effect.fn("daemon.spawn")(
                 ...(options.logFile === undefined
                   ? {}
                   : { [`${prefix}_LOG_FILE`]: options.logFile }),
-              },
-              extendEnv: true,
+              }),
+              extendEnv: false,
               detached: true,
               // Effect shows a console window for detached children on Windows by default.
               windowsHide: true,
@@ -119,7 +121,7 @@ const spawn = Effect.fn("daemon.spawn")(
 
 const open = Effect.fnUntraced(function* (socketPath: string) {
   const socket = yield* (yield* DaemonSockets).connect(socketPath);
-  return { socket, reader: yield* socket.reader };
+  return { socketPath, socket, reader: yield* socket.reader };
 });
 
 const validateSocketPath = (socketPath: string) =>
@@ -145,25 +147,40 @@ const endpoint = Effect.fnUntraced(function* (dataDir: string) {
           }),
     ),
   );
-  if (platform.endpointIsFile) yield* validateSocketPath(address);
+  if (address !== null && platform.endpointIsFile) yield* validateSocketPath(address);
   return address;
 });
 
+const noEndpoint = (dataDir: string) =>
+  new DaemonUnavailable({
+    detail: `Could not connect to daemon in ${dataDir} (ENOENT). Check the daemon process and FOREMAN_HOME/logs/daemon.jsonl, then retry.`,
+  });
+
+const openExisting = Effect.fnUntraced(function* (dataDir: string) {
+  const address = yield* endpoint(dataDir);
+  if (address === null) return yield* noEndpoint(dataDir);
+  return yield* open(address).pipe(Effect.mapError((error) => socketFailure(address, error)));
+});
+
 const connect = Effect.fn("daemon.connect")(
-  function* (socketPath: string, options: CallOptions) {
-    const initial = yield* Effect.result(open(socketPath));
-    if (initial._tag === "Success") return initial.success;
-    if (options.connectOnly || !absent(initial.failure)) {
-      return yield* socketFailure(socketPath, initial.failure);
-    }
-    yield* spawn(options);
+  function* (address: string | null, options: CallOptions) {
+    let socketPath = address;
+    let spawned = false;
     while (true) {
-      yield* Effect.sleep(100);
-      const attempt = yield* Effect.result(open(socketPath));
-      if (attempt._tag === "Success") return attempt.success;
-      if (!absent(attempt.failure)) {
-        return yield* socketFailure(socketPath, attempt.failure);
+      if (socketPath !== null) {
+        const attempt = yield* Effect.result(open(socketPath));
+        if (attempt._tag === "Success") return attempt.success;
+        if (options.connectOnly || !absent(attempt.failure))
+          return yield* socketFailure(socketPath, attempt.failure);
+      } else if (options.connectOnly) {
+        return yield* noEndpoint(options.dataDir);
       }
+      if (!spawned) {
+        yield* spawn(options);
+        spawned = true;
+      }
+      yield* Effect.sleep(100);
+      socketPath = yield* endpoint(options.dataDir);
     }
   },
   (effect, socketPath, options) =>
@@ -173,7 +190,7 @@ const connect = Effect.fn("daemon.connect")(
         orElse: () =>
           Effect.fail(
             new DaemonUnavailable({
-              detail: `Daemon did not connect or start within ${options.startupTimeoutMs ?? 10_000} ms: ${socketPath}. Inspect FOREMAN_HOME/logs/daemon.jsonl and the daemon process; the command was not sent.`,
+              detail: `Daemon did not connect or start within ${options.startupTimeoutMs ?? 10_000} ms: ${socketPath ?? options.dataDir}. Inspect FOREMAN_HOME/logs/daemon.jsonl and the daemon process; the command was not sent.`,
             }),
           ),
       }),
@@ -189,6 +206,7 @@ const closedRequest = (body: DaemonRequestBody) =>
 // Diagnostics never launch or replace a daemon; only a missing/refused socket is absence.
 export const probe = Effect.fn("daemon.probe")(function* (dataDir: string, passive?: true) {
   const socketPath = yield* endpoint(dataDir);
+  if (socketPath === null) return null;
   const opened = yield* open(socketPath).pipe(Effect.result);
   if (opened._tag === "Failure") {
     if (absent(opened.failure)) return null;
@@ -269,10 +287,7 @@ const requestNotUnderstood = (error: { readonly tag: string; readonly detail?: s
 export const OVERVIEW_REQUEST_TIMEOUT_MS = 20_000; // Default 15 s long-poll plus transport headroom.
 export const passiveOverview = Effect.fn("daemon.passiveOverview")(
   function* (dataDir: string, after?: number) {
-    const socketPath = yield* endpoint(dataDir);
-    const { socket, reader } = yield* open(socketPath).pipe(
-      Effect.mapError((error) => socketFailure(socketPath, error)),
-    );
+    const { socket, reader } = yield* openExisting(dataDir);
     const body = { _tag: "Overview" as const, ...(after === undefined ? {} : { after }) };
     const writer = yield* socket.writer;
     const json = yield* Schema.encodeEffect(requestJson)({ id: 1, body, passive: true });
@@ -317,10 +332,7 @@ export const passiveOverview = Effect.fn("daemon.passiveOverview")(
 
 const passiveRead = Effect.fn("daemon.passiveRead")(
   function* (dataDir: string, body: DaemonRequestBody, timeoutMs: number) {
-    const socketPath = yield* endpoint(dataDir);
-    const { socket, reader } = yield* open(socketPath).pipe(
-      Effect.mapError((error) => socketFailure(socketPath, error)),
-    );
+    const { socket, reader } = yield* openExisting(dataDir);
     const writer = yield* socket.writer;
     const json = yield* Schema.encodeEffect(requestJson)({ id: 1, body, passive: true });
     yield* writer.write(`${json}\n`);
@@ -453,32 +465,35 @@ export const outdated = (
   pong: Extract<DaemonResult, { _tag: "Pong" }>,
   build: string,
   options: CallOptions,
-) =>
-  pong.build !== build ||
-  (options.codexBin !== undefined &&
-    pong.codexBin !== undefined &&
-    options.codexBin !== pong.codexBin) ||
-  (options.agyBin !== undefined && pong.agyBin !== undefined && options.agyBin !== pong.agyBin) ||
-  (options.codexHome !== undefined &&
-    pong.codexHome !== undefined &&
-    options.codexHome !== pong.codexHome);
+  platform: Platform,
+) => {
+  const differs = (expected: string | undefined, actual: string | undefined) =>
+    expected !== undefined &&
+    actual !== undefined &&
+    platform.pathKey(expected) !== platform.pathKey(actual);
+  return (
+    pong.build !== build ||
+    differs(options.codexBin, pong.codexBin) ||
+    differs(options.agyBin, pong.agyBin) ||
+    differs(options.codexHome, pong.codexHome)
+  );
+};
 
 const actingRequirement =
   "Acting needs a running foreman daemon of this build; foreman status <name> starts supervision.";
 
 const activeConnection = Effect.fn("daemon.activeConnection")(function* (home: string) {
   const host = yield* Host;
-  const socketPath = yield* endpoint(home);
-  const connection = yield* open(socketPath).pipe(
-    Effect.mapError(
-      (error) =>
-        new DaemonUnavailable({
-          detail: `${socketFailure(socketPath, error).detail} ${actingRequirement}`,
-        }),
-    ),
+  const platform = yield* CurrentPlatform;
+  const address = yield* endpoint(home);
+  const cannotAct = (error: DaemonUnavailable | PermissionDenied) =>
+    new DaemonUnavailable({ detail: `${error.detail} ${actingRequirement}` });
+  if (address === null) return yield* cannotAct(noEndpoint(home));
+  const connection = yield* open(address).pipe(
+    Effect.mapError((error) => cannotAct(socketFailure(address, error))),
   );
   const pong = yield* exchange({ _tag: "Ping" }, connection.socket, connection.reader);
-  if (pong._tag !== "Pong" || outdated(pong, host.build, { dataDir: home }))
+  if (pong._tag !== "Pong" || outdated(pong, host.build, { dataDir: home }, platform))
     return yield* new DaemonUnavailable({ detail: actingRequirement });
   return connection;
 });
@@ -518,18 +533,20 @@ export const call = Effect.fn("daemon.call")(function* (
   options: CallOptions,
 ) {
   const host = yield* Host;
-  const socketPath = yield* endpoint(options.dataDir);
-  let connection = yield* connect(socketPath, options);
+  const platform = yield* CurrentPlatform;
+  const connectToDaemon = (settings: CallOptions) =>
+    endpoint(settings.dataDir).pipe(Effect.flatMap((address) => connect(address, settings)));
+  let connection = yield* connectToDaemon(options);
   const check = Effect.gen(function* () {
     const pong = yield* exchange({ _tag: "Ping" }, connection.socket, connection.reader);
     if (pong._tag !== "Pong")
       return yield* new DaemonUnavailable({
-        detail: `Daemon returned ${pong._tag} to Ping at ${socketPath}; the command was not sent. Run foreman doctor and inspect the daemon log before retrying.`,
+        detail: `Daemon returned ${pong._tag} to Ping at ${connection.socketPath}; the command was not sent. Run foreman doctor and inspect the daemon log before retrying.`,
       });
     // Diagnostics must inspect an old daemon without replacing or launching one, and the agy
     // question bridge must never stop the daemon supervising the run that launched it.
     if ((body._tag === "Ping" || body._tag === "Ask") && options.connectOnly) return pong;
-    if (outdated(pong, host.build, options)) {
+    if (outdated(pong, host.build, options, platform)) {
       const stopped = yield* stopConnected(
         options.dataDir,
         connection.socket,
@@ -552,13 +569,13 @@ export const call = Effect.fn("daemon.call")(function* (
         if (!error.detail?.startsWith(connectionClosed)) return yield* error;
         // Idle exit or replacement can close a just-accepted connection. The command
         // has not been sent, so retry only this handshake, once.
-        connection = yield* connect(socketPath, options);
+        connection = yield* connectToDaemon(options);
         return yield* check;
       }),
     ),
   );
   if (pong === null) {
-    connection = yield* connect(socketPath, { ...options, connectOnly: false });
+    connection = yield* connectToDaemon({ ...options, connectOnly: false });
     return yield* exchange(body, connection.socket, connection.reader);
   }
   return body._tag === "Ping"
@@ -567,7 +584,7 @@ export const call = Effect.fn("daemon.call")(function* (
         body,
         connection.socket,
         connection.reader,
-        outdated(pong, host.build, options),
+        outdated(pong, host.build, options, platform),
       );
 }, Effect.scoped);
 
@@ -577,6 +594,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
     const fs = yield* FileSystem.FileSystem;
     const platform = yield* CurrentPlatform;
     const socketPath = yield* endpoint(dataDir);
+    if (socketPath === null) return false;
     const lock = path.join(dataDir, "daemon.lock");
     const original = yield* fs
       .stat(lock)
@@ -615,7 +633,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
         orElse: () =>
           Effect.fail(
             new DaemonUnavailable({
-              detail: `Daemon accepted shutdown but did not finish cleanup within 10 seconds in ${dataDir}. Run foreman doctor and inspect the daemon process and ${path.join(dataDir, "logs/daemon.jsonl")} before retrying.`,
+              detail: `Daemon accepted shutdown but did not finish cleanup within 10 seconds in ${dataDir}. Run foreman doctor and inspect the daemon process and ${path.join(dataDir, "logs", "daemon.jsonl")} before retrying.`,
             }),
           ),
       }),
@@ -638,13 +656,14 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
 export const shutdown = Effect.fn("daemon.shutdown")(function* (dataDir: string) {
   const path = yield* Path.Path;
   const socketPath = yield* endpoint(dataDir);
+  if (socketPath === null) return false;
   const opened = yield* Effect.result(open(socketPath)).pipe(
     Effect.timeoutOrElse({
       duration: "10 seconds",
       orElse: () =>
         Effect.fail(
           new DaemonUnavailable({
-            detail: `Could not connect to daemon within 10 seconds: ${socketPath}. Inspect the daemon process and ${path.join(dataDir, "logs/daemon.jsonl")}; no Shutdown request was sent.`,
+            detail: `Could not connect to daemon within 10 seconds: ${socketPath}. Inspect the daemon process and ${path.join(dataDir, "logs", "daemon.jsonl")}; no Shutdown request was sent.`,
           }),
         ),
     }),

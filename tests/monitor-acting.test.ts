@@ -7,7 +7,7 @@ import { call, probe } from "../src/daemon/client";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { Host } from "../src/services/host";
-import { daemonEndpoint, testPlatform, testTempRoot } from "./helpers/platform";
+import { claimFixtureEndpoint, testTempRoot } from "./helpers/platform";
 
 const platform = Layer.mergeAll(
   NodeServices.layer,
@@ -60,9 +60,7 @@ it.effect("acting without a daemon creates neither a socket nor a daemon owner",
     const error = yield* openActing(home).pipe(Effect.flip);
     assert(error._tag === "DaemonUnavailable");
     expect(error.detail).toContain("foreman status <name>");
-    expect(yield* fs.readDirectory(home)).toEqual(
-      testPlatform.endpointIsFile ? [] : ["daemon.pipe"],
-    );
+    expect(yield* fs.readDirectory(home)).toEqual([]);
   }).pipe(Effect.provide(platform)),
 );
 
@@ -77,7 +75,7 @@ it.effect.skipIf(process.platform === "win32")(
         prefix: "fm-refused-",
       });
       const scope = yield* Scope.make();
-      yield* NodeSocketServer.make({ path: yield* daemonEndpoint(home) }).pipe(
+      yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) }).pipe(
         Scope.provide(scope),
       );
       yield* Scope.close(scope, Exit.void);

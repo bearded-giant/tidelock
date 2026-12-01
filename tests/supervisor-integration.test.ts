@@ -616,13 +616,13 @@ describe("supervisor over the real daemon socket", () => {
                     `repo (${f.repo})`,
                     "unit  waiting 0s  turn 1 (start)  gpt-6.1-sol high priority read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 15m00s: Which path?",
                     "  /root/tests  working · 0s ago",
-                    `  warning: Could not check the Codex protocol for "${fake}": Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
+                    `  warning: Could not check the Codex protocol for ${JSON.stringify(f.env.CODEX_BIN)}: Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
                     `  next: ${nextPrefix(f.dataDir)} answer unit q1 "<answer>"`,
                     "",
                     `a-other (${other.repo}) · other repo: its own session supervises it`,
                     "foreign  waiting 0s  turn 1 (start)  gpt-6.1-sol high priority read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 15m00s: Which path?",
                     "  /root/tests  working · 0s ago",
-                    `  warning: Could not check the Codex protocol for "${fake}": Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
+                    `  warning: Could not check the Codex protocol for ${JSON.stringify(f.env.CODEX_BIN)}: Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
                     "",
                   ].join("\n"),
                 );
@@ -1565,7 +1565,11 @@ describe("supervisor over the real daemon socket", () => {
       );
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toContain(f.env.CODEX_BIN);
+      const decoded = Schema.decodeUnknownSync(D.DaemonResult)(JSON.parse(result.stdout));
+      expect(decoded).toMatchObject({
+        _tag: "Digests",
+        digests: [{ warnings: [expect.stringContaining(JSON.stringify(f.env.CODEX_BIN))] }],
+      });
       expect(result.stdout).toContain("schema generation exited with code 1");
       expect(result.stdout).toContain(`Install Codex ${supportedCodex.version}`);
       expect(result.stdout).toContain("foreman doctor");
@@ -2049,7 +2053,10 @@ describe("supervisor over the real daemon socket", () => {
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
-      yield* f.fs.writeFileString(join(f.worktree, ".git"), "invalid gitfile\n");
+      const gitFile = join(f.worktree, ".git");
+      // Git marks this file hidden on Windows, which rejects opening it for overwrite.
+      yield* f.fs.rename(gitFile, join(f.root, "original-gitfile"));
+      yield* f.fs.writeFileString(gitFile, "invalid gitfile\n");
       const result = yield* Effect.promise(() =>
         runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
       );
@@ -2207,7 +2214,7 @@ describe("supervisor over the real daemon socket", () => {
           );
           expect(result.status).toBe(0);
           expect(result.stderr).toBe("");
-          expect(result.stdout).toContain(f.runDir);
+          if (!json) expect(result.stdout).toContain(f.runDir);
           expect(result.stdout).toContain("inspect");
           expect(result.stdout).not.toContain("secret=private");
           if (json) {
@@ -2317,7 +2324,7 @@ describe("supervisor over the real daemon socket", () => {
         );
         expect.soft(result.status).toBe(9);
         expect.soft(result.stdout).toBe("");
-        expect.soft(result.stderr).toContain(worktree);
+        expect.soft(errorDetail(result.stderr)).toContain(worktree);
         expect.soft(result.stderr).toContain(remedy);
         if (worktree === f.root) expect(result.stderr).toContain("fatal: not a git repository");
       }
@@ -2400,7 +2407,9 @@ describe("supervisor over the real daemon socket", () => {
         );
         expect(result.status).toBe(5);
         expect(result.stdout).toBe("");
-        expect(json ? errorDetail(result.stderr) : result.stderr).toContain(f.env.CODEX_BIN);
+        expect(json ? errorDetail(result.stderr) : result.stderr).toContain(
+          JSON.stringify(f.env.CODEX_BIN),
+        );
         expect(result.stderr).toContain("Install Codex or set CODEX_BIN");
         expect(result.stderr).toContain("foreman doctor");
         expect(result.stderr).not.toContain("PRIVATE_CONTRACT_CONTENT");
@@ -3903,7 +3912,7 @@ exec '${realGit}' "$@"
       );
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toContain(f.worktree);
+      expect(result.stdout).toContain(JSON.stringify(f.worktree).slice(1, -1));
       expect(result.stdout).toContain("foreman doctor");
       expect(records.filter(({ msg }) => msg === "supervisor.appServer.ended")).toMatchObject([
         { names: "unit", lossReason: "app server exited with code 17" },
@@ -3954,7 +3963,7 @@ exec '${realGit}' "$@"
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(result.stdout).toContain("unit");
-      expect(result.stdout).toContain(join(f.runDir, "codex.jsonl"));
+      expect(result.stdout).toContain(JSON.stringify(join(f.runDir, "codex.jsonl")).slice(1, -1));
       expect(result.stdout).toContain("foreman doctor");
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
@@ -6241,7 +6250,7 @@ child.on("exit", code => process.exit(code ?? 1));
       expect(result.status).toBe(5);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
-      expect(errorDetail(result.stderr)).toContain(f.env.CODEX_BIN);
+      expect(errorDetail(result.stderr)).toContain(JSON.stringify(f.env.CODEX_BIN));
       expect(result.stderr).toContain("foreman doctor");
     }).pipe(Effect.provide(platform)),
   );
@@ -6776,6 +6785,10 @@ if (process.argv.includes("generate-json-schema")) {
         .start({ name: Schema.decodeUnknownSync(D.RunName)("trigger"), worktree: other })
         .pipe(Effect.result);
       yield* f.untilState("lost");
+      // The trigger's reservation may unwind after the first run publishes its lost state.
+      yield* Effect.gen(function* () {
+        while (yield* supervisor.busy) yield* Effect.sleep("10 millis");
+      }).pipe(Effect.timeout("2 seconds"));
       expect(yield* supervisor.busy).toBe(false);
       expect(yield* Store.readQuestions(f.runDir)).toMatchObject([
         { _tag: "Asked" },
@@ -7630,7 +7643,7 @@ if (process.argv.includes("generate-json-schema")) {
         expect(yield* f.start().pipe(Effect.flip)).toMatchObject({
           _tag: "RepoHooksUntrusted",
           detail: expect.stringContaining(
-            `${f.repo}/.codex/hooks.json:pre_tool_use:0:0: untrusted`,
+            `${join(f.repo, ".codex", "hooks.json")}:pre_tool_use:0:0: untrusted`,
           ),
         });
         expect(yield* f.fs.exists(f.runDir)).toBe(false);

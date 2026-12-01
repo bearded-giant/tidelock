@@ -20,7 +20,7 @@ import { DoctorResult } from "../src/schemas/doctor";
 import { askOrchestrator, successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
 import { eventsFixture, eventsPlatform } from "./helpers/events";
-import { daemonEndpointPath, testPlatform } from "./helpers/platform";
+import { claimFixtureEndpointPath, testPlatform } from "./helpers/platform";
 
 it("documents monitor as a human view and status --all as the machine interface", async () => {
   const result = await runCli(["monitor", "--help"]);
@@ -186,7 +186,7 @@ describe("events --follow", () => {
           );
         });
       });
-      const address = await daemonEndpointPath(home);
+      const address = await claimFixtureEndpointPath(home);
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
         server.listen(address, resolve);
@@ -517,7 +517,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(3);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(JSON.stringify(file).slice(1, -1));
+    expect(
+      Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail,
+    ).toContain(JSON.stringify(file));
     expect(result.stderr).toContain("BadResource");
     expect(result.stderr).toContain("readable JSON file");
   });
@@ -562,7 +564,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(JSON.stringify(executable).slice(1, -1));
+    expect(
+      Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail,
+    ).toContain(JSON.stringify(executable));
     expect(result.stderr).toContain("reinstall");
   });
   it("explains a missing daemon executable configuration", async () => {
@@ -586,7 +590,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(JSON.stringify(await daemonEndpointPath(data)).slice(1, -1));
+    expect(result.stderr).toContain(
+      JSON.stringify(testPlatform.endpointIsFile ? join(data, "foreman.sock") : data).slice(1, -1),
+    );
     expect(result.stderr).toContain("logs/daemon.jsonl");
     expect(result.stderr).toContain("not sent");
   }, 20000);

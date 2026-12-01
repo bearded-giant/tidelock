@@ -11,7 +11,7 @@ import {
   Exit,
   Fiber,
   type FileSystem,
-  type Path,
+  Path,
   PlatformError,
   Predicate,
   Schema,
@@ -60,11 +60,12 @@ const requestFailure = (
   body: DaemonRequestBody,
   home: string,
   provider: ProviderDescriptor,
+  path: Path.Path,
 ) => {
   const run =
     "name" in body && body.name !== undefined
-      ? `run data for ${body.name} in ${home}/runs/${body.name}`
-      : `run data in ${home}/runs`;
+      ? `run data for ${body.name} in ${path.join(home, "runs", body.name)}`
+      : `run data in ${path.join(home, "runs")}`;
   if (isProviderUnavailable(error) && "name" in body && body.name !== undefined) {
     const detail = error.detail ?? `${provider.displayName} is unavailable`;
     return provider.unavailable(
@@ -112,6 +113,7 @@ const rejectRequest = Effect.fnUntraced(function* (
   cause: Cause.Cause<unknown>,
   home: string,
   provider: ProviderDescriptor,
+  path: Path.Path,
 ) {
   if (Cause.hasInterruptsOnly(cause)) return yield* Effect.interrupt;
   const error = cause.reasons.find(Cause.isFailReason)?.error;
@@ -127,7 +129,7 @@ const rejectRequest = Effect.fnUntraced(function* (
     }),
   );
   return yield* Effect.fail(
-    Cause.hasDies(cause) ? failure(cause) : requestFailure(error, body, home, provider),
+    Cause.hasDies(cause) ? failure(cause) : requestFailure(error, body, home, provider, path),
   );
 });
 
@@ -169,6 +171,7 @@ const alreadyResolved = (name: string, id: string, state: string | undefined) =>
   });
 
 const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Providers) {
+  const path = yield* Path.Path;
   const config = yield* AppConfig;
   const host = yield* Host;
   const context = yield* Effect.context<
@@ -608,7 +611,9 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
             providers
               .describe(requestProvider(body))
               .pipe(
-                Effect.flatMap((provider) => rejectRequest(body, cause, config.home, provider)),
+                Effect.flatMap((provider) =>
+                  rejectRequest(body, cause, config.home, provider, path),
+                ),
               ),
           ),
           Effect.provide(context),
@@ -632,6 +637,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
 // daemon() calls busy only after it owns the socket lock. A losing launcher must not rebuild runs.
 export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
   const config = yield* AppConfig;
+  const path = yield* Path.Path;
   const scope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
     Scope.close(scope, Exit.void),
   );
@@ -655,7 +661,7 @@ export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
     shutdown: Scope.close(scope, Exit.void),
     handler: (body: DaemonRequestBody) =>
       initialize.pipe(
-        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, codex)),
+        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, codex, path)),
         Effect.flatMap((value) => value.handler(body)),
       ),
     busy: initialize.pipe(

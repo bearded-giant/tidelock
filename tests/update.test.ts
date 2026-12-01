@@ -107,6 +107,30 @@ describe("foreman update", () => {
     expect(await tools.calls()).toEqual(["npm view @steamfield/foreman version"]);
   });
 
+  it("reports an available Windows update with manual install instructions and the same JSON", async () => {
+    const tools = await fakeTools({});
+    const options = {
+      env: { PATH: tools.path, FOREMAN_LAUNCHER: launchers.npm },
+      os: platformFor("win32"),
+    };
+    const command = "npm install --global @steamfield/foreman@0.2.0";
+    expect(await runCli(["update", "--check"], options)).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: `foreman 0.2.0 is available (installed: dev). Windows can't replace a running foreman, so install it from a new shell: run foreman daemon stop, close any foreman monitor, then run ${command}\n`,
+    });
+    const json = await runCli(["update", "--check", "--json"], options);
+    expect(json).toMatchObject({ status: 0, stderr: "" });
+    expect(Schema.decodeUnknownSync(Schema.fromJsonString(UpdateResult))(json.stdout)).toEqual({
+      current: "dev",
+      latest: "0.2.0",
+      method: "npm",
+      action: "available",
+      command,
+    });
+    expect(await tools.calls()).toEqual(Array(2).fill("npm view @steamfield/foreman version"));
+  });
+
   it("explains what to do for installs it cannot update", async () => {
     const tools = await fakeTools({});
     const source = await run(["update"], tools);

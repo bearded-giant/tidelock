@@ -1,10 +1,16 @@
+import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, type Path, type Scope } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { AgyUnavailable } from "../../src/errors";
-import { parseAgyModels, readAgyCatalog } from "../../src/providers/agy/catalog";
-import { fixtureExecutable, systemEnvironment } from "../helpers/platform";
+import { CurrentPlatform, platformFor } from "../../src/platform";
+import {
+  parseAgyModels,
+  readAgyCatalog,
+  readCachedAgyCatalog,
+} from "../../src/providers/agy/catalog";
+import { busyRenameOnce, fixtureExecutable, systemEnvironment } from "../helpers/platform";
 
 const AGY_MODELS_OUTPUT = `Fetching available models...
 gemini-4-neon-high\tGemini 4 Neon (High)
@@ -117,6 +123,22 @@ const run = <A, E>(
 ) => effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 describe("readAgyCatalog", () => {
+  it.live("publishes a refreshed Windows catalog after a brief sharing violation", () =>
+    run(
+      Effect.gen(function* () {
+        const agy = yield* fakeAgy();
+        const { home } = agy.options();
+        const previous = yield* readAgyCatalog(agy.options());
+        const file = join(home, "providers", "agy", "models.json");
+        const now = NOW + HOUR;
+        const next = yield* readAgyCatalog(agy.options({ now, refresh: true })).pipe(
+          Effect.provideService(FileSystem.FileSystem, busyRenameOnce(agy.fs, file)),
+        );
+        expect(next).toEqual({ ...previous, fetchedAt: new Date(now).toISOString() });
+        expect(yield* readCachedAgyCatalog(home, now)).toEqual(next);
+      }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
+    ),
+  );
   it.effect("runs agy models once, then serves the cache", () =>
     run(
       Effect.gen(function* () {

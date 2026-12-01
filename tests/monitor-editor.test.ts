@@ -6,6 +6,7 @@ import { render, Text, useApp, useInput } from "ink";
 import { createElement, useEffect } from "react";
 import { expect } from "vitest";
 import type { ActMessage, ActState } from "../src/core/monitor/act";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { type EditorRunner, makeEditorRunner, runEditors } from "../src/tui/editor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
 import { fixtureExecutable, systemEnvironment, testPlatform } from "./helpers/platform";
@@ -51,6 +52,37 @@ const fixture = Effect.gen(function* () {
   };
   return { terminal, app, requests, messages, received, dispatch };
 });
+
+it.effect.each([
+  { output: "\r\n", expected: null, key: "Visual" },
+  { output: "one\r\ntwo\r\n\r\n", expected: "one\ntwo\n", key: "Editor" },
+])("normalizes Windows editor saves with $key", ({ output, expected, key }) =>
+  Effect.gen(function* () {
+    const f = yield* fixture;
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const script = `${dir}/edit script.cjs`;
+    yield* fs.writeFileString(
+      script,
+      `require("node:fs").writeFileSync(process.argv[2], ${JSON.stringify(output)});`,
+    );
+    const runner = yield* makeEditorRunner({
+      ...systemEnvironment(),
+      [key]: `"${process.execPath}" "${script}"`,
+    });
+    yield* runEditors(
+      runner,
+      f.app.suspendTerminal,
+      Stream.make({ id: 1, text: "draft", draftKey: "fix-hooks/steer" }),
+      f.dispatch,
+    );
+    expect(f.received).toEqual([{ type: "editor-result", id: 1, text: expected, error: null }]);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+    Effect.provideService(CurrentPlatform, platformFor("win32")),
+  ),
+);
 
 it.effect(
   "edits each new id once, restores raw/alternate screen with repaint and deletes the private file",

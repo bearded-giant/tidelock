@@ -32,7 +32,12 @@ import {
   type RunRecord,
 } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
-import { daemonEndpoint, testPlatform, testTempRoot } from "./helpers/platform";
+import {
+  claimFixtureEndpoint,
+  daemonEndpoint,
+  testPlatform,
+  testTempRoot,
+} from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("saved");
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
@@ -105,7 +110,7 @@ const fixture = Effect.fnUntraced(function* () {
   const launch = Effect.gen(function* () {
     const scope = yield* Scope.make();
     yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-    const listener = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(home) }).pipe(
+    const listener = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) }).pipe(
       Scope.provide(scope),
     );
     const serving = yield* listener
@@ -403,10 +408,7 @@ it.effect(
       yield* feed.waiting(SAVED_PROBE_MS);
       assert.strictEqual(yield* Queue.size(feed.values), 0);
       assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
-      assert.deepStrictEqual(
-        (yield* f.fs.readDirectory(f.home)).sort(),
-        testPlatform.endpointIsFile ? ["runs"] : ["daemon.pipe", "runs"],
-      );
+      assert.deepStrictEqual((yield* f.fs.readDirectory(f.home)).sort(), ["runs"]);
       yield* f.fs.remove(f.dir, { recursive: true });
       yield* TestClock.adjust(SAVED_PROBE_MS);
       assert.strictEqual((yield* feed.next)._tag, "Archived");

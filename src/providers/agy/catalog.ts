@@ -5,7 +5,7 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { commandResult } from "../../core/process";
 import { AgyUnavailable, type PermissionDenied, type WorktreeInvalid } from "../../errors";
-import { CurrentPlatform, makeCommand } from "../../platform";
+import { CurrentPlatform, makeCommand, renameReplacing } from "../../platform";
 import { outputTail } from "../output-tail";
 
 /** One model `agy models` lists. */
@@ -166,7 +166,7 @@ const writeCache = Effect.fnUntraced(
     yield* Effect.gen(function* () {
       yield* fs.makeDirectory(path.dirname(cacheFile), { recursive: true });
       yield* fs.writeFileString(temporary, encoded);
-      yield* fs.rename(temporary, cacheFile);
+      yield* renameReplacing(temporary, cacheFile);
     }).pipe(Effect.onError(() => fs.remove(temporary, { force: true }).pipe(Effect.ignore)));
   },
   Effect.mapError(

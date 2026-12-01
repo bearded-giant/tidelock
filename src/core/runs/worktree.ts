@@ -102,7 +102,7 @@ const filesNewerThan = Effect.fnUntraced(function* (worktree: string, mark: stri
 export function allowedPaths(contract: string): readonly string[] {
   const section: string[] = [];
   let inside = false;
-  for (const line of contract.split("\n")) {
+  for (const line of contract.split(/\r?\n/)) {
     if (line.startsWith("- May change:")) inside = true;
     else if (line === "" || line.startsWith("- ")) inside = false;
     if (inside) section.push(line);

@@ -8,7 +8,7 @@ import { Clock, Effect, FileSystem } from "effect";
 import { ChildProcess } from "effect/process";
 import type { AppConfig } from "../config";
 import { errorText, WorktreeInvalid } from "../errors";
-import { makeCommand } from "../platform";
+import { CurrentPlatform, makeCommand } from "../platform";
 import { readAgyCatalog } from "../providers/agy/catalog";
 import { agyEnvironment } from "../providers/agy/environment";
 import { agyHookTrust } from "../providers/agy/hooks";
@@ -177,7 +177,11 @@ const hookCheck = (value: HookTrust, finding: string | null): Checked<HookTrust>
 const worktreeRoot = Effect.fnUntraced(function* (cwd: string) {
   const fs = yield* FileSystem.FileSystem;
   const result = yield* commandResult(
-    ChildProcess.make("git", ["rev-parse", "--show-toplevel"], { cwd, env: { LC_ALL: "C" } }),
+    ChildProcess.make("git", ["rev-parse", "--show-toplevel"], {
+      cwd,
+      env: { LC_ALL: "C" },
+      extendEnv: true,
+    }),
   );
   if (result.code !== 0)
     return yield* new WorktreeInvalid({
@@ -218,10 +222,11 @@ export const agyDoctor = Effect.fn("doctor.agy")(function* (
   cwd: string,
 ) {
   // agy models and acp initialize need no SSH agent, so skip the probe, as Codex doctor does.
-  const env = agyEnvironment(settings.inheritedEnvironment, {
-    alive: true,
-    launchdSocket: undefined,
-  });
+  const env = agyEnvironment(
+    settings.inheritedEnvironment,
+    { alive: true, launchdSocket: undefined },
+    yield* CurrentPlatform,
+  );
   const executable = yield* probeExecutable(settings.agyBin, env);
   if (executable.state === "missing") return agyNotInstalled(settings.agyBin);
   if (executable.state === "unresponsive") return agyUnresponsive(settings.agyBin);

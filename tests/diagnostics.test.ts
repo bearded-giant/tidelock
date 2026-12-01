@@ -150,7 +150,7 @@ describe("actionable CLI diagnostics", () => {
     const doctor = await runCli(["doctor", "--json"], { home, env: quiet });
     expect(doctor.status).toBe(0);
     const result = Schema.decodeUnknownSync(DoctorResult)(JSON.parse(doctor.stdout));
-    expect(result.configError).toContain(file);
+    expect(result.configError).toContain(JSON.stringify(file));
     expect(result.configError).toContain(diagnosis);
     expect(doctor.stdout).not.toContain("PRIVATE_CONFIG_CONTENT");
   });

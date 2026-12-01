@@ -368,12 +368,13 @@ async function copyLauncher(directory: string) {
 }
 
 // Node arguments that run the launcher as if on Windows x64.
-function windowsLauncherArgs(launcher: string, args: string[]) {
+function windowsLauncherArgs(launcher: string, args: string[], afterLaunch = "") {
   return [
     "-e",
     'Object.defineProperty(process, "platform", { value: "win32" });\n' +
       'Object.defineProperty(process, "arch", { value: "x64" });\n' +
-      `process.argv.splice(1, 0, ${JSON.stringify(launcher)}); require(process.argv[1]);`,
+      `process.argv.splice(1, 0, ${JSON.stringify(launcher)}); require(process.argv[1]);\n` +
+      afterLaunch,
     "--",
     ...args,
   ];
@@ -414,39 +415,47 @@ it.skipIf(windows)("Windows launcher reports a child's signal as an exit code", 
 });
 
 // POSIX delivers SIGINT to the launcher alone here; Windows would send Ctrl+C to the whole console.
-it.skipIf(windows)("Windows launcher leaves Ctrl+C to the binary and waits for it", async () => {
-  const fixture = join(root, "windows-interrupt");
-  const launcher = await copyLauncher(fixture);
-  const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
-  await mkdir(dirname(binary), { recursive: true });
-  await writeFile(
-    binary,
-    `#!${process.execPath}
+it.skipIf(windows)(
+  "Windows launcher leaves Ctrl+C and Ctrl+Break to the binary and waits for it",
+  async () => {
+    const fixture = join(root, "windows-interrupt");
+    const launcher = await copyLauncher(fixture);
+    const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+    await mkdir(dirname(binary), { recursive: true });
+    await writeFile(
+      binary,
+      `#!${process.execPath}
 console.log("ready");
 setTimeout(() => console.log("done"), 500);
 `,
-    { mode: 0o755 },
-  );
-  const child = spawn(process.execPath, windowsLauncherArgs(launcher, []), {
-    cwd: root,
-    env,
-    stdio: "pipe",
-    timeout: 5000,
-    killSignal: "SIGKILL",
-  });
-  onTestFinished(() => {
-    child.kill("SIGKILL");
-  });
-  const closed = once(child, "close", { signal: AbortSignal.timeout(5000) });
-  let stdout = "";
-  child.stdout.on("data", (chunk) => {
-    stdout += chunk.toString();
-  });
-  await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
-  child.kill("SIGINT");
-  expect(await closed).toEqual([0, null]);
-  expect(stdout).toBe("ready\ndone\n");
-});
+      { mode: 0o755 },
+    );
+    // POSIX has no SIGBREAK. Emit the Node event when the real SIGINT arrives.
+    const observeBreak = `
+process.once("SIGINT", () => console.log("break handled:", process.emit("SIGBREAK")));
+process.once("beforeExit", () => console.log("break listeners:", process.listenerCount("SIGBREAK")));
+`;
+    const child = spawn(process.execPath, windowsLauncherArgs(launcher, [], observeBreak), {
+      cwd: root,
+      env,
+      stdio: "pipe",
+      timeout: 5000,
+      killSignal: "SIGKILL",
+    });
+    onTestFinished(() => {
+      child.kill("SIGKILL");
+    });
+    const closed = once(child, "close", { signal: AbortSignal.timeout(5000) });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
+    child.kill("SIGINT");
+    expect(await closed).toEqual([0, null]);
+    expect(stdout).toBe("ready\nbreak handled: true\ndone\nbreak listeners: 0\n");
+  },
+);
 
 it("launcher names the missing package and unsupported platform", async () => {
   const launcher = await copyLauncher(join(root, "isolated"));

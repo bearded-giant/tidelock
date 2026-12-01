@@ -51,7 +51,9 @@ export const validateWorktree = Effect.fn("preflight.validateWorktree")(function
   const worktree = yield* fs
     .realPath(input)
     .pipe(Effect.mapError((error) => inspectionError(1, input, error)));
-  const top = (yield* git(worktree, 1, ["rev-parse", "--show-toplevel"])).replace(/\n$/, "");
+  const top = path.normalize(
+    (yield* git(worktree, 1, ["rev-parse", "--show-toplevel"])).replace(/\n$/, ""),
+  );
   // Git for Windows prints C:/x while realpath gives C:\x.
   const { pathKey } = yield* CurrentPlatform;
   if (pathKey(top) !== pathKey(worktree))

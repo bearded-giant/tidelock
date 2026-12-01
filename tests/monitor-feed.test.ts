@@ -39,6 +39,7 @@ import { makeSupervisor } from "../src/supervisor";
 import { Scenario } from "./fixtures/fake-app-server/scenario";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import {
+  claimFixtureEndpoint,
   daemonEndpoint,
   fixtureExecutable,
   systemEnvironment,
@@ -409,7 +410,8 @@ it.effect(
         changed.overview.runs.map((run) => run.name),
         ["saved"],
       );
-      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+      for (const file of ["foreman.sock", "daemon.lock", "daemon.guard.sqlite"])
+        assert.isFalse(yield* f.fs.exists(join(f.home, file)));
       yield* feed.waiting(SAVED_PROBE_MS);
       const server = yield* f.launch();
       yield* TestClock.adjust(SAVED_PROBE_MS);
@@ -445,7 +447,7 @@ it.effect.each(protocolPeers)(
     Effect.gen(function* () {
       const f = yield* fixture();
       yield* f.fs.makeDirectory(f.home);
-      const listener = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(f.home) });
+      const listener = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(f.home) });
       const overviewEntered = yield* Deferred.make<void>();
       const pings = yield* Queue.unbounded<void>();
       const requests = yield* Queue.unbounded<DaemonRequest>();
