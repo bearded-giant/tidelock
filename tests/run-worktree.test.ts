@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { symlink } from "node:fs/promises";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, PlatformError, Schema } from "effect";
 import { createRun } from "../src/core/runs/store";
 import { allowedPaths, computeWorktreeFields, gitStatusCommand } from "../src/core/runs/worktree";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunRecord } from "../src/schemas/daemon";
 
 const record = Schema.decodeUnknownSync(Schema.fromJsonString(RunRecord))(
@@ -211,33 +211,38 @@ it("reads May change only until the next item or blank line", () => {
     "file.ts",
   ]);
   expect(allowedPaths("- May change: `src/`\n\n`not-allowed`\n")).toEqual(["src/"]);
+  // A contract saved with Windows line endings.
+  expect(allowedPaths("- May change: `src/`\r\n  `file.ts`\r\n\r\n`not-allowed`\r\n")).toEqual([
+    "src/",
+    "file.ts",
+  ]);
 });
 
-it.effect("ends a Windows May change section at a CRLF blank line", () =>
+it.effect("lists neither a linked directory nor files reached through it", () =>
   Effect.gen(function* () {
-    yield* CurrentPlatform;
-    expect(allowedPaths("- May change: `src/`\r\n  `file.ts`\r\n\r\n`not-allowed`\r\n")).toEqual([
-      "src/",
-      "file.ts",
-    ]);
-  }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
+    const { fs, path, worktree, runDir } = yield* setup("no scope\n");
+    const outside = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(path.join(outside, "dir"));
+    yield* fs.writeFileString(path.join(outside, "dir", "inner.txt"), "outside\n");
+    // A junction on Windows, which needs no privilege; POSIX ignores the type.
+    yield* Effect.promise(() =>
+      symlink(path.join(outside, "dir"), path.join(worktree, "linked-dir"), "junction"),
+    );
+    const fields = yield* computeWorktreeFields(worktree, runDir);
+    expect(fields.filesWritten).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// Creating symbolic links on Windows needs a privilege CI runners and most users lack.
-it.effect.skipIf(process.platform === "win32")(
-  "lists neither symbolic links nor files reached through them",
-  () =>
-    Effect.gen(function* () {
-      const { fs, path, worktree, runDir } = yield* setup("no scope\n");
-      const outside = yield* fs.makeTempDirectoryScoped();
-      yield* fs.writeFileString(path.join(outside, "target.txt"), "outside\n");
-      yield* fs.makeDirectory(path.join(outside, "dir"));
-      yield* fs.writeFileString(path.join(outside, "dir", "inner.txt"), "outside\n");
-      yield* fs.symlink(path.join(outside, "target.txt"), path.join(worktree, "link.txt"));
-      yield* fs.symlink(path.join(outside, "dir"), path.join(worktree, "linked-dir"));
-      const fields = yield* computeWorktreeFields(worktree, runDir);
-      expect(fields.filesWritten).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+// Creating a file symbolic link on Windows needs a privilege CI runners and most users lack.
+it.effect.skipIf(process.platform === "win32")("lists neither a linked file nor its target", () =>
+  Effect.gen(function* () {
+    const { fs, path, worktree, runDir } = yield* setup("no scope\n");
+    const outside = yield* fs.makeTempDirectoryScoped();
+    yield* fs.writeFileString(path.join(outside, "target.txt"), "outside\n");
+    yield* fs.symlink(path.join(outside, "target.txt"), path.join(worktree, "link.txt"));
+    const fields = yield* computeWorktreeFields(worktree, runDir);
+    expect(fields.filesWritten).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("skips files and directories deleted while the walk runs", () =>

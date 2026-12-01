@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, PlatformError, Result } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Path, PlatformError, Result } from "effect";
+import { TestClock } from "effect/testing";
 import { CurrentPlatform, platformFor, renameReplacing } from "./index";
 
 const windows = platformFor("win32");
@@ -265,16 +266,22 @@ describe("renameReplacing", () => {
     return { layer, attempts: () => attempts };
   };
 
-  it.live("retries a Windows rename while another process holds the target", () => {
-    const fs = flakyRename(2, "Busy");
-    return renameReplacing("a.tmp", "a").pipe(
-      Effect.provide(fs.layer),
-      Effect.provideService(CurrentPlatform, windows),
-      Effect.map(() => assert.strictEqual(fs.attempts(), 3)),
-    );
-  });
+  it.effect("retries a Windows rename while another process holds the target", () =>
+    Effect.gen(function* () {
+      const fs = flakyRename(2, "Busy");
+      const fiber = yield* Effect.forkChild(
+        renameReplacing("a.tmp", "a").pipe(
+          Effect.provide(fs.layer),
+          Effect.provideService(CurrentPlatform, windows),
+        ),
+      );
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(fiber);
+      assert.strictEqual(fs.attempts(), 3);
+    }),
+  );
 
-  it.live("fails at once on POSIX and for failures that will not clear", () =>
+  it.effect("fails at once on POSIX and for failures that will not clear", () =>
     Effect.gen(function* () {
       const busy = flakyRename(1, "Busy");
       const onPosix = yield* renameReplacing("a.tmp", "a").pipe(

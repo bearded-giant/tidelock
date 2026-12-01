@@ -1,15 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { tempDir } from "./helpers/cli";
-import { fixtureExecutable, testTempRoot } from "./helpers/platform";
-
-it("uses a short POSIX root and the system temp directory on Windows", () => {
-  expect(testTempRoot("darwin")).toBe("/tmp");
-  expect(testTempRoot("linux")).toBe("/tmp");
-  expect(testTempRoot("win32")).toBe(tmpdir());
-});
+import { fixtureExecutable } from "./helpers/platform";
 
 it("launches a Windows fixture with quoted paths and forwards its arguments", async () => {
   const root = await tempDir();

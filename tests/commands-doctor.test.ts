@@ -474,8 +474,14 @@ it.live.skipIf(process.platform === "win32")(
     }).pipe(Effect.provide(platform)),
 );
 
+// chmod can't take write access away on Windows, so the unwritable and blocked-parent homes only
+// exist on a POSIX host.
+const homeModes = ["private", "public", "unwritable", "file", "missing", "blocked-parent"].filter(
+  (mode) => process.platform !== "win32" || (mode !== "unwritable" && mode !== "blocked-parent"),
+);
+
 it.each(
-  ["private", "public", "unwritable", "file", "missing", "blocked-parent"].flatMap((mode) =>
+  homeModes.flatMap((mode) =>
     [...new Set([process.platform, "win32"])].map((os) => ({ mode, os })),
   ),
 )("inspects a $mode home without changing it with $os conventions", async ({ mode, os }) => {
@@ -485,9 +491,9 @@ it.each(
   if (mode === "file") await writeFile(home, "occupied");
   else if (mode !== "missing" && mode !== "blocked-parent") {
     await mkdir(home, { mode: mode === "public" ? 0o755 : 0o700 });
-    if (process.platform !== "win32" && mode === "unwritable") await chmod(home, 0o500);
+    if (mode === "unwritable") await chmod(home, 0o500);
   }
-  if (process.platform !== "win32" && mode === "blocked-parent") await chmod(root, 0o500);
+  if (mode === "blocked-parent") await chmod(root, 0o500);
   try {
     for (const json of [false, true]) {
       const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
@@ -500,10 +506,10 @@ it.each(
         ? {
             private: "unknown",
             public: "unknown",
-            unwritable: process.platform === "win32" ? "unknown" : "unusable",
+            unwritable: "unusable",
             file: "unusable",
             missing: "missing",
-            "blocked-parent": process.platform === "win32" ? "missing" : "unusable",
+            "blocked-parent": "unusable",
           }[mode]
         : {
             private: "ok",
@@ -550,7 +556,7 @@ it.each(
     else expect(await readdir(home)).toEqual([]);
   } finally {
     await chmod(root, 0o700);
-    if (process.platform !== "win32" && mode === "unwritable") await chmod(home, 0o700);
+    if (mode === "unwritable") await chmod(home, 0o700);
   }
 });
 

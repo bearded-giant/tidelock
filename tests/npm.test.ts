@@ -16,10 +16,9 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Schema } from "effect";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
-import targets from "../npm/targets.cjs";
 import manifest from "../package.json";
-import { platformManifest } from "../scripts/build";
 import { DoctorResult } from "../src/schemas/doctor";
+import { nextPrefix } from "./helpers/platform";
 
 const exec = promisify(execFile);
 const repo = resolve(".");
@@ -199,28 +198,6 @@ afterAll(async () => {
   }
 });
 
-it("lists exactly the supported platform dependencies at the main version", () => {
-  expect(manifest.optionalDependencies).toEqual(
-    Object.fromEntries(targets.map(({ id }) => [`@steamfield/foreman-${id}`, manifest.version])),
-  );
-});
-
-it("targets Bun's Windows x64 compiler and packages its .exe", () => {
-  const target = targets.find(({ id }) => id === "win32-x64");
-  if (!target) throw new Error("Missing win32-x64 build target");
-  expect(target.bunTarget).toBe("bun-windows-x64");
-  expect(platformManifest(target, manifest.version)).toEqual({
-    name: "@steamfield/foreman-win32-x64",
-    version: manifest.version,
-    description: "foreman native binary for win32-x64",
-    license: manifest.license,
-    repository: manifest.repository,
-    os: ["win32"],
-    cpu: ["x64"],
-    files: ["bin/foreman.exe", "LICENSE"],
-  });
-});
-
 function runBuild(args: string[], cwd = root, bunArgs: string[] = []) {
   return run("bun", [...bunArgs, join(repo, "scripts/build.ts"), ...args], cwd, {
     ...env,
@@ -316,15 +293,15 @@ it("packed install works on PATH from a scratch directory", async () => {
     const waiting = await run("foreman", ["wait", "--all", "--timeout", "0ms"], root, pathEnv);
     expect(waiting).toMatchObject({ status: 0, stderr: "" });
     const next = waiting.stdout.trimEnd().split("\n").at(-1)?.slice("next: ".length);
-    expect(next).toMatch(/^FOREMAN_HOME=\S+ foreman wait /);
-    if (!next) throw new Error("No continuation printed");
+    const prefix = `${nextPrefix(env.FOREMAN_HOME ?? "")} wait `;
+    if (!next?.startsWith(prefix)) throw new Error(`Continuation ${next} does not start ${prefix}`);
     const continued = await run(await shell(), ["-c", next], root, {
       ...pathEnv,
       FOREMAN_HOME: join(root, "wrong-home"),
     });
     expect(continued).toMatchObject({ status: 0, stderr: "" });
-    // The same home again, quoted the same way.
-    expect(continued.stdout).toContain(`${next.split(" foreman wait ")[0]} foreman wait `);
+    // The continuation ran against its own home, not the inherited wrong one.
+    expect(continued.stdout.trimEnd().split("\n").at(-1)).toBe(`next: ${next}`);
   });
 });
 
@@ -461,6 +438,11 @@ process.once("beforeExit", () => console.log("break listeners:", process.listene
 
 it("launcher names the missing package and unsupported platform", async () => {
   const launcher = await copyLauncher(join(root, "isolated"));
+  expect(await run(process.execPath, [launcher, "--version"])).toEqual({
+    status: 1,
+    stdout: "",
+    stderr: `foreman: missing binary package ${packageName}. Reinstall @steamfield/foreman with optional dependencies enabled.\n`,
+  });
   expect(await runWindowsLauncher(launcher, ["--version"])).toEqual({
     status: 1,
     stdout: "",

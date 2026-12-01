@@ -91,10 +91,12 @@ describe("foreman update", () => {
       env: { PATH: tools.path, FOREMAN_LAUNCHER: launchers.npm },
       os: platformFor("win32"),
     });
-    expect(result).toMatchObject({ status: 0, stderr: "" });
-    expect(result.stdout).toContain(
-      "foreman 0.2.0 is available (installed: dev). Windows can't replace a running foreman, so install it from a new shell: run foreman daemon stop, close any foreman monitor, then run npm install --global @steamfield/foreman@0.2.0",
-    );
+    expect(result).toEqual({
+      status: 0,
+      stdout:
+        "foreman 0.2.0 is available (installed: dev). Windows can't replace a running foreman, so install it from a new shell: run foreman daemon stop, close any foreman monitor, then run npm install --global @steamfield/foreman@0.2.0\n",
+      stderr: "",
+    });
     expect(await tools.calls()).toEqual(["npm view @steamfield/foreman version"]);
   });
 
