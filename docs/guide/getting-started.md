@@ -10,7 +10,7 @@ You need git, a repository with at least one commit, and [Node 26 or newer](http
 npm i -g @steamfield/foreman
 ```
 
-The package pulls in a native binary for macOS or Linux on arm64 or x64, so keep optional dependencies enabled. `bun add -g @steamfield/foreman` works too, and `npx @steamfield/foreman` runs it without installing. Check it with `foreman --version`.
+The package pulls in a native binary for Windows x64 and for macOS and Linux on arm64 or x64, so keep optional dependencies enabled. `bun add -g @steamfield/foreman` works too, and `npx @steamfield/foreman` runs it without installing. Check it with `foreman --version`.
 
 ## Sign in to a provider
 

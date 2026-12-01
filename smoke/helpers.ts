@@ -4,11 +4,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
+import { binaryPath } from "../e2e/binary-path";
 import { activeStates, DaemonResult, RunRecord } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
 import { cleanupFixture } from "./cleanup";
 
-const binary = resolve(import.meta.dir, "../dist/foreman");
+const binary = binaryPath();
 const proxy = resolve(import.meta.dir, "codex-proxy.ts");
 const Rpc = Schema.Struct({
   id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),

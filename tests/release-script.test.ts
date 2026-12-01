@@ -3,20 +3,20 @@ import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import targets from "../npm/targets.cjs";
 import { tempDir } from "./helpers/cli";
 
 const exec = promisify(execFile);
 // The script runs under Bun; tests run on Node, so find the real Bun before PATH is replaced.
 const bunPath = execFileSync("/usr/bin/which", ["bun"], { encoding: "utf8" }).trim();
 
-const platforms = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 const manifest = (version: string) =>
   `${JSON.stringify(
     {
       name: "@steamfield/foreman",
       version,
       optionalDependencies: Object.fromEntries(
-        platforms.map((platform) => [`@steamfield/foreman-${platform}`, version]),
+        targets.map(({ id }) => [`@steamfield/foreman-${id}`, version]),
       ),
     },
     null,
@@ -30,8 +30,10 @@ async function repo() {
   const bin = join(root, ".bin");
   await mkdir(join(root, "scripts"), { recursive: true });
   await mkdir(join(root, "docs"));
+  await mkdir(join(root, "npm"));
   await mkdir(bin);
   await copyFile(resolve("scripts/release.ts"), join(root, "scripts/release.ts"));
+  await copyFile(resolve("npm/targets.cjs"), join(root, "npm/targets.cjs"));
   await writeFile(join(root, "package.json"), manifest("0.1.2"));
   await writeFile(
     join(root, "AGENTS.md"),

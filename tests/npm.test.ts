@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { constants as fsConstants } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -14,8 +15,10 @@ import { constants, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Schema } from "effect";
-import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import targets from "../npm/targets.cjs";
 import manifest from "../package.json";
+import { platformManifest } from "../scripts/build";
 import { DoctorResult } from "../src/schemas/doctor";
 
 const exec = promisify(execFile);
@@ -24,6 +27,7 @@ const target = `${process.platform}-${process.arch}`;
 const packageName = `@steamfield/foreman-${target}`;
 const packResult = Schema.Array(Schema.Struct({ filename: Schema.String }));
 const daemonHomes = new Set<string>();
+const windows = process.platform === "win32";
 let root: string;
 let installed: string;
 let native: string;
@@ -102,6 +106,7 @@ beforeAll(async () => {
   env = {
     HOME: root,
     PATH: process.env.PATH,
+    SYSTEMROOT: process.env.SYSTEMROOT,
     FOREMAN_HOME: join(root, "state"),
     CODEX_HOME: join(root, "codex"),
     CODEX_BIN: join(root, "missing-codex"),
@@ -112,6 +117,8 @@ beforeAll(async () => {
     npm_config_fund: "false",
     CI: "1",
   };
+  // The packed-install fixture uses which and symlinks to build a PATH without Bun.
+  if (windows) return;
   expect(await run("bun", ["scripts/build.ts", "--npm-host"], repo)).toMatchObject({ status: 0 });
   const tarballs: string[] = [];
   for (const cwd of [join(repo, "dist/npm/foreman"), join(repo, "dist/npm", `foreman-${target}`)]) {
@@ -159,37 +166,109 @@ afterAll(async () => {
   }
 });
 
-test("packed npm launcher preserves native version, doctor output and usage failures", async () => {
-  const version = await run(installed, ["--version"]);
-  expect(version).toEqual(await run(native, ["--version"]));
-  expect(version).toMatchObject({
-    status: 0,
-    stdout: `foreman v${manifest.version}\n`,
-    stderr: "",
-  });
-  const doctor = await run(installed, ["doctor", "--json"]);
-  expect(doctor).toEqual(await run(native, ["doctor", "--json"]));
-  expect(doctor).toMatchObject({ status: 0, stderr: "" });
-  expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(doctor.stdout))).toMatchObject({
-    name: "foreman",
+it("lists exactly the supported platform dependencies at the main version", () => {
+  expect(manifest.optionalDependencies).toEqual(
+    Object.fromEntries(targets.map(({ id }) => [`@steamfield/foreman-${id}`, manifest.version])),
+  );
+});
+
+it("targets Bun's Windows x64 compiler and packages its .exe", () => {
+  const target = targets.find(({ id }) => id === "win32-x64");
+  if (!target) throw new Error("Missing win32-x64 build target");
+  expect(target.bunTarget).toBe("bun-windows-x64");
+  expect(platformManifest(target, manifest.version)).toEqual({
+    name: "@steamfield/foreman-win32-x64",
     version: manifest.version,
-    compiled: true,
-  });
-  const args = ["doctor", "argument with spaces", "--json"];
-  const failed = await run(installed, args);
-  expect(failed).toEqual(await run(native, args));
-  expect(failed).toMatchObject({ status: 2, stdout: "" });
-  expect(JSON.parse(failed.stderr)).toEqual({
-    error: {
-      tag: "Usage",
-      message: "Invalid command. Run --help for usage.",
-      detail: 'Unexpected positional argument: "argument with spaces"',
-      retryable: false,
-    },
+    description: "foreman native binary for win32-x64",
+    license: manifest.license,
+    repository: manifest.repository,
+    os: ["win32"],
+    cpu: ["x64"],
+    files: ["bin/foreman.exe", "LICENSE"],
   });
 });
 
-test("packed install works on PATH from a scratch directory", async () => {
+function runBuild(args: string[], cwd = root, bunArgs: string[] = []) {
+  return run("bun", [...bunArgs, join(repo, "scripts/build.ts"), ...args], cwd, {
+    ...env,
+    PATH: process.env.PATH,
+  });
+}
+
+it("rejects an unknown build flag", async () => {
+  const result = await runBuild(["--unknown"]);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain("error: Usage: bun scripts/build.ts [--all | --npm-host]");
+});
+
+it("rejects a host npm build for an unsupported platform", async () => {
+  const preload = join(root, "freebsd.cjs");
+  await writeFile(
+    preload,
+    'Object.defineProperty(process, "platform", { value: "freebsd" });\n' +
+      'Object.defineProperty(process, "arch", { value: "x64" });\n',
+  );
+  const result = await runBuild(["--npm-host"], root, ["--preload", preload]);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain("error: Unsupported npm build target: freebsd-x64");
+});
+
+it("rejects an npm platform dependency at a different version", async () => {
+  const fixture = join(root, "version-mismatch");
+  await mkdir(fixture);
+  await writeFile(
+    join(fixture, "package.json"),
+    JSON.stringify({
+      ...manifest,
+      optionalDependencies: {
+        ...manifest.optionalDependencies,
+        "@steamfield/foreman-win32-x64": "0.0.0",
+      },
+    }),
+  );
+  const result = await runBuild(["--all"], fixture);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain(
+    `error: @steamfield/foreman-win32-x64 must use the main package version ${manifest.version}`,
+  );
+});
+
+// The packed-install fixture uses POSIX symlinks and which.
+it.skipIf(windows)(
+  "packed npm launcher preserves native version, doctor output and usage failures",
+  async () => {
+    const version = await run(installed, ["--version"]);
+    expect(version).toEqual(await run(native, ["--version"]));
+    expect(version).toMatchObject({
+      status: 0,
+      stdout: `foreman v${manifest.version}\n`,
+      stderr: "",
+    });
+    const doctor = await run(installed, ["doctor", "--json"]);
+    expect(doctor).toEqual(await run(native, ["doctor", "--json"]));
+    expect(doctor).toMatchObject({ status: 0, stderr: "" });
+    expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(doctor.stdout))).toMatchObject({
+      name: "foreman",
+      version: manifest.version,
+      compiled: true,
+    });
+    const args = ["doctor", "argument with spaces", "--json"];
+    const failed = await run(installed, args);
+    expect(failed).toEqual(await run(native, args));
+    expect(failed).toMatchObject({ status: 2, stdout: "" });
+    expect(JSON.parse(failed.stderr)).toEqual({
+      error: {
+        tag: "Usage",
+        message: "Invalid command. Run --help for usage.",
+        detail: 'Unexpected positional argument: "argument with spaces"',
+        retryable: false,
+      },
+    });
+  },
+);
+
+// This uses the POSIX packed-install fixture and runs the printed command through /bin/sh.
+it.skipIf(windows)("packed install works on PATH from a scratch directory", async () => {
   const pathEnv = {
     ...env,
     PATH: `${dirname(installed)}:${env.PATH}`,
@@ -219,7 +298,8 @@ test("packed install works on PATH from a scratch directory", async () => {
   });
 });
 
-test("packed-install cleanup stops both homes after an assertion fails", async () => {
+// This uses the POSIX packed-install fixture.
+it.skipIf(windows)("packed-install cleanup stops both homes after an assertion fails", async () => {
   const homes = [join(root, "a"), join(root, "b")];
   const pids: number[] = [];
   onTestFinished(() => stopDaemonHomes(homes));
@@ -242,28 +322,83 @@ test("packed-install cleanup stops both homes after an assertion fails", async (
   for (const pid of pids) expect(processAlive(pid)).toBe(false);
 });
 
-test("launcher names the missing package and unsupported platform", async () => {
-  const launcher = join(root, "isolated.cjs");
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
-  const missing = await run(process.execPath, [launcher, "--version"]);
-  expect(missing).toMatchObject({ status: 1, stdout: "" });
-  expect(missing.stderr).toContain(`missing binary package ${packageName}`);
-  expect(missing.stderr).toContain("optional dependencies enabled");
+async function copyLauncher(directory: string) {
+  const launcher = join(directory, "foreman.cjs");
+  await mkdir(directory, { recursive: true });
+  await Promise.all(
+    ["foreman.cjs", "targets.cjs"].map((file) =>
+      copyFile(join(repo, "npm", file), join(directory, file)),
+    ),
+  );
+  return launcher;
+}
+
+function runWindowsLauncher(launcher: string, args: string[]) {
+  return run(process.execPath, [
+    "-e",
+    'Object.defineProperty(process, "platform", { value: "win32" });\n' +
+      'Object.defineProperty(process, "arch", { value: "x64" });\n' +
+      `process.argv.splice(1, 0, ${JSON.stringify(launcher)}); require(process.argv[1]);`,
+    "--",
+    ...args,
+  ]);
+}
+
+it("launcher runs bin/foreman.exe for Windows x64", async () => {
+  const fixture = join(root, "windows-launcher");
+  const launcher = await copyLauncher(fixture);
+  const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+  await mkdir(dirname(binary), { recursive: true });
+  await copyFile(process.execPath, binary, fsConstants.COPYFILE_FICLONE);
+  expect(
+    await runWindowsLauncher(launcher, [
+      "-p",
+      "JSON.stringify([require('node:path').basename(process.execPath), ...process.argv.slice(1)])",
+      "--",
+      "argument with spaces",
+    ]),
+  ).toEqual({ status: 0, stdout: '["foreman.exe","argument with spaces"]\n', stderr: "" });
+});
+
+// POSIX provides child exit by signal for the simulated Windows launcher.
+it.skipIf(windows)("Windows launcher reports a child's signal as an exit code", async () => {
+  const fixture = join(root, "windows-signal");
+  const launcher = await copyLauncher(fixture);
+  const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+  await mkdir(dirname(binary), { recursive: true });
+  await writeFile(binary, "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
+  expect(await runWindowsLauncher(launcher, [])).toEqual({
+    status: 128 + constants.signals.SIGTERM,
+    stdout: "",
+    stderr: "",
+  });
+});
+
+it("launcher names the missing package and unsupported platform", async () => {
+  const launcher = await copyLauncher(join(root, "isolated"));
+  expect(await runWindowsLauncher(launcher, ["--version"])).toEqual({
+    status: 1,
+    stdout: "",
+    stderr:
+      "foreman: missing binary package @steamfield/foreman-win32-x64. Reinstall @steamfield/foreman with optional dependencies enabled.\n",
+  });
   const unsupported = await run(process.execPath, [
     "-e",
     `Object.defineProperty(process, "platform", { value: "freebsd" }); require(${JSON.stringify(launcher)});`,
   ]);
-  expect(unsupported).toMatchObject({ status: 1, stdout: "" });
-  expect(unsupported.stderr).toContain(`unsupported platform freebsd-${process.arch}`);
-  expect(unsupported.stderr).toContain(`@steamfield/foreman-freebsd-${process.arch}`);
+  expect(unsupported).toEqual({
+    status: 1,
+    stdout: "",
+    stderr: `foreman: unsupported platform freebsd-${process.arch}; no binary package @steamfield/foreman-freebsd-${process.arch} is available.\n`,
+  });
 });
 
-test("launcher forwards stdin, arguments, exit codes and signals", async () => {
+// The executable fixture uses a POSIX shebang, chmod and SIGHUP.
+it.skipIf(windows)("launcher forwards stdin, arguments, exit codes and signals", async () => {
   const fixture = join(root, "signals");
-  const launcher = join(fixture, "foreman.cjs");
+  const launcher = await copyLauncher(fixture);
   const binary = join(fixture, "node_modules", packageName, "bin/foreman");
   await mkdir(dirname(binary), { recursive: true });
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
   await writeFile(
     binary,
     `#!${process.execPath}
@@ -336,17 +471,20 @@ console.log("ready:" + process.pid);
   }
 });
 
-test("launcher exits nonzero when Node ignores a child's termination signal", async () => {
-  const fixture = join(root, "signal-exit");
-  const launcher = join(fixture, "foreman.cjs");
-  const binary = join(fixture, "node_modules", packageName, "bin/foreman");
-  await mkdir(dirname(binary), { recursive: true });
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
-  await writeFile(binary, "#!/bin/sh\nkill -XFSZ $$\n");
-  await chmod(binary, 0o755);
-  expect(await run(process.execPath, [launcher])).toEqual({
-    status: 128 + constants.signals.SIGXFSZ,
-    stdout: "",
-    stderr: "",
-  });
-});
+// The executable fixture uses a POSIX shell, chmod and SIGXFSZ.
+it.skipIf(windows)(
+  "launcher exits nonzero when Node ignores a child's termination signal",
+  async () => {
+    const fixture = join(root, "signal-exit");
+    const launcher = await copyLauncher(fixture);
+    const binary = join(fixture, "node_modules", packageName, "bin/foreman");
+    await mkdir(dirname(binary), { recursive: true });
+    await writeFile(binary, "#!/bin/sh\nkill -XFSZ $$\n");
+    await chmod(binary, 0o755);
+    expect(await run(process.execPath, [launcher])).toEqual({
+      status: 128 + constants.signals.SIGXFSZ,
+      stdout: "",
+      stderr: "",
+    });
+  },
+);

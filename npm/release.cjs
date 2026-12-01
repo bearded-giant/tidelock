@@ -1,8 +1,8 @@
 const { execFileSync } = require("node:child_process");
-const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 
-const targets = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
+const targets = require("./targets.cjs").map(({ id }) => id);
 // What each npm failure code means in this pipeline, shown under the failure so a red run explains itself.
 const hints = {
   EOTP: "npm asked for a one-time password, so this was not an OIDC publish. Check the package's Trusted Publisher (steamfield/foreman, release.yml) and that no NODE_AUTH_TOKEN is set.",
@@ -185,13 +185,25 @@ function publishEntries(directory, entries, state, required) {
   confirmPublished(published, state, required);
 }
 
-// The four platform packages go first and must be visible before the main package that depends on them.
+// The platform packages go first and must be visible before the main package that depends on them.
 // Nothing depends on the main package, so its own confirmation only warns.
 function publish(directory) {
   const packages = JSON.parse(readFileSync(join(directory, "packages.json"), "utf8"));
   const expectedNames = [...targets.map((target) => `@steamfield/foreman-${target}`), "@steamfield/foreman"];
   if (packages.length !== expectedNames.length || packages.some((entry, index) => entry.name !== expectedNames[index]))
-    throw new Error("Release must contain all four platform packages followed by the main package.");
+    throw new Error(
+      `Release must contain every platform package followed by the main package. Expected ${expectedNames.join(", ")}. Found ${packages.map(({ name }) => name).join(", ")}.`,
+    );
+  const expectedTarballs = packages.map(({ filename }) => filename);
+  const tarballs = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".tgz"))
+    .map(({ name }) => name);
+  const missing = expectedTarballs.filter((filename) => !tarballs.includes(filename));
+  const extra = tarballs.filter((filename) => !expectedTarballs.includes(filename));
+  if (missing.length || extra.length)
+    throw new Error(
+      [missing.length && `Missing tarballs: ${missing.join(", ")}.`, extra.length && `Unexpected tarballs: ${extra.join(", ")}.`].filter(Boolean).join(" "),
+    );
   const state = { done: [], unconfirmed: [] };
   try {
     publishEntries(directory, packages.slice(0, -1), state, true);

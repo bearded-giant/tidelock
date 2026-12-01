@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Windows x64 builds, published as `@steamfield/foreman-win32-x64`.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
