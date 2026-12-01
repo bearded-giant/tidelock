@@ -196,7 +196,7 @@ foreman daemon stop
 foreman update [--check]
 ```
 
-Installs the latest release with the npm, bun or pnpm global install that installed foreman, checking the registry through npm. `--check` only reports. Project dependencies, `npx` and source builds get instructions instead. An idle daemon switches to the new build on the next run command.
+Installs the latest release with the npm, bun or pnpm global install that installed foreman, checking the registry through npm. `--check` only reports. Project dependencies, `npx` and source builds get instructions instead. On Windows, which can't replace a running `foreman.exe`, it prints the install command to run from a new shell after `foreman daemon stop`. An idle daemon switches to the new build on the next run command.
 
 ### mcp-question
 
