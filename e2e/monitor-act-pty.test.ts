@@ -8,6 +8,7 @@ import { ToolCallResponse } from "../src/schemas/codex";
 import { DaemonResult, QuestionLine } from "../src/schemas/daemon";
 import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
 import { askOrchestrator } from "../tests/fixtures/fake-app-server/scenarios";
+import { testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
 const binary = binaryPath();
@@ -115,7 +116,7 @@ async function waitingRun(
     verifyAnswer: (text: string) => Promise<void>;
   }) => Promise<void>,
 ) {
-  const root = await mkdtemp("/tmp/fm-act-");
+  const root = await mkdtemp(join(testTempRoot(), "fm-act-"));
   const repo = join(root, "repo");
   const env = {
     HOME: root,

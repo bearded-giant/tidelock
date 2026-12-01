@@ -7,6 +7,7 @@ import { platformFor } from "../src/platform";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Output } from "../src/services/output";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
+import { systemEnvironment } from "./helpers/platform";
 
 async function configFile(content: string) {
   const home = await tempDir();
@@ -95,7 +96,7 @@ describe("real config and emitted logging", () => {
         home: expected,
         configFile: join(expected, "config.json"),
         configError: null,
-        codexBin: "/missing/home-codex",
+        codexBin: resolve("/missing/home-codex"),
       });
     },
   );
@@ -177,6 +178,7 @@ describe("real config and emitted logging", () => {
       });
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({
+        ...systemEnvironment(),
         HOME: home,
         PATH: "/fixture/bin",
         EXTRA_VALUE: value,
@@ -203,8 +205,8 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
-      home: join(home, ".foreman"),
-      codexHome: join(home, ".codex"),
+      home: resolve(home, ".foreman"),
+      codexHome: resolve(home, ".codex"),
     });
   });
   it.each([
@@ -235,8 +237,8 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
-      codexBin: bin,
-      codexHome: home ?? join(temporaryHome, ".codex"),
+      codexBin: bin.startsWith("/") ? resolve(bin) : bin,
+      codexHome: home === undefined ? join(temporaryHome, ".codex") : resolve(home),
     });
     expect(result.stderr).toBe("");
   });
@@ -327,7 +329,11 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     const document = Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout));
-    expect(document).toMatchObject({ codexBin, configError: null, compiled: false });
+    expect(document).toMatchObject({
+      codexBin: codexBin.startsWith("/") ? resolve(codexBin) : codexBin,
+      configError: null,
+      compiled: false,
+    });
     const records = ndjson(result.stderr);
     expect(
       records.map(
@@ -383,7 +389,7 @@ describe("real config and emitted logging", () => {
     });
     expect(first.status).toBe(0);
     expect(ndjson(first.stderr)).toHaveLength(2);
-    expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: "/missing/first-codex" });
+    expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: resolve("/missing/first-codex") });
     expect(second).toMatchObject({ status: 0, stderr: "" });
     expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: "/missing/second-codex" });
   });
@@ -417,7 +423,12 @@ describe("real config and emitted logging", () => {
         JSON.stringify(record).includes("Log file unavailable"),
       ),
     ).toHaveLength(1);
-    expect(result.stderr).toContain(join(occupied, "log"));
+    expect(ndjson(result.stderr)).toContainEqual(
+      expect.objectContaining({
+        level: "warn",
+        msg: expect.stringContaining(join(occupied, "log")),
+      }),
+    );
     expect(result.stderr).toContain("Check the path and directory permissions");
   });
 
@@ -458,13 +469,13 @@ describe("agy and defaultModel settings", () => {
     const home = await configFile('{"agyBin":"/from/file/agy"}');
     const fromEnv = await readAgy({ AGY_BIN: "/from/env/agy", HOME: home });
     expect(JSON.parse(fromEnv.stdout)).toEqual({
-      agyBin: "/from/env/agy",
-      loaded: "/from/env/agy",
+      agyBin: resolve("/from/env/agy"),
+      loaded: resolve("/from/env/agy"),
     });
     const fromFile = await readAgy({ HOME: home });
     expect(JSON.parse(fromFile.stdout)).toEqual({
-      agyBin: "/from/file/agy",
-      loaded: "/from/file/agy",
+      agyBin: resolve("/from/file/agy"),
+      loaded: resolve("/from/file/agy"),
     });
     const fallback = await readAgy({ HOME: await tempDir() });
     expect(JSON.parse(fallback.stdout)).toEqual({ agyBin: "agy", loaded: "agy" });
@@ -473,8 +484,8 @@ describe("agy and defaultModel settings", () => {
     const home = await configFile('{"agyBin":"/from/file/agy"}');
     const result = await readAgy({ AGY_BIN: "  ", HOME: home });
     expect(JSON.parse(result.stdout)).toEqual({
-      agyBin: "/from/file/agy",
-      loaded: "/from/file/agy",
+      agyBin: resolve("/from/file/agy"),
+      loaded: resolve("/from/file/agy"),
     });
   });
   it.each([
@@ -492,7 +503,7 @@ describe("agy and defaultModel settings", () => {
         );
       }),
     });
-    expect(JSON.parse(result.stdout)[key]).toBe(expected);
+    expect(JSON.parse(result.stdout)[key]).toBe(key === "agyBin" ? resolve(expected) : expected);
   });
   it.each([
     ['{"defaultModel":""}', "defaultModel must be a nonempty model name."],

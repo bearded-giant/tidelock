@@ -1,10 +1,13 @@
+import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import { DateTime, Effect, FileSystem, Logger, References, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { diskOverview } from "../src/core/runs/disk-overview";
 import { readHistory } from "../src/core/runs/history";
+import { readHistoryEvents } from "../src/core/runs/history-events";
 import * as Store from "../src/core/runs/store";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunName, RunRecord } from "../src/schemas/daemon";
 
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
@@ -35,7 +38,7 @@ const record = (name: string, state: RunRecord["state"]): RunRecord => ({
 
 const save = Effect.fnUntraced(function* (home: string, saved: RunRecord, archived = false) {
   const fs = yield* FileSystem.FileSystem;
-  const dir = `${home}/runs/${saved.name}`;
+  const dir = join(home, `runs/${saved.name}`);
   yield* fs.makeDirectory(dir, { recursive: true });
   yield* Store.writeRun(dir, saved);
   return archived ? yield* Store.archiveRun(home, saved.name) : dir;
@@ -115,7 +118,7 @@ it.effect("uses the last StateChanged time, falling back to updatedAt without st
       (yield* readHistory(home, 10)).entries[0]?.endedAt,
       DateTime.makeUnsafe(3000),
     );
-    yield* fs.writeFileString(`${dir}/events.jsonl`, "");
+    yield* fs.writeFileString(join(dir, "events.jsonl"), "");
     assert.deepStrictEqual((yield* readHistory(home, 10)).entries[0]?.endedAt, saved.updatedAt);
     yield* Store.appendEvent(dir, { _tag: "Other", method: "no transition" });
     assert.deepStrictEqual((yield* readHistory(home, 10)).entries[0]?.endedAt, saved.updatedAt);
@@ -128,7 +131,7 @@ it.effect("matches saved overview titles, completed commands and distinct writte
     const home = yield* fs.makeTempDirectoryScoped();
     const dir = yield* save(home, record("unit", "idle"));
     yield* fs.writeFileString(
-      `${dir}/contract.md`,
+      join(dir, "contract.md"),
       "Preamble\n\n## Task title ##\n# Later heading",
     );
     for (const exitCode of [0, 1, 0, null])
@@ -167,8 +170,8 @@ it.effect("limits journal reads to the two newest record mtimes before sorting b
       const dir = yield* save(home, record(name, "idle"), true);
       yield* TestClock.setTime(ended);
       yield* Store.appendEvent(dir, { _tag: "StateChanged", from: "running", to: "idle" });
-      if (name === "corrupt") yield* fs.writeFileString(`${dir}/events.jsonl`, "broken\n");
-      yield* fs.utimes(`${dir}/run.json`, new Date(mtime), new Date(mtime));
+      if (name === "corrupt") yield* fs.writeFileString(join(dir, "events.jsonl"), "broken\n");
+      yield* fs.utimes(join(dir, "run.json"), new Date(mtime), new Date(mtime));
     }
     const result = yield* withLogs(home, 2);
     assert.deepStrictEqual(
@@ -187,7 +190,7 @@ it.effect.each(["run.json", "events.jsonl"] as const)(
       const home = yield* fs.makeTempDirectoryScoped();
       yield* save(home, record("good", "idle"));
       const bad = yield* save(home, record("bad", "failed"), true);
-      yield* fs.writeFileString(`${bad}/${file}`, "broken\n");
+      yield* fs.writeFileString(join(bad, `${file}`), "broken\n");
       const { entries, skipped, logs } = yield* withLogs(home, 10);
       assert.deepStrictEqual(
         entries.map((entry) => entry.name),
@@ -205,9 +208,9 @@ it.effect.each(["runs", "archive"] as const)("returns [] with missing %s", (miss
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    if (missing === "archive") yield* fs.makeDirectory(`${home}/runs`);
+    if (missing === "archive") yield* fs.makeDirectory(join(home, "runs"));
     assert.deepStrictEqual(yield* withLogs(home, 10), { entries: [], skipped: 0, logs: [] });
-    assert.isFalse(yield* fs.exists(`${home}/runs/.archive`));
+    assert.isFalse(yield* fs.exists(join(home, "runs/.archive")));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -216,7 +219,7 @@ it.effect("logs decode failures without copying stored content into the log mess
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
     const dir = yield* save(home, record("bad", "idle"));
-    yield* fs.writeFileString(`${dir}/run.json`, "private contract text\n");
+    yield* fs.writeFileString(join(dir, "run.json"), "private contract text\n");
     const { entries, logs } = yield* withLogs(home, 10);
     assert.deepStrictEqual(entries, []);
     assert.deepStrictEqual(
@@ -253,10 +256,10 @@ it.effect("skips staging directories and non-directory entries in either source"
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
     yield* save(home, record("good", "idle"));
-    for (const root of [`${home}/runs`, `${home}/runs/.archive`]) {
-      yield* fs.makeDirectory(`${root}/.tmp-staging`, { recursive: true });
-      yield* fs.writeFileString(`${root}/.tmp-staging/run.json`, "broken");
-      yield* fs.writeFileString(`${root}/ordinary-file`, "ignore");
+    for (const root of [join(home, "runs"), join(home, "runs/.archive")]) {
+      yield* fs.makeDirectory(join(root, ".tmp-staging"), { recursive: true });
+      yield* fs.writeFileString(join(root, ".tmp-staging/run.json"), "broken");
+      yield* fs.writeFileString(join(root, "ordinary-file"), "ignore");
     }
     const { entries, logs } = yield* withLogs(home, 10);
     assert.deepStrictEqual(
@@ -267,14 +270,33 @@ it.effect("skips staging directories and non-directory entries in either source"
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("reports a directory in place of a history journal as unreadable", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const journal = join(dir, "events.jsonl");
+    yield* fs.makeDirectory(journal);
+    const error = yield* Effect.flip(readHistoryEvents(dir));
+    assert(error._tag === "PlatformError");
+    assert.deepInclude(error.reason, {
+      _tag: "BadResource",
+      method: "readEvents",
+      pathOrDescriptor: journal,
+    });
+  }).pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.provideService(CurrentPlatform, platformFor("win32")),
+  ),
+);
+
 it.effect("recovers from journal and archive I/O failures without hiding healthy runs", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
     yield* save(home, record("good", "idle"));
     const bad = yield* save(home, record("bad", "idle"));
-    yield* fs.makeDirectory(`${bad}/events.jsonl`);
-    yield* fs.writeFileString(`${home}/runs/.archive`, "not a directory");
+    yield* fs.makeDirectory(join(bad, "events.jsonl"));
+    yield* fs.writeFileString(join(home, "runs/.archive"), "not a directory");
     const { entries, logs } = yield* withLogs(home, 10);
     assert.deepStrictEqual(
       entries.map((entry) => entry.name),
@@ -282,7 +304,7 @@ it.effect("recovers from journal and archive I/O failures without hiding healthy
     );
     assert.strictEqual(logs.length, 2);
     assert.deepStrictEqual(logs.map((log) => log.annotations.path).sort(), [
-      `${home}/runs/.archive`,
+      join(home, "runs/.archive"),
       bad,
     ]);
     assert.isTrue(
@@ -297,16 +319,16 @@ it.effect("preserves store tolerance for legacy records and uncommitted journal 
     const home = yield* fs.makeTempDirectoryScoped();
     const dir = yield* save(home, record("unit", "idle"));
     yield* fs.writeFileString(
-      `${dir}/run.json`,
+      join(dir, "run.json"),
       JSON.stringify(Schema.encodeSync(RunRecord)(record("unit", "idle"))),
     );
     yield* Store.appendEvent(dir, { _tag: "StateChanged", from: "running", to: "idle" });
-    yield* fs.writeFileString(`${dir}/events.jsonl`, "torn", { flag: "a" });
+    yield* fs.writeFileString(join(dir, "events.jsonl"), "torn", { flag: "a" });
     assert.deepStrictEqual(
       (yield* readHistory(home, 10)).entries.map((entry) => entry.name),
       ["unit"],
     );
-    assert.isTrue((yield* fs.readFileString(`${dir}/events.jsonl`)).endsWith("torn"));
+    assert.isTrue((yield* fs.readFileString(join(dir, "events.jsonl"))).endsWith("torn"));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -331,7 +353,10 @@ it.effect("decodes only the latest 10,000 committed events and marks counts as l
               },
       }),
     );
-    yield* fs.writeFileString(`${dir}/events.jsonl`, `broken old event\n${lines.join("\n")}\ntorn`);
+    yield* fs.writeFileString(
+      join(dir, "events.jsonl"),
+      `broken old event\n${lines.join("\n")}\ntorn`,
+    );
     const { entries, skipped, logs } = yield* withLogs(home, 1);
     assert.strictEqual(skipped, 0);
     assert.deepStrictEqual(logs, []);

@@ -8,6 +8,7 @@ import { Method, TurnStartParams, TurnSteerParams } from "../src/schemas/codex";
 import { DaemonResult } from "../src/schemas/daemon";
 import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
 import { interruptedTurn } from "../tests/fixtures/fake-app-server/scenarios";
+import { testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
 const binary = binaryPath();
@@ -141,7 +142,7 @@ async function runningRun(
     requests: (method: string) => Promise<unknown[]>;
   }) => Promise<void>,
 ) {
-  const root = await mkdtemp("/tmp/fm-act2-");
+  const root = await mkdtemp(join(testTempRoot(), "fm-act2-"));
   const repo = join(root, "repo");
   const env = {
     HOME: root,

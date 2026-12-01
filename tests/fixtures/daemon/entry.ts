@@ -1,17 +1,30 @@
+import { fileURLToPath } from "node:url";
 import { NodeRuntime, NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
-import { Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { daemon } from "../../../src/daemon/server";
 import { DaemonSockets } from "../../../src/daemon/sockets";
 import { DaemonUnavailable, RunConflict } from "../../../src/errors";
 import { openConnection } from "../../../src/providers/codex/client";
 import { Host } from "../../../src/services/host";
+import { fixtureExecutable, systemEnvironment, testPath } from "../../helpers/platform";
 
 const dataDir = process.argv[2];
 if (dataDir === undefined) throw new Error("data directory required");
 const build = process.argv[3] === "daemon" ? "test" : (process.argv[3] ?? "test");
 const mode = process.argv[4];
 const parent = process.ppid;
+const parentIsAlive = () => {
+  if (process.platform !== "win32") return process.ppid === parent;
+  // Windows keeps the original parent ID after that process exits.
+  try {
+    process.kill(parent, 0);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
+    throw error;
+  }
+};
 if (mode === "legacy") {
   await import("./legacy");
 } else {
@@ -25,6 +38,7 @@ if (mode === "legacy") {
       const busy = Effect.gen(function* () {
         return (mode === "busy" || mode === "codex-busy") && !(yield* fs.exists(`${dataDir}/idle`));
       }).pipe(Effect.orDie);
+      const ready = yield* Deferred.make<void>();
       const running = yield* Effect.forkScoped(
         daemon({
           dataDir,
@@ -33,12 +47,13 @@ if (mode === "legacy") {
             Effect.gen(function* () {
               if (body._tag === "Shutdown" && (yield* busy)) return yield* new RunConflict();
               if (body._tag === "Status" && mode === "app-server") {
-                const fake = new URL("../fake-app-server/main.mjs", import.meta.url);
+                const fake = fileURLToPath(new URL("../fake-app-server/main.mjs", import.meta.url));
                 yield* Effect.scoped(
                   openConnection({
-                    codexBin: fake.pathname,
+                    codexBin: fixtureExecutable(dataDir, fake),
                     env: {
-                      PATH: process.env.PATH ?? "",
+                      ...systemEnvironment(),
+                      PATH: testPath(process.env.PATH ?? ""),
                       FAKE_APP_SERVER_SCENARIO: `${dataDir}/scenario.json`,
                     },
                     version: "fixture",
@@ -62,17 +77,25 @@ if (mode === "legacy") {
           codexBin: mode === "environment" ? process.env.CODEX_BIN : process.argv[5],
           codexHome: mode === "environment" ? process.env.CODEX_HOME : process.argv[6],
           idleLimitMs: 30_000,
-        }),
+        }).pipe(
+          Effect.provide(
+            DaemonSockets.layer({
+              connect: (path) => NodeSocket.makeNet({ path }),
+              listen: (path) =>
+                NodeSocketServer.make({ path }).pipe(
+                  Effect.tap(() => Deferred.succeed(ready, undefined)),
+                ),
+            }),
+          ),
+        ),
       );
       // The daemon returns without listening when another process holds its lock, so readiness
       // races the daemon itself rather than waiting for a socket that may never appear.
-      const listening = Effect.gen(function* () {
-        while (!(yield* fs.exists(`${dataDir}/foreman.sock`))) yield* Effect.sleep(20);
-      }).pipe(Effect.timeout("10 seconds"));
+      const listening = Deferred.await(ready).pipe(Effect.timeout("10 seconds"));
       // Clients launch this fixture detached, so nothing stops it when a test run crashes. It
       // exits once the process that started it dies or its test removes the data directory.
       const orphaned = Effect.gen(function* () {
-        while (process.ppid === parent && (yield* fs.exists(dataDir))) yield* Effect.sleep(200);
+        while (parentIsAlive() && (yield* fs.exists(dataDir))) yield* Effect.sleep(200);
         return yield* Effect.fail(
           new Error(`Fixture daemon for ${dataDir} lost its parent or data directory`),
         );
@@ -89,10 +112,6 @@ if (mode === "legacy") {
       Effect.provide(
         Layer.mergeAll(
           NodeServices.layer,
-          DaemonSockets.layer({
-            connect: (path) => NodeSocket.makeNet({ path }),
-            listen: (path) => NodeSocketServer.make({ path }),
-          }),
           Host.layer({
             name: "fixture",
             version: "fixture",

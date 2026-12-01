@@ -1,3 +1,4 @@
+import { join } from "node:path";
 // Phase 3 of plans/agy-provider.md (RFC 0002 "Questions on agy"): agy runs ask through the real
 // `foreman mcp-question` bridge, which the fake ACP agent launches from session/new's
 // mcpServers, and the daemon's Ask request. Real daemon and supervisor throughout.
@@ -14,6 +15,7 @@ import {
   questionTurn,
 } from "./fixtures/fake-acp-agent/scenarios";
 import { agyFixture, agyPlatform as platform } from "./helpers/agy";
+import { testTempRoot } from "./helpers/platform";
 
 type Fixture = Effect.Success<ReturnType<typeof agyFixture>>;
 
@@ -24,7 +26,7 @@ const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
 const fail = Effect.fnUntraced(function* (f: Fixture, problem: string) {
   const fs = yield* FileSystem.FileSystem;
   const stderr = yield* fs
-    .readFileString(`${f.home}/logs/agy-stderr.log`)
+    .readFileString(join(f.home, "logs/agy-stderr.log"))
     .pipe(Effect.orElseSucceed(() => ""));
   return yield* Effect.die(new Error(`${problem}\nagy stderr:\n${stderr.slice(-1500)}`));
 });
@@ -88,8 +90,10 @@ const toolText = (text: string, isError = false) => ({
 /** A gate whose release is a FIFO, so the fake blocks until the test opens it. */
 const makeGate = Effect.fnUntraced(function* (directory: string, label: string) {
   const gate = { ready: `${directory}/${label}-ready`, release: `${directory}/${label}-release` };
-  const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
-  if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
+  if (process.platform !== "win32") {
+    const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
+    if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
+  }
   return gate;
 });
 
@@ -160,7 +164,10 @@ it.live(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const gates = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-gate-" });
+      const gates = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-gate-",
+      });
       const held = yield* makeGate(gates, "held");
       const resume = yield* makeGate(gates, "resume");
       const f = yield* agyFixture(abandonedQuestionTurn(QUESTION, held, resume));

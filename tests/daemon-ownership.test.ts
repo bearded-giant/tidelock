@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Layer, Schema, Stream } from "effect";
@@ -14,6 +16,13 @@ import { AppLayer } from "../src/runtime";
 import { RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import {
+  daemonEndpoint,
+  fixtureExecutable,
+  systemEnvironment,
+  testPath,
+  testTempRoot,
+} from "./helpers/platform";
 
 const platform = Layer.mergeAll(
   NodeServices.layer,
@@ -33,7 +42,7 @@ const platform = Layer.mergeAll(
 );
 const temp = Effect.gen(function* () {
   return yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
-    directory: "/tmp",
+    directory: testTempRoot(),
     prefix: "fm-own-",
   });
 });
@@ -56,7 +65,7 @@ describe("daemon ownership regressions", () => {
     Effect.gen(function* () {
       const dataDir = yield* temp;
       const entered = yield* Deferred.make<void>();
-      const server = yield* NodeSocketServer.make({ path: `${dataDir}/foreman.sock` });
+      const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
       yield* Effect.forkScoped(server.run(() => Effect.never));
       const observed = DaemonSockets.layer({
         connect: (path) =>
@@ -92,64 +101,67 @@ describe("daemon ownership regressions", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("confirms advisory ownership is released after the PID record disappears", () =>
-    Effect.gen(function* () {
-      const dataDir = yield* temp;
-      const fs = yield* FileSystem.FileSystem;
-      const removed = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const checked = yield* Deferred.make<void>();
-      const observed: FileSystem.FileSystem = {
-        ...fs,
-        remove: (path, config) =>
-          fs
-            .remove(path, config)
-            .pipe(
-              Effect.tap(() =>
-                path === `${dataDir}/daemon.lock`
-                  ? Deferred.succeed(removed, undefined).pipe(
-                      Effect.andThen(Deferred.await(release)),
-                    )
-                  : Effect.void,
+  // Observes the absence of a Unix socket file between PID record removal and advisory lock release.
+  it.live.skipIf(process.platform === "win32")(
+    "confirms advisory ownership is released after the PID record disappears",
+    () =>
+      Effect.gen(function* () {
+        const dataDir = yield* temp;
+        const fs = yield* FileSystem.FileSystem;
+        const removed = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const checked = yield* Deferred.make<void>();
+        const observed: FileSystem.FileSystem = {
+          ...fs,
+          remove: (path, config) =>
+            fs
+              .remove(path, config)
+              .pipe(
+                Effect.tap(() =>
+                  path === join(dataDir, "daemon.lock")
+                    ? Deferred.succeed(removed, undefined).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                      )
+                    : Effect.void,
+                ),
               ),
-            ),
-      };
-      const running = yield* Effect.forkScoped(
-        daemon(options(dataDir)).pipe(Effect.provideService(FileSystem.FileSystem, observed)),
-      );
-      yield* ready(dataDir);
-      const clientFs: FileSystem.FileSystem = {
-        ...fs,
-        exists: (path) =>
-          fs
-            .exists(path)
-            .pipe(
-              Effect.tap((exists) =>
-                path === `${dataDir}/foreman.sock` && !exists
-                  ? Deferred.succeed(checked, undefined)
-                  : Effect.void,
+        };
+        const running = yield* Effect.forkScoped(
+          daemon(options(dataDir)).pipe(Effect.provideService(FileSystem.FileSystem, observed)),
+        );
+        yield* ready(dataDir);
+        const clientFs: FileSystem.FileSystem = {
+          ...fs,
+          exists: (path) =>
+            fs
+              .exists(path)
+              .pipe(
+                Effect.tap((exists) =>
+                  path === join(dataDir, "foreman.sock") && !exists
+                    ? Deferred.succeed(checked, undefined)
+                    : Effect.void,
+                ),
               ),
-            ),
-      };
-      const stopping = yield* Effect.forkScoped(
-        shutdown(dataDir).pipe(Effect.provideService(FileSystem.FileSystem, clientFs)),
-      );
-      yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
-      yield* Deferred.await(removed);
-      yield* Deferred.await(checked);
-      const early = yield* Fiber.join(stopping).pipe(Effect.timeoutOption(100));
-      yield* Deferred.succeed(release, undefined);
-      yield* Fiber.join(running);
-      assert.isTrue(yield* Fiber.join(stopping));
-      assert.strictEqual(
-        early._tag,
-        "None",
-        "A missing PID record must not confirm released ownership",
-      );
-      const replacement = yield* Effect.forkScoped(daemon(options(dataDir)));
-      yield* ready(dataDir);
-      yield* Fiber.interrupt(replacement);
-    }).pipe(Effect.provide(platform)),
+        };
+        const stopping = yield* Effect.forkScoped(
+          shutdown(dataDir).pipe(Effect.provideService(FileSystem.FileSystem, clientFs)),
+        );
+        yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+        yield* Deferred.await(removed);
+        yield* Deferred.await(checked);
+        const early = yield* Fiber.join(stopping).pipe(Effect.timeoutOption(100));
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(running);
+        assert.isTrue(yield* Fiber.join(stopping));
+        assert.strictEqual(
+          early._tag,
+          "None",
+          "A missing PID record must not confirm released ownership",
+        );
+        const replacement = yield* Effect.forkScoped(daemon(options(dataDir)));
+        yield* ready(dataDir);
+        yield* Fiber.interrupt(replacement);
+      }).pipe(Effect.provide(platform)),
   );
   it.effect("joins interrupted listener cleanup without advancing the drain clock", () =>
     Effect.gen(function* () {
@@ -170,8 +182,8 @@ describe("daemon ownership regressions", () => {
       const root = yield* temp;
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const repo = `${root}/repo`;
-      const dataDir = `${root}/data`;
+      const repo = join(root, "repo");
+      const dataDir = join(root, "data");
       yield* fs.makeDirectory(repo);
       const git = (args: string[]) =>
         spawner
@@ -190,8 +202,8 @@ describe("daemon ownership regressions", () => {
         "-qm",
         "initial",
       ]);
-      yield* git(["worktree", "add", "-qb", "unit", `${repo}/work`]);
-      yield* fs.writeFileString(`${root}/scenario.json`, JSON.stringify(successfulTurn()));
+      yield* git(["worktree", "add", "-qb", "unit", join(repo, "work")]);
+      yield* fs.writeFileString(join(root, "scenario.json"), JSON.stringify(successfulTurn()));
       const entered = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const children: ChildProcessSpawner.ChildProcessHandle[] = [];
@@ -200,7 +212,13 @@ describe("daemon ownership regressions", () => {
         spawn: (command) =>
           spawner.spawn(command).pipe(
             Effect.tap((child) => {
-              if (!ChildProcess.isStandardCommand(command) || !command.args.includes("--listen"))
+              if (
+                !ChildProcess.isStandardCommand(command) ||
+                !(
+                  command.args.includes("--listen") ||
+                  (command.options.shell && command.command.includes("--listen"))
+                )
+              )
                 return Effect.void;
               children.push(child);
               return Effect.addFinalizer(() =>
@@ -212,9 +230,13 @@ describe("daemon ownership regressions", () => {
       const env = {
         HOME: root,
         FOREMAN_HOME: dataDir,
-        PATH: process.env.PATH ?? "",
-        CODEX_BIN: new URL("./fixtures/fake-app-server/main.mjs", import.meta.url).pathname,
-        FAKE_APP_SERVER_SCENARIO: `${root}/scenario.json`,
+        ...systemEnvironment(),
+        PATH: testPath(process.env.PATH ?? ""),
+        CODEX_BIN: fixtureExecutable(
+          root,
+          fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url)),
+        ),
+        FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
       };
       const running = yield* Effect.forkScoped(
         main(["daemon"]).pipe(
@@ -235,7 +257,7 @@ describe("daemon ownership regressions", () => {
         {
           _tag: "Start",
           name: Schema.decodeUnknownSync(RunName)("unit"),
-          worktree: `${repo}/work`,
+          worktree: join(repo, "work"),
           contract: "Do the work.",
           write: false,
           skipDepsCheck: true,
@@ -247,20 +269,20 @@ describe("daemon ownership regressions", () => {
       yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
       yield* Deferred.await(entered).pipe(Effect.timeout("3 seconds"));
       yield* daemon(options(dataDir)).pipe(Effect.timeout("1 second"));
-      assert.isTrue(yield* fs.exists(`${dataDir}/daemon.lock`));
+      assert.isTrue(yield* fs.exists(join(dataDir, "daemon.lock")));
       assert.strictEqual(children.length, 1);
       for (const child of children) assert.isTrue(yield* child.isRunning);
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(stopping);
       for (const child of children) assert.isFalse(yield* child.isRunning);
-      assert.isFalse(yield* fs.exists(`${dataDir}/daemon.lock`));
+      assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
   );
   it.live("ignores a stale PID record belonging to an unrelated live process", () =>
     Effect.gen(function* () {
       const dataDir = yield* temp;
       const fs = yield* FileSystem.FileSystem;
-      yield* fs.writeFileString(`${dataDir}/daemon.lock`, JSON.stringify({ pid: process.pid }));
+      yield* fs.writeFileString(join(dataDir, "daemon.lock"), JSON.stringify({ pid: process.pid }));
       const running = yield* Effect.forkScoped(daemon(options(dataDir)));
       yield* ready(dataDir).pipe(Effect.timeout("1 second"));
       assert.isUndefined(running.pollUnsafe());
@@ -271,8 +293,8 @@ describe("daemon ownership regressions", () => {
     Effect.gen(function* () {
       const dataDir = yield* temp;
       const fs = yield* FileSystem.FileSystem;
-      yield* fs.writeFileString(`${dataDir}/daemon.lock`, "");
-      yield* fs.utimes(`${dataDir}/daemon.lock`, 0, 0);
+      yield* fs.writeFileString(join(dataDir, "daemon.lock"), "");
+      yield* fs.utimes(join(dataDir, "daemon.lock"), 0, 0);
       const entered = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       let held = false;
@@ -284,7 +306,7 @@ describe("daemon ownership regressions", () => {
       const observed: FileSystem.FileSystem = {
         ...fs,
         rename: (from, to) =>
-          (from === `${dataDir}/daemon.lock.tmp` && to === `${dataDir}/daemon.lock`
+          (from === join(dataDir, "daemon.lock.tmp") && to === join(dataDir, "daemon.lock")
             ? pause
             : Effect.void
           ).pipe(Effect.andThen(fs.rename(from, to))),
@@ -296,9 +318,9 @@ describe("daemon ownership regressions", () => {
       yield* Deferred.await(entered);
       yield* TestClock.adjust("31 seconds");
       // Force the old guard's age independently of wall-clock scheduling.
-      if (yield* fs.exists(`${dataDir}/daemon.reclaim`))
-        for (const marker of yield* fs.readDirectory(`${dataDir}/daemon.reclaim`))
-          yield* fs.utimes(`${dataDir}/daemon.reclaim/${marker}`, 0, 0);
+      if (yield* fs.exists(join(dataDir, "daemon.reclaim")))
+        for (const marker of yield* fs.readDirectory(join(dataDir, "daemon.reclaim")))
+          yield* fs.utimes(join(dataDir, `daemon.reclaim/${marker}`), 0, 0);
       const second = yield* Effect.forkScoped(
         daemon({ ...options(dataDir), version: "contender" }),
       );
@@ -336,18 +358,19 @@ describe("daemon ownership regressions", () => {
       const stopping = yield* Effect.forkScoped(Fiber.interrupt(running));
       yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
       yield* Deferred.await(entered).pipe(Effect.timeout("1 second"));
-      assert.isTrue(yield* fs.exists(`${dataDir}/daemon.lock`));
+      assert.isTrue(yield* fs.exists(join(dataDir, "daemon.lock")));
       const connection = yield* Effect.scoped(
         Effect.gen(function* () {
-          return yield* (yield* NodeSocket.makeNet({ path: `${dataDir}/foreman.sock` })).reader;
+          return yield* (yield* NodeSocket.makeNet({ path: yield* daemonEndpoint(dataDir) }))
+            .reader;
         }),
       ).pipe(Effect.result);
       assert.strictEqual(connection._tag, "Failure");
       yield* daemon({ ...options(dataDir), version: "replacement" });
-      assert.isTrue(yield* fs.exists(`${dataDir}/daemon.lock`));
+      assert.isTrue(yield* fs.exists(join(dataDir, "daemon.lock")));
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(stopping);
-      assert.isFalse(yield* fs.exists(`${dataDir}/daemon.lock`));
+      assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
       const replacement = yield* Effect.forkScoped(daemon(options(dataDir)));
       yield* ready(dataDir);
       yield* Fiber.interrupt(replacement);
@@ -360,7 +383,7 @@ describe("daemon ownership regressions", () => {
         const dataDir = yield* temp;
         const received = yield* Deferred.make<void>();
         const requests: string[] = [];
-        const server = yield* NodeSocketServer.make({ path: `${dataDir}/foreman.sock` });
+        const server = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(dataDir) });
         yield* Effect.forkScoped(
           server.run((socket) =>
             Effect.scoped(
@@ -402,18 +425,21 @@ describe("daemon ownership regressions", () => {
     );
   }
 
-  it.live.each(["call", "stop"] as const)(
-    "validates socket length before %s connects or spawns",
-    (kind) =>
-      Effect.gen(function* () {
-        const dataDir = `/tmp/${"é".repeat(48)}`;
-        const work =
-          kind === "stop"
-            ? shutdown(dataDir).pipe(Effect.asVoid)
-            : call({ _tag: "Ping" }, { dataDir }).pipe(Effect.asVoid);
-        const error = yield* Effect.flip(work);
-        assert.instanceOf(error, DaemonUnavailable);
-        assert.include(error.detail, "104 bytes");
-      }).pipe(Effect.provide(platform)),
-  );
+  // Asserts the POSIX Unix socket pathname byte limit.
+  describe.skipIf(process.platform === "win32")("POSIX", () => {
+    it.live.each(["call", "stop"] as const)(
+      "validates socket length before %s connects or spawns",
+      (kind) =>
+        Effect.gen(function* () {
+          const dataDir = `/tmp/${"é".repeat(48)}`;
+          const work =
+            kind === "stop"
+              ? shutdown(dataDir).pipe(Effect.asVoid)
+              : call({ _tag: "Ping" }, { dataDir }).pipe(Effect.asVoid);
+          const error = yield* Effect.flip(work);
+          assert.instanceOf(error, DaemonUnavailable);
+          assert.include(error.detail, "104 bytes");
+        }).pipe(Effect.provide(platform)),
+    );
+  });
 });

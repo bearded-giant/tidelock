@@ -113,13 +113,14 @@ const rules = {
 const editSrc = patch("*** Update File: src/a/b.ts", "@@", "+x");
 
 // Every case spawns bun through a shell; under load that outlasts Vitest's 5 s default.
-describe("Codex rules hook", { timeout: 30_000 }, () => {
-  it("is wired once for apply_patch and once for PostCompact", () => {
-    expect(wired("PreToolUse", "apply_patch")).toHaveLength(1);
-    expect(wired("PreToolUse", "Bash")).toHaveLength(0);
-    expect(wired("PostCompact")).toHaveLength(1);
-  });
+it("is wired once for apply_patch and once for PostCompact", () => {
+  expect(wired("PreToolUse", "apply_patch")).toHaveLength(1);
+  expect(wired("PreToolUse", "Bash")).toHaveLength(0);
+  expect(wired("PostCompact")).toHaveLength(1);
+});
 
+// Runs the POSIX rules hook against shell and symlink fixtures.
+describe.skipIf(process.platform === "win32")("Codex rules hook", { timeout: 30_000 }, () => {
   it("adds the rules covering the patched files, without their frontmatter", () => {
     const context = contextFor(fixture(rules), editSrc);
     expect(context).toContain("SRC RULE BODY");

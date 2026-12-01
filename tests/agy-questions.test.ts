@@ -47,6 +47,7 @@ import {
 } from "./fixtures/fake-acp-agent/scenario";
 import { type Gate, prompt } from "./fixtures/fake-acp-agent/scenarios";
 import { agyFixture, agyPlatform } from "./helpers/agy";
+import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const EXECUTABLE = ["/opt/foreman/bin/foreman", "--quiet"];
@@ -67,7 +68,7 @@ const fakeAgy = Effect.fnUntraced(function* (
   executable: readonly string[] = EXECUTABLE,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-agyq-" });
+  const root = yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-agyq-" });
   const scenarioFile = join(root, "scenario.json");
   yield* fs.writeFileString(
     scenarioFile,
@@ -75,9 +76,14 @@ const fakeAgy = Effect.fnUntraced(function* (
   );
   const log = join(root, "received.jsonl");
   const { connection } = yield* connectAgy({
-    agyBin: fake,
+    agyBin: fixtureExecutable(root, fake),
     home: join(root, "home"),
-    env: { PATH: dirname(process.execPath), FAKE_ACP_SCENARIO: scenarioFile, FAKE_ACP_LOG: log },
+    env: {
+      ...systemEnvironment(),
+      PATH: testPath(dirname(process.execPath)),
+      FAKE_ACP_SCENARIO: scenarioFile,
+      FAKE_ACP_LOG: log,
+    },
     version: "test-version",
     executable,
     stderr: () => Effect.void,
@@ -463,8 +469,10 @@ const makeGate = Effect.fnUntraced(function* (directory: string, label: string) 
     ready: `${directory}/${label}-ready`,
     release: `${directory}/${label}-release`,
   };
-  const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
-  if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
+  if (process.platform !== "win32") {
+    const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
+    if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
+  }
   return gate;
 });
 
@@ -473,7 +481,10 @@ it.live(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const gates = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-gate-" });
+      const gates = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-gate-",
+      });
       const resume = yield* makeGate(gates, "resume");
       const f = yield* agyFixture({
         rules: [prompt([{ gate: resume }]), prompt([], "end_turn", true)],

@@ -65,7 +65,7 @@ it.live(
       expect(events).toContainEqual(
         expect.objectContaining({
           _tag: "FileChange",
-          paths: [expect.stringMatching(/\/work\/unit\/result\.txt$/)],
+          paths: [expect.stringMatching(/[\\/]work[\\/]unit[\\/]result\.txt$/)],
         }),
       );
       expect(events).toContainEqual({
@@ -100,13 +100,13 @@ it.live(
       ]);
       expect(paramsOf(received, "initialize")[0]).toMatchObject({ protocolVersion: 1 });
       expect(paramsOf(received, "session/new")[0]).toMatchObject({
-        cwd: expect.stringMatching(/\/repo\/work\/unit$/),
+        cwd: expect.stringMatching(/[\\/]repo[\\/]work[\\/]unit$/),
         mcpServers: [
           {
             name: "foreman",
-            command: expect.stringMatching(/bun$/),
+            command: expect.stringMatching(/bun(?:\.exe)?$/),
             args: [
-              expect.stringMatching(/tests\/fixtures\/foreman-cli\/entry\.ts$/),
+              expect.stringMatching(/tests[\\/]fixtures[\\/]foreman-cli[\\/]entry\.ts$/),
               "mcp-question",
               "--run",
               "unit",
@@ -139,9 +139,9 @@ it.live(
           "acp",
           "--disable-telemetry",
           "--log-file",
-          expect.stringMatching(/\/d\/logs\/agy-acp\.log$/),
+          expect.stringMatching(/[\\/]d[\\/]logs[\\/]agy-acp\.log$/),
         ],
-        cwd: expect.stringMatching(/\/d\/providers\/agy\/cwd$/),
+        cwd: expect.stringMatching(/[\\/]d[\\/]providers[\\/]agy[\\/]cwd$/),
         env: expect.objectContaining({ AGY_DELEGATE: "1", STACKS_DELEGATE: "1" }),
       });
       expect(launch).not.toHaveProperty("env.GEMINI_API_KEY");

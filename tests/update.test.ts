@@ -1,10 +1,11 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { platformFor } from "../src/platform";
 import { UpdateResult } from "../src/schemas/update";
 import { runCli, tempDir } from "./helpers/cli";
+import { fixtureExecutable, testPlatform } from "./helpers/platform";
 
 // Fakes for the package managers foreman update shells out to. Each records its argv; `npm view`
 // prints the registry's latest version unless told to fail.
@@ -18,21 +19,28 @@ async function fakeTools(options: {
   await mkdir(bin);
   const calls = join(root, "calls.log");
   await writeFile(calls, "");
-  const tool = (name: string) => `#!/bin/sh
-echo "${name} $*" >> "${calls}"
-if [ "$1" = "view" ]; then
-  ${options.viewFails ? 'echo "npm error code ENOTFOUND" >&2; echo "npm error network request to https://registry.npmjs.org failed" >&2; exit 1' : `echo "${options.latest ?? "0.2.0"}"`}
-  exit 0
-fi
-${options.installFails ? 'echo "npm error code EACCES" >&2; echo "npm error permission denied" >&2; exit 1' : "exit 0"}
+  const tool = (name: string) => String.raw`#!${process.execPath}
+const args = process.argv.slice(2);
+require("node:fs").appendFileSync(${JSON.stringify(calls)}, [${JSON.stringify(name)}, ...args].join(" ") + "\n");
+if (args[0] === "view") {
+  if (${!!options.viewFails}) {
+    console.error("npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed");
+    process.exit(1);
+  }
+  console.log(${JSON.stringify(options.latest ?? "0.2.0")});
+} else if (${!!options.installFails}) {
+  console.error("npm error code EACCES\nnpm error permission denied");
+  process.exit(1);
+}
 `;
   for (const name of ["npm", "bun", "pnpm"]) {
-    await writeFile(join(bin, name), tool(name));
-    await chmod(join(bin, name), 0o755);
+    const file = join(bin, name);
+    await writeFile(file, tool(name), { mode: 0o755 });
+    fixtureExecutable(bin, file);
   }
   return {
     root,
-    path: `${bin}:/usr/bin:/bin`,
+    path: bin,
     calls: async () => (await readFile(calls, "utf8")).trim().split("\n").filter(Boolean),
   };
 }
@@ -44,12 +52,15 @@ const launchers = {
   project: "/work/app/node_modules/@steamfield/foreman/npm/foreman.cjs",
 };
 
+const installTestPlatform = { ...testPlatform, replacesRunningExecutable: true };
+
 const run = async (
   args: string[],
   tools: Awaited<ReturnType<typeof fakeTools>>,
   launcher?: string,
 ) =>
   runCli(args, {
+    os: installTestPlatform,
     env: { PATH: tools.path, ...(launcher ? { FOREMAN_LAUNCHER: launcher } : {}) },
   });
 

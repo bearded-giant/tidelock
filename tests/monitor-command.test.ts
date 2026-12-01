@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import chalk from "chalk";
@@ -21,6 +22,7 @@ import { listeningSockets, runCli, tempDir } from "./helpers/cli";
 import { eventsFixture, eventsPlatform } from "./helpers/events";
 import { live, overview, question, run, subagents } from "./helpers/monitor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
+import { testTempRoot } from "./helpers/platform";
 
 const parsed = (
   args: readonly string[],
@@ -60,12 +62,15 @@ describe("monitor command", () => {
   it("reads saved state without starting a daemon or creating a socket", async () => {
     const home = await tempDir();
     expect(
-      await runCli(["monitor", "--line", "--once"], { home, env: { FOREMAN_HOME: `${home}/d` } }),
+      await runCli(["monitor", "--line", "--once"], {
+        home,
+        env: { FOREMAN_HOME: join(home, "d") },
+      }),
     ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
     expect(
       await Effect.runPromise(
         FileSystem.FileSystem.pipe(
-          Effect.flatMap((fs) => fs.exists(`${home}/d/foreman.sock`)),
+          Effect.flatMap((fs) => fs.exists(join(home, "d/foreman.sock"))),
           Effect.provide(eventsPlatform),
         ),
       ),
@@ -453,20 +458,27 @@ describe("monitor command", () => {
   );
   it("forwards Page Down and Page Up to reach a long subagent list", async () => {
     const terminal = monitorTerminal(100, 24);
+    const controller = new AbortController();
     const pending = runCli(["monitor"], {
+      signal: controller.signal,
       program: parsed(["monitor"], terminal, () =>
         Stream.make(live([run("many", { subagents: subagents(24) })])),
       ),
     });
-    await expect.poll(() => terminal.output()).toContain("child-00");
-    expect(terminal.output()).not.toContain("child-23");
-    terminal.stdin.push("\u001b[6~");
-    await expect.poll(() => terminal.output()).toContain("child-23");
-    const before = terminal.output().length;
-    terminal.stdin.push("\u001b[5~");
-    await expect.poll(() => terminal.output().slice(before)).toContain("many");
-    terminal.stdin.push("q");
-    expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
+    try {
+      await terminal.waitFor("child-00");
+      expect(terminal.output()).not.toContain("child-23");
+      terminal.stdin.push("\u001b[6~");
+      await terminal.waitFor("child-23");
+      const before = terminal.output().length;
+      terminal.stdin.push("\u001b[5~");
+      await terminal.waitFor("many", before);
+      terminal.stdin.push("q");
+      expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
+    } finally {
+      controller.abort();
+      await pending;
+    }
   });
   it("keeps the reconnect countdown amber while retained rows are muted", async () => {
     const previous = chalk.level;
@@ -524,12 +536,12 @@ describe("monitor command", () => {
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const root = yield* fs.makeTempDirectoryScoped({
-              directory: "/tmp",
+              directory: testTempRoot(),
               prefix: "fm-mon-",
             });
             const env = {
               HOME: root,
-              FOREMAN_HOME: `${root}/d`,
+              FOREMAN_HOME: join(root, "d"),
               LOG_LEVEL: "none",
               ...(mode === "delegate" ? { CODEX_DELEGATE: "1" } : {}),
             };

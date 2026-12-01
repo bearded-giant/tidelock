@@ -10,6 +10,7 @@ import { CurrentPlatform, type Platform, platformFor } from "../../src/platform"
 import { AppLayer, runInvocation } from "../../src/runtime";
 import { Host } from "../../src/services/host";
 import type { Writer } from "../../src/services/output";
+import { systemEnvironment } from "./platform";
 
 // SocketServer.make completes when the real listener is bound.
 export const listeningSockets = (ready: Effect.Effect<unknown>) =>
@@ -48,6 +49,7 @@ export async function runCli(
 ) {
   const home = options.home ?? (await tempDir());
   const env = {
+    ...systemEnvironment(),
     HOME: home,
     CODEX_BIN: join(home, "missing-codex"),
     ...options.env,
