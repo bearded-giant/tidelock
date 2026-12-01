@@ -227,11 +227,8 @@ export type AgyCatalogRead =
  */
 const missingReason = Effect.fnUntraced(function* (agyBin: string, searchPath: string) {
   const path = yield* Path.Path;
-  const found = yield* (yield* CurrentPlatform).findExecutable(agyBin, { PATH: searchPath });
-  if (found !== undefined) return null;
-  return /[\\/]/.test(agyBin) || agyBin.includes(path.sep)
-    ? `${agyBin} not found`
-    : `${agyBin} not found on PATH`;
+  if (yield* (yield* CurrentPlatform).commandExists(agyBin, searchPath)) return null;
+  return agyBin.includes(path.sep) ? `${agyBin} not found` : `${agyBin} not found on PATH`;
 });
 
 /**

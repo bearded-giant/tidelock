@@ -8,6 +8,10 @@ import { renderDigest, renderStatus } from "./runs/digest";
 
 // Keep multiline event payloads on one line without losing their boundaries.
 const oneLine = (text: string) => text.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+// Guidance is printed in sh syntax on every OS: agents run it through a POSIX shell (Git Bash
+// on Windows).
+const shellQuote = (text: string) =>
+  /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
 export const renderEventLines = (
   result: Extract<DaemonResult, { _tag: "Events" }>,
@@ -36,18 +40,19 @@ export const foremanExecutable = Effect.fn("output.foremanExecutable")(function*
   const candidate = yield* platform.findExecutable("foreman", config.inheritedEnvironment);
   const resolved =
     candidate === undefined ? undefined : yield* fs.realPath(candidate).pipe(Effect.result);
+  const shim = candidate === undefined ? undefined : platform.shimTarget(candidate);
   const onPath =
     executable.length === 1 &&
     running._tag === "Success" &&
-    resolved?._tag === "Success" &&
-    resolved.success === running.success;
-  const argv = onPath ? ["foreman"] : executable;
+    ((resolved?._tag === "Success" && resolved.success === running.success) ||
+      (shim !== undefined && platform.pathKey(shim) === platform.pathKey(running.success)));
+  const command = onPath ? "foreman" : executable.map(shellQuote).join(" ");
   return {
     onPath,
     command:
       config.home === config.defaultHome
-        ? platform.renderInvocation(argv)
-        : platform.renderInvocation(argv, { name: "FOREMAN_HOME", value: config.home }),
+        ? command
+        : `FOREMAN_HOME=${shellQuote(config.home)} ${command}`,
   };
 });
 

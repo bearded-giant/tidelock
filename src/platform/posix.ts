@@ -2,13 +2,10 @@ import { posix as posixPath } from "node:path";
 import { Effect, FileSystem, Path } from "effect";
 import type { Platform } from "./index";
 
-const shellQuote = (text: string) =>
-  /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
-
 // macOS and Linux. Each method keeps the behaviour foreman had before Windows support.
 export const posix: Platform = {
   name: "posix",
-  daemonEndpoint: (dataDir) => posixPath.join(dataDir, "foreman.sock"),
+  daemonEndpoint: (dataDir) => Effect.succeed(posixPath.join(dataDir, "foreman.sock")),
   endpointIsFile: true,
   homeVariables: ["HOME"],
   envValue: (env, key) => env[key],
@@ -16,12 +13,10 @@ export const posix: Platform = {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+      // An empty PATH entry means the current directory, as in the shell.
       const candidates = command.includes("/")
         ? [path.resolve(command)]
-        : (env.PATH ?? "")
-            .split(":")
-            .filter((directory) => directory !== "")
-            .map((directory) => path.resolve(directory, command));
+        : (env.PATH ?? "").split(":").map((directory) => path.resolve(directory, command));
       for (const candidate of candidates) {
         const info = yield* fs.stat(candidate).pipe(Effect.result);
         if (
@@ -33,11 +28,24 @@ export const posix: Platform = {
       }
       return undefined;
     }),
+  commandExists: (command, searchPath) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+      if (command.includes(path.sep)) return yield* exists(command);
+      for (const directory of searchPath.split(":"))
+        if (directory !== "" && (yield* exists(path.join(directory, command)))) return true;
+      return false;
+    }),
+  // npm links a global bin to its package with a symlink, which realpath already follows.
+  shimTarget: () => undefined,
   resolveCommand: (command, args) => Effect.succeed({ command, args, shell: false }),
   shellCommand: (line) => ({ command: "/bin/sh", args: ["-c", line], shell: false }),
   pathKey: (path) => path,
   enforcesModes: true,
   transientRenameFailures: [],
-  renderInvocation: (argv, variable) =>
-    `${variable === undefined ? "" : `${variable.name}=${shellQuote(variable.value)} `}${argv.map(shellQuote).join(" ")}`,
+  replacesRunningExecutable: true,
+  defaultEditor: "vi",
+  defaultPager: "less -R",
 };

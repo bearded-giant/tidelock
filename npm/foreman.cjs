@@ -27,7 +27,11 @@ const child = spawn(binary, process.argv.slice(2), {
   env: { ...process.env, FOREMAN_LAUNCHER: __filename },
 });
 const forward = (signal) => child.kill(signal);
-process.on("SIGINT", forward);
+// Windows delivers Ctrl+C to every process on the console, so the binary already has it and
+// shuts down cleanly; forwarding would TerminateProcess it mid-cleanup. Keep the launcher alive
+// until the binary exits.
+const interrupt = platform.os === "win32" ? () => {} : forward;
+process.on("SIGINT", interrupt);
 process.on("SIGTERM", forward);
 if (platform.os !== "win32") process.on("SIGHUP", forward);
 child.on("error", (error) => {
@@ -35,7 +39,7 @@ child.on("error", (error) => {
   process.exitCode = 1;
 });
 child.on("exit", (code, signal) => {
-  process.off("SIGINT", forward);
+  process.off("SIGINT", interrupt);
   process.off("SIGTERM", forward);
   if (platform.os !== "win32") process.off("SIGHUP", forward);
   if (signal) {

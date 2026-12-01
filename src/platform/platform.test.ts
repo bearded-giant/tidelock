@@ -33,22 +33,130 @@ describe("platformFor", () => {
 });
 
 describe("daemon endpoint", () => {
-  it("is foreman.sock inside the home on POSIX", () => {
-    assert.strictEqual(posix.daemonEndpoint("/home/me/.foreman"), "/home/me/.foreman/foreman.sock");
-    assert.strictEqual(
-      posix.daemonEndpoint("/home/me/.foreman/"),
-      "/home/me/.foreman/foreman.sock",
-    );
-    assert.isTrue(posix.endpointIsFile);
-  });
+  // Files in memory: enough of a filesystem for the Windows pipe token.
+  const memoryFilesystem = (files: Map<string, string>) =>
+    FileSystem.layerNoop({
+      makeDirectory: () => Effect.void,
+      readFileString: (file) => {
+        const text = files.get(file);
+        return text === undefined
+          ? Effect.fail(
+              PlatformError.systemError({
+                _tag: "NotFound",
+                module: "FileSystem",
+                method: "readFileString",
+                pathOrDescriptor: file,
+              }),
+            )
+          : Effect.succeed(text);
+      },
+      writeFileString: (file, text, options) =>
+        Effect.suspend(() => {
+          if (options?.flag === "wx" && files.has(file))
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "AlreadyExists",
+                module: "FileSystem",
+                method: "writeFileString",
+                pathOrDescriptor: file,
+              }),
+            );
+          files.set(file, text);
+          return Effect.void;
+        }),
+    });
 
-  it("is a named pipe on Windows, one per home regardless of case or separators", () => {
-    const pipe = windows.daemonEndpoint("C:\\Users\\Me\\.foreman");
-    assert.match(pipe, /^\\\\\.\\pipe\\foreman-[0-9a-f]{16}$/);
-    assert.strictEqual(windows.daemonEndpoint("c:/users/me/.foreman"), pipe);
-    assert.notStrictEqual(windows.daemonEndpoint("C:\\Users\\Other\\.foreman"), pipe);
-    assert.isFalse(windows.endpointIsFile);
-  });
+  it.effect("is foreman.sock inside the home on POSIX", () =>
+    Effect.gen(function* () {
+      assert.strictEqual(
+        yield* posix.daemonEndpoint("/home/me/.foreman"),
+        "/home/me/.foreman/foreman.sock",
+      );
+      assert.strictEqual(
+        yield* posix.daemonEndpoint("/home/me/.foreman/"),
+        "/home/me/.foreman/foreman.sock",
+      );
+      assert.isTrue(posix.endpointIsFile);
+    }).pipe(Effect.provide(memoryFilesystem(new Map()))),
+  );
+
+  it.effect("is a named pipe on Windows named after a private random token in the home", () =>
+    Effect.gen(function* () {
+      const files = new Map<string, string>();
+      const pipe = yield* windows
+        .daemonEndpoint("C:\\Users\\Me\\.foreman")
+        .pipe(Effect.provide(memoryFilesystem(files)));
+      assert.match(pipe, /^\\\\\.\\pipe\\foreman-[0-9a-f]{32}$/);
+      const token = files.get("C:\\Users\\Me\\.foreman\\daemon.pipe");
+      assert.strictEqual(pipe, `\\\\.\\pipe\\foreman-${token}`);
+      // Every later call, whatever spelling reaches the file, reads the same token.
+      assert.strictEqual(
+        yield* windows
+          .daemonEndpoint("C:\\Users\\Me\\.foreman")
+          .pipe(Effect.provide(memoryFilesystem(files))),
+        pipe,
+      );
+      // Another home gets its own token, so its own pipe.
+      const other = yield* windows
+        .daemonEndpoint("C:\\Users\\Other\\.foreman")
+        .pipe(Effect.provide(memoryFilesystem(files)));
+      assert.notStrictEqual(other, pipe);
+      assert.isFalse(windows.endpointIsFile);
+    }),
+  );
+
+  it.effect("replaces an unreadable token", () =>
+    Effect.gen(function* () {
+      const file = "C:\\h\\daemon.pipe";
+      const garbled = new Map([[file, "not a token"]]);
+      const replaced = yield* windows
+        .daemonEndpoint("C:\\h")
+        .pipe(Effect.provide(memoryFilesystem(garbled)));
+      assert.strictEqual(replaced, `\\\\.\\pipe\\foreman-${garbled.get(file)}`);
+      assert.match(garbled.get(file) ?? "", /^[0-9a-f]{32}$/);
+    }),
+  );
+
+  it.effect("uses the token of a process that created the file first", () =>
+    Effect.gen(function* () {
+      const file = "C:\\h\\daemon.pipe";
+      const winner = "0123456789abcdef0123456789abcdef";
+      const files = new Map<string, string>();
+      // Another process writes the token between this one's read and its exclusive create.
+      const racing = FileSystem.layerNoop({
+        makeDirectory: () => Effect.void,
+        readFileString: (path) =>
+          Effect.suspend(() => {
+            const text = files.get(path);
+            return text === undefined
+              ? Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "NotFound",
+                    module: "FileSystem",
+                    method: "readFileString",
+                    pathOrDescriptor: path,
+                  }),
+                )
+              : Effect.succeed(text);
+          }),
+        writeFileString: (path) =>
+          Effect.suspend(() => {
+            files.set(path, winner);
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "AlreadyExists",
+                module: "FileSystem",
+                method: "writeFileString",
+                pathOrDescriptor: path,
+              }),
+            );
+          }),
+      });
+      const pipe = yield* windows.daemonEndpoint("C:\\h").pipe(Effect.provide(racing));
+      assert.strictEqual(pipe, `\\\\.\\pipe\\foreman-${winner}`);
+      assert.strictEqual(files.get(file), winner);
+    }),
+  );
 });
 
 describe("environment", () => {
@@ -69,6 +177,54 @@ describe("environment", () => {
     assert.deepStrictEqual(windows.homeVariables, ["USERPROFILE", "HOME"]);
     assert.deepStrictEqual(posix.homeVariables, ["HOME"]);
   });
+});
+
+describe("findExecutable", () => {
+  it.effect("treats an empty POSIX PATH entry as the current directory, like the shell", () =>
+    Effect.gen(function* () {
+      const local = `${process.cwd()}/foreman`;
+      assert.strictEqual(yield* posix.findExecutable("foreman", { PATH: ":/opt/bin" }), local);
+    }).pipe(Effect.provide(filesystemWith([`${process.cwd()}/foreman`]))),
+  );
+
+  it.effect("accepts quoted Windows PATH entries", () =>
+    Effect.gen(function* () {
+      assert.strictEqual(
+        yield* windows.findExecutable("agy", { Path: 'C:\\bin;"C:\\Program Files\\agy"' }),
+        "C:\\Program Files\\agy\\agy.exe",
+      );
+    }).pipe(Effect.provide(filesystemWith(["C:\\Program Files\\agy\\agy.exe"]))),
+  );
+
+  it.effect(
+    "tells whether a command exists, runnable or not, without searching empty entries",
+    () =>
+      Effect.gen(function* () {
+        assert.isTrue(yield* posix.commandExists("agy", ":/opt/bin"));
+        assert.isFalse(yield* posix.commandExists("agy", ":/usr/bin"));
+        assert.isTrue(yield* windows.commandExists("agy", "C:\\x;C:\\agy"));
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            FileSystem.layerNoop({
+              exists: (file) => Effect.succeed(["/opt/bin/agy"].includes(file)),
+              stat: (file) =>
+                file === "C:\\agy\\agy.cmd"
+                  ? Effect.succeed({ type: "File", mode: 0 } as FileSystem.File.Info)
+                  : Effect.fail(
+                      PlatformError.systemError({
+                        _tag: "NotFound",
+                        module: "FileSystem",
+                        method: "stat",
+                        pathOrDescriptor: file,
+                      }),
+                    ),
+            }),
+            Path.layer,
+          ),
+        ),
+      ),
+  );
 });
 
 describe("resolveCommand", () => {
@@ -144,23 +300,13 @@ describe("shell and guidance", () => {
     });
   });
 
-  it("renders sh guidance on POSIX and PowerShell guidance on Windows", () => {
-    assert.strictEqual(posix.renderInvocation(["foreman"]), "foreman");
+  it("maps a Windows npm shim to the launcher it runs, and nothing on POSIX", () => {
     assert.strictEqual(
-      posix.renderInvocation(["/opt/it's/foreman"], {
-        name: "FOREMAN_HOME",
-        value: "/tmp/my home",
-      }),
-      "FOREMAN_HOME='/tmp/my home' '/opt/it'\\''s/foreman'",
+      windows.shimTarget("C:\\Users\\Me\\AppData\\Roaming\\npm\\foreman.cmd"),
+      "C:\\Users\\Me\\AppData\\Roaming\\npm\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
     );
-    assert.strictEqual(
-      windows.renderInvocation(["C:\\Program Files\\foreman.exe"], {
-        name: "FOREMAN_HOME",
-        value: "D:\\it's",
-      }),
-      "$env:FOREMAN_HOME='D:\\it''s'; & 'C:\\Program Files\\foreman.exe'",
-    );
-    assert.strictEqual(windows.renderInvocation(["foreman"]), "foreman");
+    assert.strictEqual(windows.shimTarget("C:\\tools\\foreman.exe"), undefined);
+    assert.strictEqual(posix.shimTarget("/usr/local/bin/foreman"), undefined);
   });
 
   it("compares Windows paths across separators and case, POSIX paths exactly", () => {

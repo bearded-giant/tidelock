@@ -134,7 +134,17 @@ const validateSocketPath = (socketPath: string) =>
 // The daemon's address for this home, checked when it is a socket file.
 const endpoint = Effect.fnUntraced(function* (dataDir: string) {
   const platform = yield* CurrentPlatform;
-  const address = platform.daemonEndpoint(dataDir);
+  const address = yield* platform.daemonEndpoint(dataDir).pipe(
+    Effect.mapError((error) =>
+      error.reason._tag === "PermissionDenied"
+        ? new PermissionDenied({
+            detail: `Cannot read the daemon address in ${dataDir}: ${error.reason.method}. Check directory permissions and retry.`,
+          })
+        : new DaemonUnavailable({
+            detail: `Could not read the daemon address in ${dataDir}: ${error.reason.method} (${error.reason._tag}). Check its path and permissions, then retry.`,
+          }),
+    ),
+  );
   if (platform.endpointIsFile) yield* validateSocketPath(address);
   return address;
 });
@@ -566,7 +576,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
     const path = yield* Path.Path;
     const fs = yield* FileSystem.FileSystem;
     const platform = yield* CurrentPlatform;
-    const socketPath = platform.daemonEndpoint(dataDir);
+    const socketPath = yield* endpoint(dataDir);
     const lock = path.join(dataDir, "daemon.lock");
     const original = yield* fs
       .stat(lock)

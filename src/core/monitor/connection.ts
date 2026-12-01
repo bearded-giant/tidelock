@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { outdated, probe } from "../../daemon/client";
+import { CurrentPlatform } from "../../platform";
 import { DaemonLockOwner } from "../../schemas/daemon";
 
 /** One feed owns this watch. An incompatible PID is never pinged again. */
@@ -14,7 +15,9 @@ export function connection(home: string, build: string) {
       if (outdatedPid !== null) {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        if (yield* fs.exists(path.join(home, "foreman.sock"))) {
+        const platform = yield* CurrentPlatform;
+        // A named pipe leaves no file behind; the lock owner alone says the daemon still runs.
+        if (!platform.endpointIsFile || (yield* fs.exists(path.join(home, "foreman.sock")))) {
           const owner = yield* fs
             .readFileString(path.join(home, "daemon.lock"))
             .pipe(

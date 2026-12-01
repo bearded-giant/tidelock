@@ -6,7 +6,7 @@ import { Effect, FileSystem, Path, Result, Stream } from "effect";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import type { SuspendTerminal } from "ink";
 import type { ActMessage, ActState } from "../core/monitor/act";
-import { commandMaker } from "../platform";
+import { CurrentPlatform, commandMaker } from "../platform";
 
 /** Runs an editor on a prepared private draft file and returns its exit code.
  * @throws {Error} When the editor cannot be started or observed.
@@ -21,7 +21,10 @@ export const makeEditorRunner = Effect.fn("tui.makeEditorRunner")(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const makeCommand = yield* commandMaker;
-  const editor = environment.VISUAL?.trim() || environment.EDITOR?.trim() || "vi";
+  const editor =
+    environment.VISUAL?.trim() ||
+    environment.EDITOR?.trim() ||
+    (yield* CurrentPlatform).defaultEditor;
   const runner: EditorRunner = (file) =>
     Effect.scoped(
       Effect.gen(function* () {

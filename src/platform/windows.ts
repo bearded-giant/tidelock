@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { win32 } from "node:path";
 import { Effect, FileSystem } from "effect";
 import type { Platform } from "./index";
@@ -32,9 +32,13 @@ const findExecutable = (command: string, env: Environment) =>
       );
     const known = extensions(env);
     const named = known.includes(win32.extname(command).toLowerCase());
+    // cmd.exe and CreateProcess accept quoted entries such as "C:\Program Files\x".
     const directories = /[\\/]/.test(command)
       ? [""]
-      : (envValue(env, "PATH") ?? "").split(";").filter((directory) => directory !== "");
+      : (envValue(env, "PATH") ?? "")
+          .split(";")
+          .map((directory) => directory.replace(/^"(.*)"$/, "$1"))
+          .filter((directory) => directory !== "");
     for (const directory of directories) {
       const base = directory === "" ? win32.resolve(command) : win32.join(directory, command);
       // A name with a known extension is tried as given, then with each PATHEXT entry.
@@ -54,21 +58,57 @@ const escapeArgument = (argument: string) =>
     .replace(metacharacters, "^$1")
     .replace(metacharacters, "^$1");
 
-const powershellQuote = (text: string) =>
-  /^[a-zA-Z0-9_./:\\-]+$/.test(text) ? text : `'${text.replaceAll("'", "''")}'`;
+// The pipe is named after a random token in the home: pipe names are global to the machine, and
+// a name another user could compute would let them listen first and receive every request. The
+// profile's ACL keeps the token private, and every spelling of the home (case, short names,
+// junctions) reads the same file.
+const tokenPattern = /^[0-9a-f]{32}$/;
+const daemonEndpoint = (dataDir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = win32.join(dataDir, "daemon.pipe");
+    const read = fs.readFileString(file).pipe(Effect.map((text) => text.trim()));
+    const pipe = (token: string) => `\\\\.\\pipe\\foreman-${token}`;
+    const existing = yield* read.pipe(
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+    );
+    if (existing !== null && tokenPattern.test(existing)) return pipe(existing);
+    yield* fs.makeDirectory(dataDir, { recursive: true });
+    const token = randomBytes(16).toString("hex");
+    if (existing !== null) {
+      // Unreadable as a token; replace it. No daemon can be listening on a name it never had.
+      yield* fs.writeFileString(file, token);
+      return pipe(token);
+    }
+    // wx: when two processes create it at once, the loser reads the winner's token.
+    const created = yield* fs.writeFileString(file, token, { flag: "wx" }).pipe(
+      Effect.as(true),
+      Effect.catchReason("PlatformError", "AlreadyExists", () => Effect.succeed(false)),
+    );
+    return pipe(created ? token : yield* read);
+  });
 
 export const windows: Platform = {
   name: "windows",
-  // Pipe names are global, so derive one per foreman home; case-folded like the filesystem.
-  daemonEndpoint: (dataDir) =>
-    `\\\\.\\pipe\\foreman-${createHash("sha256")
-      .update(win32.resolve(dataDir).toLowerCase())
-      .digest("hex")
-      .slice(0, 16)}`,
+  daemonEndpoint,
   endpointIsFile: false,
   homeVariables: ["USERPROFILE", "HOME"],
   envValue,
   findExecutable,
+  commandExists: (command, searchPath) =>
+    findExecutable(command, { PATH: searchPath }).pipe(Effect.map((found) => found !== undefined)),
+  // npm installs a global bin as <prefix>\foreman.cmd (and .ps1) beside <prefix>\node_modules.
+  shimTarget: (file) =>
+    /\.(?:cmd|ps1)$/i.test(file)
+      ? win32.join(
+          win32.dirname(file),
+          "node_modules",
+          "@steamfield",
+          "foreman",
+          "npm",
+          "foreman.cjs",
+        )
+      : undefined,
   resolveCommand: (command, args, env) =>
     Effect.gen(function* () {
       const target = (yield* findExecutable(command, env)) ?? command;
@@ -85,11 +125,7 @@ export const windows: Platform = {
   pathKey: (path) => win32.resolve(path).toLowerCase(),
   enforcesModes: false,
   transientRenameFailures: ["PermissionDenied", "Busy"],
-  renderInvocation: (argv, variable) => {
-    const quoted = argv.map(powershellQuote);
-    const call = quoted[0]?.startsWith("'") ? `& ${quoted.join(" ")}` : quoted.join(" ");
-    return variable === undefined
-      ? call
-      : `$env:${variable.name}=${powershellQuote(variable.value)}; ${call}`;
-  },
+  replacesRunningExecutable: false,
+  defaultEditor: "notepad",
+  defaultPager: "more",
 };

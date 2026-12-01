@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { platformFor } from "../src/platform";
 import { UpdateResult } from "../src/schemas/update";
 import { runCli, tempDir } from "./helpers/cli";
 
@@ -71,6 +72,19 @@ describe("foreman update", () => {
     });
     // The exact version is installed, so a release landing mid-update can't change what we get.
     expect(await tools.calls()).toEqual(["npm view @steamfield/foreman version", install]);
+  });
+
+  it("leaves the install to the user where the OS can't replace a running foreman", async () => {
+    const tools = await fakeTools({});
+    const result = await runCli(["update"], {
+      env: { PATH: tools.path, FOREMAN_LAUNCHER: launchers.npm },
+      os: platformFor("win32"),
+    });
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(result.stdout).toContain(
+      "foreman 0.2.0 is available (installed: dev). Windows can't replace a running foreman, so install it from a new shell: run foreman daemon stop, close any foreman monitor, then run npm install --global @steamfield/foreman@0.2.0",
+    );
+    expect(await tools.calls()).toEqual(["npm view @steamfield/foreman version"]);
   });
 
   it("only reports with --check", async () => {

@@ -19,6 +19,8 @@ function summary(result: typeof UpdateResult.Type): string {
       ].join("\n");
     case "manual": {
       const available = `foreman ${result.latest} is available (installed: ${result.current})`;
+      if (result.command !== null)
+        return `${available}. Windows can't replace a running foreman, so install it from a new shell: run foreman daemon stop, close any foreman monitor, then run ${result.command}`;
       if (result.method === "project")
         return `${available}. This foreman is a project dependency; update it with that project's package manager.`;
       if (result.method === "npx")

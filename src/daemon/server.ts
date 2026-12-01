@@ -55,7 +55,7 @@ export const daemon = Effect.fn("daemon")(
     const host = yield* Host;
     const sockets = yield* DaemonSockets;
     const platform = yield* CurrentPlatform;
-    const socketPath = platform.daemonEndpoint(options.dataDir);
+    const socketPath = yield* platform.daemonEndpoint(options.dataDir);
     // A named pipe has no file to remove when stale, and no sun_path length limit.
     const socketFile = platform.endpointIsFile ? socketPath : null;
     if (socketFile !== null && new TextEncoder().encode(socketFile).length > 104) {

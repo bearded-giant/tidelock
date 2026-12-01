@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path, Result, Stream } from "effect";
 import { ChildProcessSpawner, CommandLine } from "effect/process";
 import type { TerminalSuspension } from "ink";
 import type { Message } from "../core/monitor/model-types";
-import { commandMaker } from "../platform";
+import { CurrentPlatform, commandMaker } from "../platform";
 import { inspectError } from "./inspect-error";
 import { type DiffReader, type InspectRequests, inspectDetail } from "./inspect-executor";
 
@@ -17,7 +17,7 @@ export const makePagerRunner = Effect.fn("tui.makePagerRunner")(function* (
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const makeCommand = yield* commandMaker;
-  const pager = environment.PAGER?.trim() || "less -R";
+  const pager = environment.PAGER?.trim() || (yield* CurrentPlatform).defaultPager;
   const runner: PagerRunner = (file) =>
     Effect.scoped(
       Effect.gen(function* () {

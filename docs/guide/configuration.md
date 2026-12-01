@@ -51,7 +51,8 @@ Everything foreman keeps lives under one directory, created with mode `0700`:
 | Path | Contents |
 | --- | --- |
 | `config.json` | The optional config file |
-| `foreman.sock` | The daemon's socket |
+| `foreman.sock` | The daemon's socket (macOS and Linux) |
+| `daemon.pipe` | The name of the daemon's named pipe (Windows) |
 | `daemon.guard.sqlite`, `daemon.lock` | Daemon ownership: an advisory lock and the owner's PID. Don't delete them |
 | `runs/<name>/` | One directory per run; see [How it works](how-it-works.md#storage) |
 | `runs/.archive/` | Archived runs |

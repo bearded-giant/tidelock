@@ -1,7 +1,7 @@
 import { Duration, Effect } from "effect";
 import { AppConfig } from "../config";
 import { UpdateFailed } from "../errors";
-import { makeCommand } from "../platform";
+import { CurrentPlatform, makeCommand } from "../platform";
 import type { InstallMethod, UpdateResult } from "../schemas/update";
 import { Host } from "../services/host";
 import { commandResult, diagnosticTail } from "./process";
@@ -101,6 +101,9 @@ export const update = Effect.fn("update")(function* (options: { check: boolean }
   if (!install) return result("manual", null);
   const command = [...install, `${packageName}@${latest}`];
   if (options.check) return result("available", command.join(" "));
+  // The install would overwrite the foreman.exe running this command and the daemon.
+  if (!(yield* CurrentPlatform).replacesRunningExecutable)
+    return result("manual", command.join(" "));
   yield* run(
     command,
     installTimeout,

@@ -7,6 +7,7 @@ export const UpdateResult = Schema.Struct({
   latest: Schema.String,
   method: InstallMethod,
   action: Schema.Literals(["updated", "current", "available", "manual"]),
-  // The install command foreman ran (updated) or would run (available); null when it can't update.
+  // The install command foreman ran (updated), would run (available) or leaves to the user
+  // (manual, where the OS can't replace a running binary); null when it can't update.
   command: Schema.NullOr(Schema.String),
 });

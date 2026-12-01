@@ -18,19 +18,38 @@ type Environment = Readonly<Record<string, string | undefined>>;
  */
 export interface Platform {
   readonly name: "posix" | "windows";
-  /** The daemon's listening address: a socket file on POSIX, a named pipe on Windows. */
-  readonly daemonEndpoint: (dataDir: string) => string;
+  /**
+   * The daemon's listening address: a socket file on POSIX, a named pipe on Windows. A pipe
+   * name is machine-global, so Windows names it after a random token kept in the home, which
+   * other users can't read; this creates the home and the token when they are missing.
+   */
+  readonly daemonEndpoint: (
+    dataDir: string,
+  ) => Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem>;
   /** Whether the daemon endpoint is a file to length-check, remove when stale and probe. */
   readonly endpointIsFile: boolean;
   /** Environment variables naming the user's home directory, in precedence order. */
   readonly homeVariables: ReadonlyArray<string>;
   /** Reads an environment variable the way the OS does (case-insensitively on Windows). */
   readonly envValue: (env: Environment, key: string) => string | undefined;
-  /** The full path of an executable found on PATH, or undefined. */
+  /** The full path of the executable a command name runs, searching PATH, or undefined. */
   readonly findExecutable: (
     command: string,
     env: Environment,
   ) => Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path>;
+  /**
+   * Whether anything named `command` exists on `searchPath` (or at `command` when it is a path),
+   * runnable or not; used to tell a missing install from one that fails to start.
+   */
+  readonly commandExists: (
+    command: string,
+    searchPath: string,
+  ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path>;
+  /**
+   * The npm launcher script a package-manager shim at `file` runs, where the OS gets shims
+   * instead of symlinks (npm on Windows writes foreman.cmd next to node_modules), else undefined.
+   */
+  readonly shimTarget: (file: string) => string | undefined;
   /** How to spawn `command` with `args`; on Windows a .cmd or .bat shim runs through cmd.exe. */
   readonly resolveCommand: (
     command: string,
@@ -49,14 +68,13 @@ export interface Platform {
    */
   readonly transientRenameFailures: ReadonlyArray<PlatformError.SystemErrorTag>;
   /**
-   * A command line for printed guidance that runs `argv` in the user's shell (sh on POSIX,
-   * PowerShell on Windows), optionally with one environment variable set. Callers append
-   * further arguments to it.
+   * Whether a package manager can replace foreman's binary while foreman runs. Windows refuses
+   * to overwrite or delete a running executable.
    */
-  readonly renderInvocation: (
-    argv: ReadonlyArray<string>,
-    variable?: { readonly name: string; readonly value: string },
-  ) => string;
+  readonly replacesRunningExecutable: boolean;
+  /** The editor and pager the monitor runs when VISUAL, EDITOR or PAGER is unset. */
+  readonly defaultEditor: string;
+  readonly defaultPager: string;
 }
 
 /** The implementation for a `process.platform` value. */

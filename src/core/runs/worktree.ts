@@ -60,7 +60,8 @@ const pruned = prunedNames.map((name) => Glob.make(name, { dot: true }));
 /**
  * Regular files under `worktree` modified after `mark`, as "/"-separated relative paths. Skips
  * the pruned names at any depth and doesn't follow symbolic links, like
- * `find . -name <pruned> -prune -o -type f -newer <mark> -print`, on every platform.
+ * `find . -name <pruned> -prune -o -type f -newer <mark> -print`, on every platform. Times
+ * compare in milliseconds, where find uses the filesystem's full precision.
  */
 const filesNewerThan = Effect.fnUntraced(function* (worktree: string, mark: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -73,12 +74,20 @@ const filesNewerThan = Effect.fnUntraced(function* (worktree: string, mark: stri
   const since = markTime.value.getTime();
   const found: string[] = [];
   const pending = [""];
+  // The delegate may delete files while the walk runs; an entry that is gone was not written.
+  const vanished = () => Effect.succeed(null);
   for (let relative = pending.pop(); relative !== undefined; relative = pending.pop()) {
     const directory = relative === "" ? worktree : path.join(worktree, relative);
-    for (const name of yield* fs.readDirectory(directory)) {
+    const names = yield* fs
+      .readDirectory(directory)
+      .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])));
+    for (const name of names) {
       if (pruned.some((pattern) => Glob.match(pattern, name))) continue;
       const child = relative === "" ? name : `${relative}/${name}`;
-      const info = yield* fs.lstat(path.join(worktree, child));
+      const info = yield* fs
+        .lstat(path.join(worktree, child))
+        .pipe(Effect.catchReason("PlatformError", "NotFound", vanished));
+      if (info === null) continue;
       if (info.type === "Directory") pending.push(child);
       else if (
         info.type === "File" &&

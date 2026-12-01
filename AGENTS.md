@@ -135,9 +135,9 @@ lefthook runs Biome on staged files at pre-commit (fixes are re-staged), `bun ru
 
 ## CI
 
-`.github/workflows/ci.yml` runs one `ci-ok` job on pushes to `main`, pull requests and manual dispatch: frozen install, lint, typecheck, coverage, then e2e, uploading logs and coverage on failure. Actions are pinned by commit SHA with the tag in a comment; Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for actions and bun dependencies, or resolve a new SHA with `git ls-remote --tags`.
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. A `check` matrix runs frozen install, lint, typecheck, tests (coverage on Linux), then e2e on Linux, macOS and Windows under bash, uploading logs per OS on failure; the `ci-ok` job passes only when every leg did, and is the required check. Actions are pinned by commit SHA with the tag in a comment; Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for actions and bun dependencies, or resolve a new SHA with `git ls-remote --tags`.
 
-`.github/workflows/release.yml` runs on `v*` tags. The `verify` job checks the package version and that the tag is on `main`, then runs the full checks. In parallel, `build` cross-compiles and packs all six packages into an artifact. The `publish` job then publishes the five platform packages before the main npm package with provenance. Only `publish` gets `id-token: write`. It runs one release at a time and authenticates through npm trusted publishing (OIDC).
+`.github/workflows/release.yml` runs on `v*` tags. The `verify` job checks the package version and that the tag is on `main`, then runs the full checks; `verify-windows` runs typecheck, tests and e2e on Windows. In parallel, `build` cross-compiles and packs all six packages into an artifact. The `publish` job then publishes the five platform packages before the main npm package with provenance. Only `publish` gets `id-token: write`. It runs one release at a time and authenticates through npm trusted publishing (OIDC).
 
 ## Releasing
 

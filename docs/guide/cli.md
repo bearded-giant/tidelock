@@ -43,7 +43,7 @@ foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [fla
 | `--new-worktree` | | Create `.claude/worktrees/<name>` on `foreman/<name>` at `HEAD` or `--from` |
 | `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout; never removed by foreman |
 | `--from <ref>` | `HEAD` | Base for the new worktree; requires `--new-worktree` |
-| `--setup <cmd>` | | Shell command run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
+| `--setup <cmd>` | | Shell command (`/bin/sh`, or cmd.exe on Windows) run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
 | `--contract <file>` | | The task contract |
 | `--write` | Read-only | Full host access, commands and network with no approval prompts |
 | `--model <id>` | Codex default | Picks the provider; `codex:<id>` or `agy:<id>` names it. See [providers](providers.md) |
