@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Schema } from "effect";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
@@ -33,9 +33,22 @@ let installed: string;
 let native: string;
 let env: NodeJS.ProcessEnv;
 
+// Windows runs npm's .cmd shims only through cmd.exe; quote each argument the way cmd expects.
+function commandLine(command: string, args: string[]): [string, string[], boolean] {
+  if (!windows || command.endsWith(".exe")) return [command, args, false];
+  const line = [command, ...args].map((part) => `"${part}"`).join(" ");
+  return [process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true];
+}
+
 async function run(command: string, args: string[], cwd = root, environment = env) {
   try {
-    const result = await exec(command, args, { cwd, env: environment, timeout: 60_000 });
+    const [file, argv, windowsVerbatimArguments] = commandLine(command, args);
+    const result = await exec(file, argv, {
+      cwd,
+      env: environment,
+      timeout: 60_000,
+      windowsVerbatimArguments,
+    });
     return { status: 0, stdout: result.stdout, stderr: result.stderr };
   } catch (error) {
     if (
@@ -117,8 +130,6 @@ beforeAll(async () => {
     npm_config_fund: "false",
     CI: "1",
   };
-  // The packed-install fixture uses which and symlinks to build a PATH without Bun.
-  if (windows) return;
   expect(await run("bun", ["scripts/build.ts", "--npm-host"], repo)).toMatchObject({ status: 0 });
   const tarballs: string[] = [];
   for (const cwd of [join(repo, "dist/npm/foreman"), join(repo, "dist/npm", `foreman-${target}`)]) {
@@ -129,6 +140,26 @@ beforeAll(async () => {
     tarballs.push(join(root, result.filename));
   }
   const prefix = join(root, "prefix with spaces");
+  if (windows) {
+    // Node's own folder holds node.exe and npm.cmd; Git's cmd folder holds only git.exe. Neither has Bun.
+    const git = await run("where.exe", ["git"], root, process.env);
+    expect(git.status, git.stderr).toBe(0);
+    env.PATH = [
+      dirname(process.execPath),
+      dirname(git.stdout.split(/\r?\n/)[0] ?? ""),
+      join(process.env.SystemRoot ?? "C:\\Windows", "System32"),
+    ].join(delimiter);
+    env.PATHEXT = process.env.PATHEXT;
+    env.ComSpec = process.env.ComSpec;
+    env.USERPROFILE = root;
+    await expect(exec("bun", ["--version"], { env })).rejects.toMatchObject({ code: "ENOENT" });
+    const installation = await run("npm", ["install", "-g", "--prefix", prefix, ...tarballs]);
+    expect(installation.status, installation.stderr).toBe(0);
+    // npm's Windows layout: shims in the prefix, packages under node_modules.
+    installed = join(prefix, "foreman.cmd");
+    native = join(prefix, "node_modules", packageName, "bin", "foreman.exe");
+    return;
+  }
   const npmCli = await run("npm", [
     "exec",
     "--offline",
@@ -233,45 +264,41 @@ it("rejects an npm platform dependency at a different version", async () => {
   );
 });
 
-// The packed-install fixture uses POSIX symlinks and which.
-it.skipIf(windows)(
-  "packed npm launcher preserves native version, doctor output and usage failures",
-  async () => {
-    const version = await run(installed, ["--version"]);
-    expect(version).toEqual(await run(native, ["--version"]));
-    expect(version).toMatchObject({
-      status: 0,
-      stdout: `foreman v${manifest.version}\n`,
-      stderr: "",
-    });
-    const doctor = await run(installed, ["doctor", "--json"]);
-    expect(doctor).toEqual(await run(native, ["doctor", "--json"]));
-    expect(doctor).toMatchObject({ status: 0, stderr: "" });
-    expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(doctor.stdout))).toMatchObject({
-      name: "foreman",
-      version: manifest.version,
-      compiled: true,
-    });
-    const args = ["doctor", "argument with spaces", "--json"];
-    const failed = await run(installed, args);
-    expect(failed).toEqual(await run(native, args));
-    expect(failed).toMatchObject({ status: 2, stdout: "" });
-    expect(JSON.parse(failed.stderr)).toEqual({
-      error: {
-        tag: "Usage",
-        message: "Invalid command. Run --help for usage.",
-        detail: 'Unexpected positional argument: "argument with spaces"',
-        retryable: false,
-      },
-    });
-  },
-);
+it("packed npm launcher preserves native version, doctor output and usage failures", async () => {
+  const version = await run(installed, ["--version"]);
+  expect(version).toEqual(await run(native, ["--version"]));
+  expect(version).toMatchObject({
+    status: 0,
+    stdout: `foreman v${manifest.version}\n`,
+    stderr: "",
+  });
+  const doctor = await run(installed, ["doctor", "--json"]);
+  expect(doctor).toEqual(await run(native, ["doctor", "--json"]));
+  expect(doctor).toMatchObject({ status: 0, stderr: "" });
+  expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(doctor.stdout))).toMatchObject({
+    name: "foreman",
+    version: manifest.version,
+    compiled: true,
+  });
+  const args = ["doctor", "argument with spaces", "--json"];
+  const failed = await run(installed, args);
+  expect(failed).toEqual(await run(native, args));
+  expect(failed).toMatchObject({ status: 2, stdout: "" });
+  expect(JSON.parse(failed.stderr)).toEqual({
+    error: {
+      tag: "Usage",
+      message: "Invalid command. Run --help for usage.",
+      detail: 'Unexpected positional argument: "argument with spaces"',
+      retryable: false,
+    },
+  });
+});
 
-// This uses the POSIX packed-install fixture and runs the printed command through /bin/sh.
-it.skipIf(windows)("packed install works on PATH from a scratch directory", async () => {
+// The printed continuation is sh syntax, run by /bin/sh, or on Windows by Git Bash (Claude Code's shell).
+it("packed install works on PATH from a scratch directory", async () => {
   const pathEnv = {
     ...env,
-    PATH: `${dirname(installed)}:${env.PATH}`,
+    PATH: `${dirname(installed)}${delimiter}${env.PATH}`,
     FOREMAN_LAUNCHER: "/ignored/inherited-launcher",
   };
   await withDaemonHomes([env.FOREMAN_HOME ?? "", join(root, "wrong-home")], async () => {
@@ -289,17 +316,17 @@ it.skipIf(windows)("packed install works on PATH from a scratch directory", asyn
     const next = waiting.stdout.trimEnd().split("\n").at(-1)?.slice("next: ".length);
     expect(next).toMatch(/^FOREMAN_HOME=\S+ foreman wait /);
     if (!next) throw new Error("No continuation printed");
-    const continued = await run("/bin/sh", ["-c", next], root, {
+    const continued = await run(await shell(), ["-c", next], root, {
       ...pathEnv,
       FOREMAN_HOME: join(root, "wrong-home"),
     });
     expect(continued).toMatchObject({ status: 0, stderr: "" });
-    expect(continued.stdout).toContain(`FOREMAN_HOME=${env.FOREMAN_HOME} foreman wait `);
+    // The same home again, quoted the same way.
+    expect(continued.stdout).toContain(`${next.split(" foreman wait ")[0]} foreman wait `);
   });
 });
 
-// This uses the POSIX packed-install fixture.
-it.skipIf(windows)("packed-install cleanup stops both homes after an assertion fails", async () => {
+it("packed-install cleanup stops both homes after an assertion fails", async () => {
   const homes = [join(root, "a"), join(root, "b")];
   const pids: number[] = [];
   onTestFinished(() => stopDaemonHomes(homes));
@@ -321,6 +348,13 @@ it.skipIf(windows)("packed-install cleanup stops both homes after an assertion f
   expect(pids).toHaveLength(2);
   for (const pid of pids) expect(processAlive(pid)).toBe(false);
 });
+
+// Git Bash sits beside Git's cmd folder; System32's bash.exe would be WSL instead.
+async function shell() {
+  if (!windows) return "/bin/sh";
+  const git = await run("where.exe", ["git"], root, process.env);
+  return join(dirname(dirname(git.stdout.split(/\r?\n/)[0] ?? "")), "bin", "bash.exe");
+}
 
 async function copyLauncher(directory: string) {
   const launcher = join(directory, "foreman.cjs");
