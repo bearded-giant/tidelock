@@ -12,6 +12,7 @@
 @import "@steamfield/ui/react/install-tabs/styles.css";
 @import "@steamfield/ui/reveal/styles.css";
 @import "@steamfield/ui/consent/styles.css";
+@import "@steamfield/ui/github-star/styles.css";
 @import "./sf-theme.css";
 
 /* Every value here is documented in DESIGN.md; add it there first. */

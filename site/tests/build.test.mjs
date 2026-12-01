@@ -73,6 +73,23 @@ test("the landing page owns the root and links the shared privacy page", () => {
   assert.ok(page.querySelector('footer nav a[href="/blog"]'));
   assert.ok(page.querySelector('header nav a[href="/docs"]'));
   assert.ok(page.querySelector('footer nav a[href="/docs"]'));
+  for (const place of ["header", "footer"]) {
+    const star = page.querySelector(`${place} a[data-part="github-star"]`);
+    assert.equal(star?.getAttribute("data-repo"), "steamfield/foreman", place);
+    assert.equal(star?.getAttribute("href"), site.repo, place);
+  }
+  assert.equal(
+    page
+      .querySelector('header a[data-part="github-star"]')
+      ?.getAttribute("data-variant"),
+    "compact",
+  );
+  assert.equal(
+    page
+      .querySelector('footer a[data-part="github-star"]')
+      ?.getAttribute("data-variant"),
+    "split",
+  );
 });
 
 test("home metadata describes Codex and agy subagents and publishes the exact entity graph", () => {

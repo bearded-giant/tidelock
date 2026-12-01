@@ -1,7 +1,9 @@
 ---
 import { revealGateScript } from "@steamfield/ui/reveal";
+import { GitHubStarButton } from "@steamfield/ui/react/github-star";
 import Logo from "../components/Logo.astro";
 import { homeJsonLd } from "../lib/blog";
+import { starCount } from "../lib/stars";
 import { site } from "../config";
 import "../styles/global.css";
 
@@ -34,6 +36,8 @@ const fullTitle = title === site.title ? title : `${title} | ${site.title}`;
 const graph = path === "/" ? [...homeJsonLd(), ...jsonLd] : jsonLd;
 const canonical = new URL(path, site.url);
 const ogImage = new URL(image, site.url);
+const repo = new URL(site.repo).pathname.slice(1);
+const stars = await starCount(repo);
 ---
 
 <!doctype html>
@@ -106,6 +110,10 @@ const ogImage = new URL(image, site.url);
       import "../scripts/site";
     </script>
     <script>
+      import { enhanceStarButtons } from "@steamfield/ui/github-star";
+      enhanceStarButtons(document);
+    </script>
+    <script>
       import { initAnalytics } from "../lib/analytics";
       import {
         createConsentStore,
@@ -149,6 +157,7 @@ const ogImage = new URL(image, site.url);
               {item.label}
             </a>
           ))}
+          <GitHubStarButton variant="compact" repo={repo} stars={stars} />
           <a
             href="/#install"
             class="bg-ink text-page rounded-control inline-flex h-9 items-center px-3.5 text-sm font-medium no-underline"
@@ -167,16 +176,14 @@ const ogImage = new URL(image, site.url);
           <Logo size={20} />
           <span>foreman is MIT licensed.</span>
         </div>
-        <nav aria-label="Footer" class="flex flex-wrap gap-5">
+        <nav aria-label="Footer" class="flex flex-wrap items-center gap-5">
           <a href="/docs" class="text-ink-2 hover:text-ink no-underline">
             Docs
           </a>
           <a href="/blog" class="text-ink-2 hover:text-ink no-underline">
             Blog
           </a>
-          <a href={site.repo} class="text-ink-2 hover:text-ink no-underline">
-            GitHub
-          </a>
+          <GitHubStarButton variant="split" repo={repo} stars={stars} />
           <a href={site.readme} class="text-ink-2 hover:text-ink no-underline">
             README
           </a>

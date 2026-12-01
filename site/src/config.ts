@@ -15,7 +15,6 @@ export const site = {
     { label: "How it works", href: "/#lifecycle" },
     { label: "Commands", href: "/#commands" },
     { label: "Blog", href: "/blog" },
-    { label: "GitHub", href: "https://github.com/steamfield/foreman" },
   ],
 };
 

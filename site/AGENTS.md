@@ -123,7 +123,7 @@ Parent repository trust and hook approval are already done.
   `tests/build.test.mjs` enforces the SEO rules per published post.
 - Reusable components are React; Astro owns layouts and routes. Hydrate only
   interactive islands. Keep the post prose and single light syntax theme readable.
-- `@steamfield/ui` is restricted to `~0.4.0`; React peers are installed, Markdown
+- `@steamfield/ui` is restricted to `~0.7.0`; React peers are installed, Markdown
   peers are not added directly. Tailwind layer order starts `theme, base, sf,
 components, utilities`. `sf-theme.css` maps the site's tokens onto `--sf-*`.
 - Style with the token utilities from `global.css`, never raw hex; orange (`signal`) only
@@ -170,6 +170,12 @@ Back-forward-cache restores recheck the shared PostHog consent cookie, and
 restricted events use its current state. Remote console capture is disabled
 because PostHog Logs bypasses `before_send`.
 Banner and footer link https://steamfield.io/privacy.
+
+The header and footer carry `GitHubStarButton` (`src/lib/stars.ts` reads the count
+once per build, with `GITHUB_TOKEN` when set; below 100 stars it renders uncounted).
+`enhanceStarButtons` in `BaseLayout.astro` refreshes the count in the browser, so
+each page asks `api.github.com` for the repo's public star count (cached 6 hours
+in localStorage).
 
 The catalog in `src/lib/events.ts` declares `install_copied {method}`,
 `section_viewed {id}`, `command_tab {name}` and `demo_replayed {id}`. Islands

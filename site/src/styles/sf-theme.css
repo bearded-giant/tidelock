@@ -23,4 +23,12 @@
   --sf-consent-accent: var(--color-signal);
   --sf-consent-accent-foreground: var(--color-signal-ink);
   --sf-consent-font: var(--font-sans);
+
+  --sf-github-star-fg: var(--color-ink-2);
+  --sf-github-star-bg: transparent;
+  --sf-github-star-border: var(--color-line-strong);
+  --sf-github-star-hover-bg: var(--color-card);
+  --sf-github-star-count-bg: var(--color-card);
+  --sf-github-star-radius: var(--radius-control);
+  --sf-github-star-font-size: 0.8125rem;
 }

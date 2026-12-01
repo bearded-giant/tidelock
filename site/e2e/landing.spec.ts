@@ -88,7 +88,11 @@ test("sections and header destinations exist", async ({ page }) => {
   const hrefs = await page
     .locator("header nav a")
     .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  expect(hrefs).toEqual([...site.nav.map((item) => item.href), "/#install"]);
+  expect(hrefs).toEqual([
+    ...site.nav.map((item) => item.href),
+    site.repo,
+    "/#install",
+  ]);
   for (const href of hrefs) {
     expect(href).toBeTruthy();
     const url = new URL(href || "", page.url());
