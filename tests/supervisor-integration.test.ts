@@ -6282,8 +6282,9 @@ if (process.argv.includes("generate-json-schema")) fs.writeFileSync(process.argv
 else {
   const child = require("node:child_process").spawn(process.execPath, [${JSON.stringify(fake)}, ...process.argv.slice(2)], { stdio: ["pipe", "pipe", "inherit"] });
   process.stdin.pipe(child.stdin); child.stdout.on("data", () => {});
-  fs.writeFileSync(${JSON.stringify(entered)}, "ready");
+  // Handle SIGTERM before announcing readiness, so an early close is still observed.
   process.on("SIGTERM", () => { child.kill(); fs.writeFileSync(${JSON.stringify(closed)}, "closed"); process.exit(0); });
+  fs.writeFileSync(${JSON.stringify(entered)}, "ready");
 }
 `,
           { mode: 0o755 },
