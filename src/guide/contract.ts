@@ -104,8 +104,8 @@ Mutations the tests must catch:
   the change in mount but not update", "drop focus when the theme changes", "accept an unknown
   value instead of rejecting it".}
 
-For each mutation, make that change in the code, run the tests, confirm at least one fails,
-then restore the code. A mutation no test catches means a test is missing: add it. Assert the
+For each mutation, make that change in the code, run only the tests that should catch it
+(filter by name), confirm at least one fails, then restore the code. A mutation no test catches means a test is missing: add it. Assert the
 behaviour a user or caller sees (rendered output, returned values, the whole list or document),
 not counts, call counts or object identity.
 
@@ -123,11 +123,13 @@ Run from the worktree root and iterate until the checks pass:
 {typecheck command}
 \`\`\`
 
-Run each new test file three times on its own, then once in the full test suite using
-\`{full test suite command}\`. This full-suite run is required even though the orchestrator runs
-the full project gate after refactoring. Don't run the aggregate gate yourself unless this
-contract names it. Report unrelated failures without weakening or skipping tests. Name any
-test file outside your scope that the change could affect.
+Run only the tests for the files you changed, filtered to them, and pass every file in one
+command rather than a loop of separate runs. Run them again only after changing code or tests,
+not to confirm a pass. Don't run the full suite or the aggregate gate unless this contract names
+it: the orchestrator runs it once when your work lands, and parallel delegates repeating it can
+saturate a shared machine. A test that times out is a finding: report it with its duration
+rather than rerunning it. Report unrelated failures without weakening or skipping tests. Name
+any test file outside your scope that the change could affect.
 
 Tests assert observable behaviour through real project interfaces and dependencies. Stub a
 third-party model or API at its boundary. Automated tests must never run real inference.
@@ -195,8 +197,7 @@ uncommitted and end with this report, naming files and symbols:
    files changed outside May change, and where skills changed the approach. Name every new
    mechanism and the acceptance test or contract line that needed it.
 4. Checks: each command and result with test counts; each new test, the behaviour it pins down
-   and whether it failed before the fix (or why not applicable); each new file's three isolated
-   runs and full-suite result. Each entry point and invalid input and the test that covers it;
+   and whether it failed before the fix (or why not applicable). Each entry point and invalid input and the test that covers it;
    each mutation and the test that failed. Include QA: what you ran, judged and changed.
 5. Review: the review file's absolute path, each finding and its resolution or dispute.
 6. Look closer at: assumptions, contract mismatches, edge cases or tests the orchestrator

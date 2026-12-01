@@ -187,6 +187,20 @@ describe("installed guidance", () => {
     },
   );
 
+  it.each(["contract", "contract agy", "contract tests", "contract tests agy"] as const)(
+    "has the %s template run only the delegate's filtered tests, once, and leave the full suite to the orchestrator",
+    (topic) => {
+      const text = guideTopics[topic].replace(/\s+/g, " ");
+      expect(text).toContain("in one command");
+      expect(text).toContain("not to confirm");
+      expect(text).toContain("run the full suite or the aggregate");
+      expect(text).toContain("parallel delegates repeating it can saturate a shared machine");
+      expect(text).not.toMatch(
+        /three times|three isolated runs|full-suite|full test suite command/,
+      );
+    },
+  );
+
   it("lets the implementer carry a change into sibling paths and continue on reversible choices", () => {
     const text = guideTopics.contract;
     expect(text).toContain("except to carry this change into a sibling code path the goal\nneeds");
