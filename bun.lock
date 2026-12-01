@@ -31,6 +31,7 @@
         "@steamfield/foreman-darwin-x64": "0.5.1",
         "@steamfield/foreman-linux-arm64": "0.5.1",
         "@steamfield/foreman-linux-x64": "0.5.1",
+        "@steamfield/foreman-win32-x64": "0.5.1",
       },
     },
   },

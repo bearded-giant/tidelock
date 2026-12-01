@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { DaemonUnavailable } from "../errors";
+import { renameReplacing } from "../platform";
 import { DaemonLockOwner } from "../schemas/daemon";
 import { Host } from "../services/host";
 
@@ -47,7 +48,7 @@ export const recordOwner = Effect.fn("daemon.recordOwner")(function* (dataDir: s
   yield* fs
     .writeFileString(temporary, owner, { mode: 0o600 })
     .pipe(
-      Effect.andThen(fs.rename(temporary, file)),
+      Effect.andThen(renameReplacing(temporary, file)),
       Effect.ensuring(fs.remove(temporary, { force: true }).pipe(Effect.orDie)),
       Effect.uninterruptible,
     );
@@ -55,11 +56,11 @@ export const recordOwner = Effect.fn("daemon.recordOwner")(function* (dataDir: s
 
 export const releaseLock = Effect.fn("daemon.releaseLock")(function* (
   dataDir: string,
-  socketPath: string,
+  socketFile: string | null,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // Called only while the advisory lock is held, after every owned worker has joined.
-  yield* fs.remove(socketPath, { force: true });
+  if (socketFile !== null) yield* fs.remove(socketFile, { force: true });
   yield* fs.remove(path.join(dataDir, "daemon.lock"), { force: true });
 });

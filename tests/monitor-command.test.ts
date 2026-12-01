@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import chalk from "chalk";
@@ -13,6 +15,7 @@ import type { MonitorFeed } from "../src/core/monitor/feed";
 import { requestJson } from "../src/daemon/protocol";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
+import { platformFor } from "../src/platform";
 import { Overview } from "../src/schemas/monitor";
 import { Terminal } from "../src/services/terminal";
 import { makeSupervisor } from "../src/supervisor";
@@ -21,6 +24,7 @@ import { listeningSockets, runCli, tempDir } from "./helpers/cli";
 import { eventsFixture, eventsPlatform } from "./helpers/events";
 import { live, overview, question, run, subagents } from "./helpers/monitor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
+import { testTempRoot } from "./helpers/platform";
 
 const parsed = (
   args: readonly string[],
@@ -57,20 +61,32 @@ describe("monitor command", () => {
     });
   });
 
-  it("reads saved state without starting a daemon or creating a socket", async () => {
-    const home = await tempDir();
-    expect(
-      await runCli(["monitor", "--line", "--once"], { home, env: { FOREMAN_HOME: `${home}/d` } }),
-    ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
-    expect(
-      await Effect.runPromise(
-        FileSystem.FileSystem.pipe(
-          Effect.flatMap((fs) => fs.exists(`${home}/d/foreman.sock`)),
-          Effect.provide(eventsPlatform),
+  it.each([...new Set([process.platform, "win32"])])(
+    "reads saved state without creating a daemon home on %s",
+    async (os) => {
+      const home = await tempDir();
+      expect(
+        await runCli(["monitor", "--line", "--once"], {
+          home,
+          env: { FOREMAN_HOME: join(home, "d") },
+          os: platformFor(os),
+        }),
+      ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
+      expect(
+        await Effect.runPromise(
+          FileSystem.FileSystem.pipe(
+            Effect.flatMap((fs) =>
+              Effect.forEach(["foreman.sock", "daemon.lock", "daemon.guard.sqlite"], (file) =>
+                fs.exists(join(home, "d", file)),
+              ),
+            ),
+            Effect.provide(eventsPlatform),
+          ),
         ),
-      ),
-    ).toBe(false);
-  });
+      ).toEqual([false, false, false]);
+      await expect(stat(join(home, "d"))).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 
   it("reads the real passive overview without an interactive stdin inside a delegate", async () => {
     await withRun(async (fixture) => {
@@ -91,16 +107,19 @@ describe("monitor command", () => {
   });
 
   it.each([
-    { tty: true, noColor: false },
-    { tty: true, noColor: true },
-    { tty: false, noColor: false },
+    { tty: true, noColor: false, env: {}, os: "darwin" },
+    { tty: true, noColor: true, env: { NO_COLOR: "" }, os: "darwin" },
+    { tty: true, noColor: false, env: { No_Color: "" }, os: "darwin" },
+    { tty: true, noColor: true, env: { No_Color: "" }, os: "win32" },
+    { tty: false, noColor: false, env: {}, os: "darwin" },
   ])(
-    "paints the question signal only for TTY colour output ($tty, NO_COLOR=$noColor)",
-    async ({ tty, noColor }) => {
+    "paints the question signal on $os (TTY=$tty, env=$env)",
+    async ({ tty, noColor, env, os }) => {
       const terminal = monitorTerminal(80, 1, tty);
       const args = ["monitor", "--line", "--once"];
       const result = await runCli(args, {
-        env: noColor ? { NO_COLOR: "" } : {},
+        env,
+        os: platformFor(os),
         program: parsed(args, terminal, () =>
           Stream.make(
             live([
@@ -453,20 +472,27 @@ describe("monitor command", () => {
   );
   it("forwards Page Down and Page Up to reach a long subagent list", async () => {
     const terminal = monitorTerminal(100, 24);
+    const controller = new AbortController();
     const pending = runCli(["monitor"], {
+      signal: controller.signal,
       program: parsed(["monitor"], terminal, () =>
         Stream.make(live([run("many", { subagents: subagents(24) })])),
       ),
     });
-    await expect.poll(() => terminal.output()).toContain("child-00");
-    expect(terminal.output()).not.toContain("child-23");
-    terminal.stdin.push("\u001b[6~");
-    await expect.poll(() => terminal.output()).toContain("child-23");
-    const before = terminal.output().length;
-    terminal.stdin.push("\u001b[5~");
-    await expect.poll(() => terminal.output().slice(before)).toContain("many");
-    terminal.stdin.push("q");
-    expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
+    try {
+      await terminal.waitFor("child-00");
+      expect(terminal.output()).not.toContain("child-23");
+      terminal.stdin.push("\u001b[6~");
+      await terminal.waitFor("child-23");
+      const before = terminal.output().length;
+      terminal.stdin.push("\u001b[5~");
+      await terminal.waitFor("many", before);
+      terminal.stdin.push("q");
+      expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
+    } finally {
+      controller.abort();
+      await pending;
+    }
   });
   it("keeps the reconnect countdown amber while retained rows are muted", async () => {
     const previous = chalk.level;
@@ -516,6 +542,31 @@ describe("monitor command", () => {
       chalk.level = previous;
     }
   });
+  it("honors mixed-case No_Color for an interactive Windows frame", async () => {
+    const previous = chalk.level;
+    chalk.level = 3;
+    const terminal = monitorTerminal();
+    const controller = new AbortController();
+    const args = ["monitor"];
+    const pending = runCli(args, {
+      env: { No_Color: "" },
+      program: parsed(args, terminal, () => Stream.make(live([run()]))),
+      os: platformFor("win32"),
+      signal: controller.signal,
+    });
+    try {
+      await terminal.waitFor("fix-hooks");
+      terminal.stdin.push("q");
+      expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
+      expect(terminal.output()).not.toMatch(
+        new RegExp(`${String.fromCharCode(27)}\\[(?:3[0-9]|4[0-9]|9[0-7]|10[0-7])(?:;|m)`),
+      );
+    } finally {
+      controller.abort();
+      await pending;
+      chalk.level = previous;
+    }
+  });
   it.each(["text", "json", "delegate", "only stdin is a TTY"])(
     "prints the status --all snapshot in %s mode",
     async (mode) => {
@@ -524,12 +575,12 @@ describe("monitor command", () => {
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const root = yield* fs.makeTempDirectoryScoped({
-              directory: "/tmp",
+              directory: testTempRoot(),
               prefix: "fm-mon-",
             });
             const env = {
               HOME: root,
-              FOREMAN_HOME: `${root}/d`,
+              FOREMAN_HOME: join(root, "d"),
               LOG_LEVEL: "none",
               ...(mode === "delegate" ? { CODEX_DELEGATE: "1" } : {}),
             };

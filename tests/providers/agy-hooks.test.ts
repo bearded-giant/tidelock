@@ -1,6 +1,7 @@
+import { dirname, join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
-import { Effect, FileSystem, type Scope } from "effect";
+import { Effect, FileSystem, type Path, type Scope } from "effect";
 import { PermissionDenied, RepoHooksUntrusted } from "../../src/errors";
 import { agyHookTrust, findAgyHooks } from "../../src/providers/agy/hooks";
 
@@ -22,26 +23,26 @@ const repoWith = Effect.fnUntraced(function* (files: {
   const root = yield* fs.makeTempDirectoryScoped();
   const write = Effect.fnUntraced(function* (base: string, entries: Record<string, string>) {
     for (const [name, text] of Object.entries(entries)) {
-      const file = `${base}/${name}`;
-      yield* fs.makeDirectory(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+      const file = join(base, name);
+      yield* fs.makeDirectory(dirname(file), { recursive: true });
       yield* fs.writeFileString(file, text);
     }
   });
-  yield* write(`${root}/main`, files.main ?? {});
-  yield* write(`${root}/work`, files.work ?? {});
-  yield* fs.makeDirectory(`${root}/main`, { recursive: true });
-  yield* fs.makeDirectory(`${root}/work`, { recursive: true });
-  return { fs, main: `${root}/main`, work: `${root}/work` };
+  yield* write(join(root, "main"), files.main ?? {});
+  yield* write(join(root, "work"), files.work ?? {});
+  yield* fs.makeDirectory(join(root, "main"), { recursive: true });
+  yield* fs.makeDirectory(join(root, "work"), { recursive: true });
+  return { fs, main: join(root, "main"), work: join(root, "work") };
 });
 
-const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Scope.Scope>) =>
+const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 it.effect.each([".agents", ".agent", "_agents", "_agent"])("finds hooks.json under %s", (dir) =>
   run(
     Effect.gen(function* () {
       const { work } = yield* repoWith({ work: { [`${dir}/hooks.json`]: VALID_HOOKS } });
-      expect(yield* findAgyHooks(work)).toBe(`${work}/${dir}/hooks.json`);
+      expect(yield* findAgyHooks(work)).toBe(join(work, dir, "hooks.json"));
     }),
   ),
 );
@@ -52,33 +53,37 @@ it.effect("prefers .agents over the other directories", () =>
       const { work } = yield* repoWith({
         work: { "_agent/hooks.json": "{}", ".agents/hooks.json": "{}" },
       });
-      expect(yield* findAgyHooks(work)).toBe(`${work}/.agents/hooks.json`);
+      expect(yield* findAgyHooks(work)).toBe(join(work, ".agents/hooks.json"));
     }),
   ),
 );
 
-it.effect("counts a dangling symlink as present and returns null when there is none", () =>
-  run(
-    Effect.gen(function* () {
-      const { fs, work } = yield* repoWith({});
-      expect(yield* findAgyHooks(work)).toBeNull();
-      yield* fs.makeDirectory(`${work}/.agents`);
-      yield* fs.symlink("/nonexistent/hooks.json", `${work}/.agents/hooks.json`);
-      expect(yield* findAgyHooks(work)).toBe(`${work}/.agents/hooks.json`);
-    }),
-  ),
+// Creates a dangling file symlink, which requires Windows privileges.
+it.effect.skipIf(process.platform === "win32")(
+  "counts a dangling symlink as present and returns null when there is none",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, work } = yield* repoWith({});
+        expect(yield* findAgyHooks(work)).toBeNull();
+        yield* fs.makeDirectory(join(work, ".agents"));
+        yield* fs.symlink("/nonexistent/hooks.json", join(work, ".agents/hooks.json"));
+        expect(yield* findAgyHooks(work)).toBe(join(work, ".agents/hooks.json"));
+      }),
+    ),
 );
 
-it.effect.skipIf(process.getuid?.() === 0)(
+// Uses chmod to deny directory reads.
+it.effect.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   "reports an unreadable hook directory as PermissionDenied naming the path",
   () =>
     run(
       Effect.gen(function* () {
         const { fs, work } = yield* repoWith({ work: { ".agents/hooks.json": "{}" } });
-        yield* fs.chmod(`${work}/.agents`, 0o000);
+        yield* fs.chmod(join(work, ".agents"), 0o000);
         const error = yield* findAgyHooks(work).pipe(
           Effect.flip,
-          Effect.ensuring(fs.chmod(`${work}/.agents`, 0o755).pipe(Effect.ignore)),
+          Effect.ensuring(fs.chmod(join(work, ".agents"), 0o755).pipe(Effect.ignore)),
         );
         expect(error).toBeInstanceOf(PermissionDenied);
         expect(error.detail).toMatch(
@@ -96,7 +101,7 @@ it.effect("treats a hook directory that is a regular file as no hooks there", ()
       const { main, work } = yield* repoWith({
         work: { ".agents": "not a directory", "_agents/hooks.json": "{}" },
       });
-      expect(yield* findAgyHooks(work)).toBe(`${work}/_agents/hooks.json`);
+      expect(yield* findAgyHooks(work)).toBe(join(work, "_agents/hooks.json"));
       const { main: bareMain, work: bareWork } = yield* repoWith({
         main: { ".codex": "not a directory" },
         work: { ".agents": "not a directory" },
@@ -144,23 +149,26 @@ it.effect.each([
       const { main, work } = yield* repoWith({ work: { ".agents/hooks.json": text } });
       const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
       expect(error).toBeInstanceOf(RepoHooksUntrusted);
-      expect(error.detail).toContain(`agy can't load ${work}/.agents/hooks.json:`);
+      expect(error.detail).toContain(`agy can't load ${join(work, ".agents", "hooks.json")}:`);
       expect(error.detail).toContain("Fix the file, then run foreman doctor.");
     }),
   ),
 );
 
-it.effect("refuses a dangling hooks symlink because agy would fail to load it", () =>
-  run(
-    Effect.gen(function* () {
-      const { fs, main, work } = yield* repoWith({});
-      yield* fs.makeDirectory(`${work}/.agents`);
-      yield* fs.symlink("/nonexistent/hooks.json", `${work}/.agents/hooks.json`);
-      const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
-      expect(error).toBeInstanceOf(RepoHooksUntrusted);
-      expect(error.detail).toContain("it can't be read");
-    }),
-  ),
+// Creates a dangling file symlink, which requires Windows privileges.
+it.effect.skipIf(process.platform === "win32")(
+  "refuses a dangling hooks symlink because agy would fail to load it",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, main, work } = yield* repoWith({});
+        yield* fs.makeDirectory(join(work, ".agents"));
+        yield* fs.symlink("/nonexistent/hooks.json", join(work, ".agents/hooks.json"));
+        const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
+        expect(error).toBeInstanceOf(RepoHooksUntrusted);
+        expect(error.detail).toContain("it can't be read");
+      }),
+    ),
 );
 
 it.effect("refuses a repo guarded only by Codex hooks, naming both paths", () =>

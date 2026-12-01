@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { permissionTitle } from "../../src/providers/agy/permission-requests";
 
@@ -12,7 +13,7 @@ describe("permissionTitle", () => {
   it("shows a file inside the worktree relative to it, not to agy's launch directory", () => {
     expect(
       permissionTitle(call("File ../../../../repo/w/src/a.ts", "/repo/w/src/a.ts"), "/repo/w"),
-    ).toBe("File src/a.ts");
+    ).toBe(`File ${join("src", "a.ts")}`);
   });
 
   it("shows a file outside the worktree by its absolute path", () => {

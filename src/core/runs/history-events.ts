@@ -1,4 +1,4 @@
-import { Effect, FileSystem, PlatformError, Schema } from "effect";
+import { Effect, FileSystem, Path, PlatformError, Schema } from "effect";
 import { RunEvent, StorageHeader } from "../../schemas/daemon";
 
 const readBlock = Effect.fnUntraced(function* (
@@ -25,6 +25,14 @@ const readBlock = Effect.fnUntraced(function* (
 
 const latestLines = Effect.fnUntraced(function* (path: string) {
   const fs = yield* FileSystem.FileSystem;
+  // A directory can report zero bytes on Windows, which would look like an empty journal.
+  if ((yield* fs.stat(path)).type === "Directory")
+    return yield* PlatformError.systemError({
+      _tag: "BadResource",
+      module: "history",
+      method: "readEvents",
+      pathOrDescriptor: path,
+    });
   const file = yield* fs.open(path, { flag: "r" });
   let position: bigint = (yield* file.stat).size;
   const chunks: Uint8Array[] = [];
@@ -65,7 +73,8 @@ const latestLines = Effect.fnUntraced(function* (path: string) {
  * @throws {Schema.SchemaError} When a retained event cannot be decoded.
  */
 export const readHistoryEvents = Effect.fnUntraced(function* (dir: string) {
-  const tail = yield* latestLines(`${dir}/events.jsonl`).pipe(
+  const path = yield* Path.Path;
+  const tail = yield* latestLines(path.join(dir, "events.jsonl")).pipe(
     Effect.scoped,
     Effect.catchReason("PlatformError", "NotFound", () =>
       Effect.succeed({ lines: [], countsAtLeast: false }),

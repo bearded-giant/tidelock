@@ -2,19 +2,22 @@
 // sign-in, protocol, hook trust and catalog size, without ever starting an agy session. The
 // agy here is a shell wrapper that answers `--version` and `models` itself and hands `acp` to
 // the fake ACP agent, which answers initialize.
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { ChildProcess } from "effect/process";
+import { vi } from "vitest";
 import { AppConfig } from "../src/config";
 import { doctor } from "../src/core/doctor";
 import { commandResult } from "../src/core/process";
 import { DaemonSockets } from "../src/daemon/sockets";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { Host } from "../src/services/host";
 import { runCli, tempDir } from "./helpers/cli";
+import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const FAKE_AGENT = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const MODELS = ["gemini-4-neon-low", "gemini-4-neon-high", "claude-opus-5-5"];
@@ -49,36 +52,36 @@ async function agyFixture(options: { modelsError?: string; protocol?: number } =
   await mkdir(join(root, "codex"), { recursive: true });
   const scenario = join(root, "scenario.json");
   await writeFile(scenario, JSON.stringify({ rules: [] }));
-  const listing = MODELS.map((id) => `${id}\\t${id}`).join("\\n");
-  const modelsCase =
-    options.modelsError !== undefined
-      ? `  models) echo '${options.modelsError}' >&2; exit 1 ;;`
-      : `  models) printf '${listing}\\n' ;;`;
+  const listing = MODELS.map((id) => `${id}\t${id}`).join("\n");
   const agy = join(root, "agy");
   await writeFile(
     agy,
-    [
-      "#!/bin/sh",
-      'case "$1" in',
-      "  --version) echo 1.5.14 ;;",
-      modelsCase,
-      `  acp) exec ${JSON.stringify(process.execPath)} ${JSON.stringify(FAKE_AGENT)} "$@" ;;`,
-      "  *) exit 2 ;;",
-      "esac",
-      "",
-    ].join("\n"),
+    `#!${process.execPath}
+if (process.argv[2] === "--version") console.log("1.5.14");
+else if (process.argv[2] === "models") {
+  const failure = ${JSON.stringify(options.modelsError ?? null)};
+  if (failure !== null) {
+    console.error(failure);
+    process.exit(1);
+  }
+  console.log(${JSON.stringify(listing)});
+} else if (process.argv[2] === "acp") {
+  import(${JSON.stringify(pathToFileURL(FAKE_AGENT).href)});
+} else process.exit(2);
+`,
+    { mode: 0o755 },
   );
-  await chmod(agy, 0o755);
   const log = join(root, "acp.jsonl");
   const env: Record<string, string> = {
     HOME: root,
     FOREMAN_HOME: join(root, "foreman"),
     CODEX_HOME: join(root, "codex"),
     CODEX_BIN: join(root, "missing-codex"),
-    AGY_BIN: agy,
+    AGY_BIN: fixtureExecutable(root, agy),
     FAKE_ACP_SCENARIO: scenario,
     FAKE_ACP_LOG: log,
-    PATH: "/usr/bin:/bin",
+    ...systemEnvironment(),
+    PATH: testPath("/usr/bin:/bin"),
     ...(options.protocol === undefined ? {} : { FAKE_ACP_PROTOCOL: String(options.protocol) }),
   };
   const received = () => readFile(log, "utf8").catch(() => "");
@@ -185,6 +188,25 @@ describe("doctor: agy", () => {
       expect(result.agy.hookTrust).toBe("accepted");
       expect(result.agy.findings).toEqual([]);
     }),
+  );
+
+  it.live("uses the inherited Git directory when resolving the worktree for agy hooks", () =>
+    Effect.gen(function* () {
+      const fixture = yield* Effect.promise(() => agyFixture());
+      const repo = yield* repoWithHooks(fixture.root, [".codex/hooks.json", ".agents/hooks.json"]);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          vi.stubEnv("GIT_DIR", join(repo, ".git"));
+          vi.stubEnv("GIT_WORK_TREE", repo);
+        }),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      const result = yield* doctorWith(fixture.env, fixture.root);
+      expect({ trust: result.agy.hookTrust, findings: result.agy.findings }).toEqual({
+        trust: "accepted",
+        findings: [],
+      });
+    }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
   );
 
   it.live("does not call agy signed out when `agy models` fails for another reason", () =>

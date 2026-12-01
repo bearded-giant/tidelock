@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test";
+import { test as bunTest, expect } from "bun:test";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { binaryPath } from "./binary-path";
+
+// Bun.spawn({ terminal }) only supports POSIX.
+const test = bunTest.skipIf(process.platform === "win32");
 
 async function savedRun(home: string, name: string, state: "waiting" | "idle") {
   const dir = join(home, "runs", name);
@@ -71,7 +75,7 @@ test("compiled monitor paints saved state in a PTY and quits without starting a 
   const closed = new Promise<void>((resolve) => {
     closeTerminal = resolve;
   });
-  const child = Bun.spawn([resolve("dist/foreman"), "monitor"], {
+  const child = Bun.spawn([binaryPath(), "monitor"], {
     cwd: root,
     env: {
       HOME: root,
@@ -122,7 +126,7 @@ test("compiled monitor handles selection, panes, follow, help and filtering thro
   const closed = new Promise<void>((resolve) => {
     closeTerminal = resolve;
   });
-  const child = Bun.spawn([resolve("dist/foreman"), "monitor"], {
+  const child = Bun.spawn([binaryPath(), "monitor"], {
     cwd: root,
     env: {
       HOME: root,

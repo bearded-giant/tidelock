@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect, Exit, FileSystem, Schema, Scope } from "effect";
 import { ChildProcess } from "effect/process";
@@ -12,6 +12,13 @@ import { makeSupervisor } from "../../src/supervisor";
 import { AcpScenario } from "../fixtures/fake-acp-agent/scenario";
 import type { Gate } from "../fixtures/fake-acp-agent/scenarios";
 import { ndjson } from "./cli";
+import {
+  bunExecutable,
+  fixtureExecutable,
+  systemEnvironment,
+  testPath,
+  testTempRoot,
+} from "./platform";
 
 export { eventsPlatform as agyPlatform } from "./events";
 
@@ -40,10 +47,10 @@ export const agyFixture = Effect.fnUntraced(function* (
   options: AgyFixtureOptions = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-agy-" });
-  const repo = `${root}/repo`;
-  const worktree = `${repo}/work/unit`;
-  const dataDir = `${root}/d`;
+  const root = yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-agy-" });
+  const repo = join(root, "repo");
+  const worktree = join(repo, "work/unit");
+  const dataDir = join(root, "d");
   yield* fs.makeDirectory(repo);
   const git = Effect.fnUntraced(function* (...args: string[]) {
     const result = yield* commandResult(ChildProcess.make("git", args, { cwd: repo }));
@@ -52,27 +59,34 @@ export const agyFixture = Effect.fnUntraced(function* (
   const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit"];
   yield* git("init", "-q");
   if (options.codexHooks) {
-    yield* fs.makeDirectory(`${repo}/.codex`);
-    yield* fs.writeFileString(`${repo}/.codex/hooks.json`, '{"hooks":{}}\n');
+    yield* fs.makeDirectory(join(repo, ".codex"));
+    yield* fs.writeFileString(join(repo, ".codex/hooks.json"), '{"hooks":{}}\n');
     yield* git("add", ".codex/hooks.json");
     yield* git(...commit, "-qm", "codex hooks");
   } else yield* git(...commit, "--allow-empty", "-qm", "initial");
   yield* git("worktree", "add", "-qb", "unit", worktree);
-  const scenarioFile = `${root}/scenario.json`;
+  const scenarioFile = join(root, "scenario.json");
   const writeScenario = (next: AcpScenario) =>
     fs.writeFileString(scenarioFile, Schema.encodeSync(Schema.fromJsonString(AcpScenario))(next));
   yield* writeScenario(scenario);
   const env: Record<string, string> = {
     HOME: root,
     FOREMAN_HOME: dataDir,
-    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    CODEX_HOME: `${root}/codex`,
-    AGY_BIN: fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url)),
+    ...systemEnvironment(),
+    PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+    CODEX_BIN: fixtureExecutable(
+      root,
+      fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
+    ),
+    CODEX_HOME: join(root, "codex"),
+    AGY_BIN: fixtureExecutable(
+      root,
+      fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url)),
+    ),
     FAKE_ACP_SCENARIO: scenarioFile,
-    FAKE_ACP_LOG: `${root}/acp.jsonl`,
-    FAKE_ACP_ARGS: `${root}/args.jsonl`,
-    FAKE_ACP_MCP_LOG: `${root}/mcp.jsonl`,
+    FAKE_ACP_LOG: join(root, "acp.jsonl"),
+    FAKE_ACP_ARGS: join(root, "args.jsonl"),
+    FAKE_ACP_MCP_LOG: join(root, "mcp.jsonl"),
     // Must not reach agy: it signs in with its own login.
     GEMINI_API_KEY: "placeholder",
     LOG_LEVEL: "none",
@@ -82,12 +96,10 @@ export const agyFixture = Effect.fnUntraced(function* (
   // foreman's executable is the daemon's Host.executable; here it is the test CLI entry run by
   // Bun, so the `mcp-question` bridge agy launches from mcpServers is a real foreman process of
   // the daemon's build.
-  const bun = yield* commandResult(ChildProcess.make("which", ["bun"]));
-  if (bun.code !== 0) return yield* Effect.die("bun is not on PATH; the agy bridge runs with it");
   const daemonHost = Host.layer({
     ...host,
     build: "test",
-    executable: [bun.stdout.trim(), cliEntry],
+    executable: [bunExecutable(), cliEntry],
   });
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
@@ -132,22 +144,42 @@ export const agyFixture = Effect.fnUntraced(function* (
       ...options,
     });
   /** Waits until run `unit` reaches `state` (and `turn`, when given), returning its digest. */
+  /** Polls until the run reaches `state` (and `turn`), failing with the last digest seen. */
   const until = Effect.fnUntraced(function* (state: D.RunState, turn?: number) {
-    while (true) {
-      const result = yield* request({ _tag: "Status", name, cwd: repo });
-      const digest = result._tag === "Digests" ? result.digests[0] : undefined;
-      if (digest?.state === state && (turn === undefined || digest.turn === turn)) return digest;
-      yield* Effect.yieldNow;
-    }
+    let last: unknown;
+    return yield* Effect.gen(function* () {
+      while (true) {
+        const result = yield* request({ _tag: "Status", name, cwd: repo });
+        const digest = result._tag === "Digests" ? result.digests[0] : undefined;
+        last = digest;
+        if (digest?.state === state && (turn === undefined || digest.turn === turn)) return digest;
+        yield* Effect.yieldNow;
+      }
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: "20 seconds",
+        orElse: () =>
+          Effect.die(
+            new Error(
+              `Run ${name} never reached ${state}${turn === undefined ? "" : ` in turn ${turn}`}; last digest: ${JSON.stringify(last)}`,
+            ),
+          ),
+      }),
+    );
   });
   const events = request({ _tag: "Events", name, limit: 1000 }).pipe(
     Effect.map((page) => (page._tag === "Events" ? page.events.map(({ event }) => event) : [])),
   );
   /** A gate for the fake under the fixture's directory; open it with `openGate`. */
   const gate = Effect.fnUntraced(function* (label: string) {
-    const made: Gate = { ready: `${root}/${label}-ready`, release: `${root}/${label}-release` };
-    const fifo = yield* commandResult(ChildProcess.make("mkfifo", [made.release]));
-    if (fifo.code !== 0) return yield* Effect.die(`mkfifo failed: ${fifo.stderr}`);
+    const made: Gate = {
+      ready: join(root, `${label}-ready`),
+      release: join(root, `${label}-release`),
+    };
+    if (process.platform !== "win32") {
+      const fifo = yield* commandResult(ChildProcess.make("mkfifo", [made.release]));
+      if (fifo.code !== 0) return yield* Effect.die(`mkfifo failed: ${fifo.stderr}`);
+    }
     return made;
   });
   /** Opens a gate: the write completes once the fake blocked on it has read it. */
@@ -176,13 +208,13 @@ export const agyFixture = Effect.fnUntraced(function* (
     gate,
     openGate,
     /** Every message foreman sent the fake agent, in order. */
-    received: readLines(`${root}/acp.jsonl`),
+    received: readLines(join(root, "acp.jsonl")),
     /** One entry per agy launch: argv, cwd and environment. */
-    launches: readLines(`${root}/args.jsonl`),
+    launches: readLines(join(root, "args.jsonl")),
     /** One entry per ended MCP call the fake made: `{label, response}` or `{label, exited}`. */
-    mcpResults: readLines(`${root}/mcp.jsonl`),
+    mcpResults: readLines(join(root, "mcp.jsonl")),
     runJson: fs
-      .readFileString(`${dataDir}/runs/unit/run.json`)
+      .readFileString(join(dataDir, "runs/unit/run.json"))
       .pipe(Effect.map((text): unknown => JSON.parse(text))),
   };
 });

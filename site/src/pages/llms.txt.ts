@@ -33,7 +33,7 @@ const commandTable = `| Command | Purpose |
 | \`followup <name> [<message>] [--file <path>]\` | Start another turn; accepts \`--budget\` and persistent \`--effort\` |
 | \`interrupt <name>\` | Request interruption, including cancellation during start preflight |
 | \`result <name>\` | Digest and latest available hand-off, naming its turn |
-| \`archive <name> [--keep-worktree]\` | Archive an inactive run and clean up its managed worktree, or retain it explicitly |
+| \`archive <name> [--keep-worktree] [--merged-into <ref>]\` | Archive an inactive run and clean up its managed worktree, or retain it explicitly; \`--merged-into\` checks the tip against a landing branch instead of the source ref |
 | \`wait <name>...\` or \`wait --all\` | Wait for attention; accepts \`--after <cursor>\` and \`--timeout <duration>\` |
 | \`doctor\` | Inspect config, Codex and agy, hook trust, home permissions and daemon state |
 | \`daemon\` / \`daemon stop\` | Run in the foreground / stop when no runs or accepted answers need the daemon |

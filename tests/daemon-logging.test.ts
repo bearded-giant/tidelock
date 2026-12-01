@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
@@ -13,6 +14,7 @@ import { RunName, RunRecord } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
 import { ndjson, runCli } from "./helpers/cli";
+import { testTempRoot } from "./helpers/platform";
 
 const platform = Layer.mergeAll(
   NodeServices.layer,
@@ -40,10 +42,13 @@ describe("daemon file logging", () => {
   it.live("keeps failed daemon log sinks actionable and JSON on stderr", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-sink-" });
-      const file = `${home}/occupied/log.jsonl`;
-      yield* fs.writeFileString(`${home}/occupied`, "file");
-      yield* fs.makeDirectory(`${home}/daemon.guard.sqlite`);
+      const home = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-sink-",
+      });
+      const file = join(home, "occupied/log.jsonl");
+      yield* fs.writeFileString(join(home, "occupied"), "file");
+      yield* fs.makeDirectory(join(home, "daemon.guard.sqlite"));
       const result = yield* Effect.promise(() =>
         runCli(["daemon", "--json"], {
           env: { FOREMAN_HOME: home, TEST_CLI_LOG_FILE: file },
@@ -64,15 +69,18 @@ describe("daemon file logging", () => {
   it.live("keeps the safe filesystem operation in a fatal daemon startup record", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-fatal-" });
-      yield* fs.writeFileString(`${root}/home`, "file");
-      const log = `${root}/fatal.jsonl`;
+      const root = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-fatal-",
+      });
+      yield* fs.writeFileString(join(root, "home"), "file");
+      const log = join(root, "fatal.jsonl");
       const status = yield* main(["daemon"]).pipe(
         Effect.provide(
           AppLayer(
             {
               HOME: root,
-              FOREMAN_HOME: `${root}/home`,
+              FOREMAN_HOME: join(root, "home"),
               FOREMAN_LOG_FILE: log,
             },
             false,
@@ -92,7 +100,7 @@ describe("daemon file logging", () => {
         );
       const fatal = records.find((record) => record.msg === "daemon.failed");
       expect(fatal).toMatchObject({ operationDetail: expect.stringContaining("makeDirectory") });
-      expect(fatal).toMatchObject({ operationDetail: expect.stringContaining(`${root}/home`) });
+      expect(fatal).toMatchObject({ operationDetail: expect.stringContaining(join(root, "home")) });
     }).pipe(Effect.provide(platform)),
   );
   it.live.each(["platform", "defect", "socket"] as const)(
@@ -100,7 +108,10 @@ describe("daemon file logging", () => {
     (kind) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-fatal-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          directory: testTempRoot(),
+          prefix: "fm-fatal-",
+        });
         const app = AppLayer(
           { HOME: root, FOREMAN_HOME: root },
           false,
@@ -110,10 +121,11 @@ describe("daemon file logging", () => {
         let work: Effect.Effect<void, unknown> = Effect.fail(
           new DaemonUnavailable({ detail: `Socket path exceeds 104 bytes: ${root}` }),
         );
-        if (kind === "platform") work = fs.readFileString(`${root}/missing`).pipe(Effect.asVoid);
+        if (kind === "platform")
+          work = fs.readFileString(join(root, "missing")).pipe(Effect.asVoid);
         if (kind === "defect") work = Effect.die(new TypeError("PRIVATE_SECRET=do-not-record"));
         yield* withDaemonLogging(work).pipe(Effect.exit, Effect.provide(app));
-        const text = yield* fs.readFileString(`${root}/logs/daemon.jsonl`);
+        const text = yield* fs.readFileString(join(root, "logs/daemon.jsonl"));
         const records = text
           .trim()
           .split("\n")
@@ -127,7 +139,7 @@ describe("daemon file logging", () => {
           msg: "daemon.failed",
           level: "error",
           ...(kind === "platform"
-            ? { method: "readFile", path: `${root}/missing`, reason: "NotFound" }
+            ? { method: "readFile", path: join(root, "missing"), reason: "NotFound" }
             : {}),
           ...(kind === "defect" ? { trace: expect.stringContaining("TypeError\nat ") } : {}),
           ...(kind === "socket" ? { operationDetail: expect.stringContaining("104 bytes") } : {}),
@@ -141,8 +153,11 @@ describe("daemon file logging", () => {
     (kind) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-log-" });
-        const runDir = `${root}/runs/unit-a`;
+        const root = yield* fs.makeTempDirectoryScoped({
+          directory: testTempRoot(),
+          prefix: "fm-log-",
+        });
+        const runDir = join(root, "runs/unit-a");
         yield* fs.makeDirectory(runDir, { recursive: true });
         const record = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(RunRecord))(
           yield* fs.readFileString(
@@ -154,10 +169,10 @@ describe("daemon file logging", () => {
           Schema.encodeSync(Schema.fromJsonString(RunRecord))({
             ...record,
             state: "idle",
-            worktree: `${root}/removed`,
+            worktree: join(root, "removed"),
           }),
         );
-        const questions = `${runDir}/questions.jsonl`;
+        const questions = join(runDir, "questions.jsonl");
         if (kind === "platform") yield* fs.makeDirectory(questions);
         else yield* fs.writeFileString(questions, "PRIVATE_SECRET=do-not-record\n");
         const app = AppLayer(
@@ -178,7 +193,7 @@ describe("daemon file logging", () => {
           ),
         ).pipe(Effect.provide(app));
         expect(status).toBe(8);
-        const text = yield* fs.readFileString(`${root}/logs/daemon.jsonl`);
+        const text = yield* fs.readFileString(join(root, "logs/daemon.jsonl"));
         const records = text
           .trim()
           .split("\n")
@@ -202,9 +217,12 @@ describe("daemon file logging", () => {
   it.live("keeps a skipped run's name as a scalar annotation", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-log-" });
-      yield* fs.makeDirectory(`${root}/runs/broken`, { recursive: true });
-      yield* fs.writeFileString(`${root}/runs/broken/run.json`, "corrupt\n");
+      const root = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-log-",
+      });
+      yield* fs.makeDirectory(join(root, "runs/broken"), { recursive: true });
+      yield* fs.writeFileString(join(root, "runs/broken/run.json"), "corrupt\n");
       const app = AppLayer(
         { HOME: root, FOREMAN_HOME: root },
         false,
@@ -227,7 +245,7 @@ describe("daemon file logging", () => {
         ),
       ).pipe(Effect.provide(app));
       expect(status).toBe(7);
-      const records = (yield* fs.readFileString(`${root}/logs/daemon.jsonl`))
+      const records = (yield* fs.readFileString(join(root, "logs/daemon.jsonl")))
         .trim()
         .split("\n")
         .map((line) =>
@@ -249,7 +267,10 @@ describe("daemon file logging", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-log-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          directory: testTempRoot(),
+          prefix: "fm-log-",
+        });
         const app = AppLayer(
           { HOME: root, FOREMAN_HOME: root },
           false,
@@ -284,7 +305,7 @@ describe("daemon file logging", () => {
         });
         yield* request({ _tag: "Shutdown" });
         expect(yield* Fiber.join(running)).toBe(0);
-        const text = yield* fs.readFileString(`${root}/logs/daemon.jsonl`);
+        const text = yield* fs.readFileString(join(root, "logs/daemon.jsonl"));
         const records = text
           .trim()
           .split("\n")
@@ -304,7 +325,10 @@ describe("daemon file logging", () => {
   it.live("the daemon command flushes one start and stop record at the default log level", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-log-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-log-",
+      });
       const app = AppLayer(
         { HOME: root, FOREMAN_HOME: root },
         false,
@@ -325,7 +349,7 @@ describe("daemon file logging", () => {
       );
       yield* call({ _tag: "Shutdown" }, { dataDir: root, connectOnly: true });
       expect(yield* Fiber.join(running)).toBe(0);
-      const text = yield* fs.readFileString(`${root}/logs/daemon.jsonl`);
+      const text = yield* fs.readFileString(join(root, "logs/daemon.jsonl"));
       const records = text
         .trim()
         .split("\n")

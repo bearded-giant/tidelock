@@ -7,6 +7,7 @@ import { Context, Effect, FileSystem, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { probeSsh } from "../../core/preflight/ssh";
 import { CodexUnavailable } from "../../errors";
+import { CurrentPlatform } from "../../platform";
 import type { Provider } from "../contract";
 import { defaultModel } from "./catalog";
 import { checkProtocol } from "./check";
@@ -61,9 +62,11 @@ export const makeCodexProvider = Effect.fn("codex.provider")(function* (
     Path.Path,
     ChildProcessSpawner.ChildProcessSpawner,
   )(yield* Effect.context<CodexRequirements>());
+  const platform = yield* CurrentPlatform;
+  const path = yield* Path.Path;
   const environment = yield* Effect.cached(
     probeSsh(options.inheritedEnvironment).pipe(
-      Effect.map((ssh) => appServerEnvironment(options.inheritedEnvironment, ssh)),
+      Effect.map((ssh) => appServerEnvironment(options.inheritedEnvironment, ssh, platform)),
       Effect.provide(context),
     ),
   );
@@ -90,7 +93,7 @@ export const makeCodexProvider = Effect.fn("codex.provider")(function* (
     // Codex resolves project hooks from the main checkout, not the worktree.
     hasRepoHooks: (mainCheckout) => hasRepoHooks(mainCheckout).pipe(Effect.provide(context)),
     hookBypassMessage: (group, worktree) =>
-      `repo hooks did not run in ${worktree}. Inspect ${group}/.codex/hooks.json. ${hookTrustFix(group)}`,
+      `repo hooks did not run in ${worktree}. Inspect ${path.join(group, ".codex", "hooks.json")}. ${hookTrustFix(group)}`,
     connect: (stderr) =>
       Effect.gen(function* () {
         return yield* connectCodex({

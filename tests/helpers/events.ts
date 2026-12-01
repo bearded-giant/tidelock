@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Schema } from "effect";
@@ -12,6 +12,7 @@ import * as D from "../../src/schemas/daemon";
 import { Host } from "../../src/services/host";
 import { makeSupervisor } from "../../src/supervisor";
 import { Scenario } from "../fixtures/fake-app-server/scenario";
+import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./platform";
 
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
 export const eventsPlatform = Layer.mergeAll(
@@ -37,10 +38,13 @@ export const eventsFixture = Effect.fnUntraced(function* (
   build = "test",
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-events-" });
-  const repo = `${root}/repo`;
-  const worktree = `${repo}/work/unit`;
-  const dataDir = `${root}/d`;
+  const root = yield* fs.makeTempDirectoryScoped({
+    directory: testTempRoot(),
+    prefix: "fm-events-",
+  });
+  const repo = join(root, "repo");
+  const worktree = join(repo, "work/unit");
+  const dataDir = join(root, "d");
   yield* fs.makeDirectory(repo);
   for (const args of [
     ["init", "-q"],
@@ -59,7 +63,7 @@ export const eventsFixture = Effect.fnUntraced(function* (
     const result = yield* commandResult(ChildProcess.make("git", args, { cwd: repo }));
     if (result.code !== 0) return yield* Effect.die(`git failed: ${result.stderr}`);
   }
-  const scenarioFile = `${root}/scenario.json`;
+  const scenarioFile = join(root, "scenario.json");
   yield* fs.writeFileString(
     scenarioFile,
     Schema.encodeSync(Schema.fromJsonString(Scenario))(script),
@@ -67,11 +71,15 @@ export const eventsFixture = Effect.fnUntraced(function* (
   const env = {
     HOME: root,
     FOREMAN_HOME: dataDir,
-    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    CODEX_HOME: `${root}/codex`,
+    ...systemEnvironment(),
+    PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+    CODEX_BIN: fixtureExecutable(
+      root,
+      fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
+    ),
+    CODEX_HOME: join(root, "codex"),
     FAKE_APP_SERVER_SCENARIO: scenarioFile,
-    FAKE_APP_SERVER_LOG: `${root}/received.jsonl`,
+    FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
     LOG_LEVEL: "none",
   };
   const host = yield* Host;

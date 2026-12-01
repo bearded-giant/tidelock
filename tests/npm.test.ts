@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync, constants as fsConstants } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -11,12 +12,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { constants, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Schema } from "effect";
-import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import manifest from "../package.json";
 import { DoctorResult } from "../src/schemas/doctor";
+import { nextPrefix } from "./helpers/platform";
 
 const exec = promisify(execFile);
 const repo = resolve(".");
@@ -24,14 +26,30 @@ const target = `${process.platform}-${process.arch}`;
 const packageName = `@steamfield/foreman-${target}`;
 const packResult = Schema.Array(Schema.Struct({ filename: Schema.String }));
 const daemonHomes = new Set<string>();
+const windows = process.platform === "win32";
 let root: string;
 let installed: string;
 let native: string;
 let env: NodeJS.ProcessEnv;
 
+// Windows runs npm's .cmd shims only through cmd.exe; quote each argument the way cmd expects.
+function commandLine(command: string, args: string[]): [string, string[], boolean] {
+  if (!windows || command.endsWith(".exe")) return [command, args, false];
+  // A quoted bare name breaks %~dp0 inside the .cmd, so quote the command only when it needs it.
+  const name = command.includes(" ") ? `"${command}"` : command;
+  const line = [name, ...args.map((part) => `"${part}"`)].join(" ");
+  return [process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true];
+}
+
 async function run(command: string, args: string[], cwd = root, environment = env) {
   try {
-    const result = await exec(command, args, { cwd, env: environment, timeout: 60_000 });
+    const [file, argv, windowsVerbatimArguments] = commandLine(command, args);
+    const result = await exec(file, argv, {
+      cwd,
+      env: environment,
+      timeout: 60_000,
+      windowsVerbatimArguments,
+    });
     return { status: 0, stdout: result.stdout, stderr: result.stderr };
   } catch (error) {
     if (
@@ -102,6 +120,7 @@ beforeAll(async () => {
   env = {
     HOME: root,
     PATH: process.env.PATH,
+    SYSTEMROOT: process.env.SYSTEMROOT,
     FOREMAN_HOME: join(root, "state"),
     CODEX_HOME: join(root, "codex"),
     CODEX_BIN: join(root, "missing-codex"),
@@ -122,6 +141,26 @@ beforeAll(async () => {
     tarballs.push(join(root, result.filename));
   }
   const prefix = join(root, "prefix with spaces");
+  if (windows) {
+    // Node's own folder holds node.exe and npm.cmd, then git.exe's folder. Neither has Bun.
+    const git = await run("where.exe", ["git"], root, process.env);
+    expect(git.status, git.stderr).toBe(0);
+    env.PATH = [
+      dirname(process.execPath),
+      dirname(git.stdout.split(/\r?\n/)[0] ?? ""),
+      join(process.env.SystemRoot ?? "C:\\Windows", "System32"),
+    ].join(delimiter);
+    env.PATHEXT = process.env.PATHEXT;
+    env.ComSpec = process.env.ComSpec;
+    env.USERPROFILE = root;
+    await expect(exec("bun", ["--version"], { env })).rejects.toMatchObject({ code: "ENOENT" });
+    const installation = await run("npm", ["install", "-g", "--prefix", prefix, ...tarballs]);
+    expect(installation.status, installation.stderr).toBe(0);
+    // npm's Windows layout: shims in the prefix, packages under node_modules.
+    installed = join(prefix, "foreman.cmd");
+    native = join(prefix, "node_modules", packageName, "bin", "foreman.exe");
+    return;
+  }
   const npmCli = await run("npm", [
     "exec",
     "--offline",
@@ -159,7 +198,52 @@ afterAll(async () => {
   }
 });
 
-test("packed npm launcher preserves native version, doctor output and usage failures", async () => {
+function runBuild(args: string[], cwd = root, bunArgs: string[] = []) {
+  return run("bun", [...bunArgs, join(repo, "scripts/build.ts"), ...args], cwd, {
+    ...env,
+    PATH: process.env.PATH,
+  });
+}
+
+it("rejects an unknown build flag", async () => {
+  const result = await runBuild(["--unknown"]);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain("error: Usage: bun scripts/build.ts [--all | --npm-host]");
+});
+
+it("rejects a host npm build for an unsupported platform", async () => {
+  const preload = join(root, "freebsd.cjs");
+  await writeFile(
+    preload,
+    'Object.defineProperty(process, "platform", { value: "freebsd" });\n' +
+      'Object.defineProperty(process, "arch", { value: "x64" });\n',
+  );
+  const result = await runBuild(["--npm-host"], root, ["--preload", preload]);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain("error: Unsupported npm build target: freebsd-x64");
+});
+
+it("rejects an npm platform dependency at a different version", async () => {
+  const fixture = join(root, "version-mismatch");
+  await mkdir(fixture);
+  await writeFile(
+    join(fixture, "package.json"),
+    JSON.stringify({
+      ...manifest,
+      optionalDependencies: {
+        ...manifest.optionalDependencies,
+        "@steamfield/foreman-win32-x64": "0.0.0",
+      },
+    }),
+  );
+  const result = await runBuild(["--all"], fixture);
+  expect(result).toMatchObject({ status: 1, stdout: "" });
+  expect(result.stderr).toContain(
+    `error: @steamfield/foreman-win32-x64 must use the main package version ${manifest.version}`,
+  );
+});
+
+it("packed npm launcher preserves native version, doctor output and usage failures", async () => {
   const version = await run(installed, ["--version"]);
   expect(version).toEqual(await run(native, ["--version"]));
   expect(version).toMatchObject({
@@ -189,10 +273,11 @@ test("packed npm launcher preserves native version, doctor output and usage fail
   });
 });
 
-test("packed install works on PATH from a scratch directory", async () => {
+// The printed continuation is sh syntax, run by /bin/sh, or on Windows by Git Bash (Claude Code's shell).
+it("packed install works on PATH from a scratch directory", async () => {
   const pathEnv = {
     ...env,
-    PATH: `${dirname(installed)}:${env.PATH}`,
+    PATH: `${dirname(installed)}${delimiter}${env.PATH}`,
     FOREMAN_LAUNCHER: "/ignored/inherited-launcher",
   };
   await withDaemonHomes([env.FOREMAN_HOME ?? "", join(root, "wrong-home")], async () => {
@@ -208,18 +293,19 @@ test("packed install works on PATH from a scratch directory", async () => {
     const waiting = await run("foreman", ["wait", "--all", "--timeout", "0ms"], root, pathEnv);
     expect(waiting).toMatchObject({ status: 0, stderr: "" });
     const next = waiting.stdout.trimEnd().split("\n").at(-1)?.slice("next: ".length);
-    expect(next).toMatch(/^FOREMAN_HOME=\S+ foreman wait /);
-    if (!next) throw new Error("No continuation printed");
-    const continued = await run("/bin/sh", ["-c", next], root, {
+    const prefix = `${nextPrefix(env.FOREMAN_HOME ?? "")} wait `;
+    if (!next?.startsWith(prefix)) throw new Error(`Continuation ${next} does not start ${prefix}`);
+    const continued = await run(await shell(), ["-c", next], root, {
       ...pathEnv,
       FOREMAN_HOME: join(root, "wrong-home"),
     });
     expect(continued).toMatchObject({ status: 0, stderr: "" });
-    expect(continued.stdout).toContain(`FOREMAN_HOME=${env.FOREMAN_HOME} foreman wait `);
+    // The continuation ran against its own home, not the inherited wrong one.
+    expect(continued.stdout.trimEnd().split("\n").at(-1)).toBe(`next: ${next}`);
   });
 });
 
-test("packed-install cleanup stops both homes after an assertion fails", async () => {
+it("packed-install cleanup stops both homes after an assertion fails", async () => {
   const homes = [join(root, "a"), join(root, "b")];
   const pids: number[] = [];
   onTestFinished(() => stopDaemonHomes(homes));
@@ -242,28 +328,150 @@ test("packed-install cleanup stops both homes after an assertion fails", async (
   for (const pid of pids) expect(processAlive(pid)).toBe(false);
 });
 
-test("launcher names the missing package and unsupported platform", async () => {
-  const launcher = join(root, "isolated.cjs");
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
-  const missing = await run(process.execPath, [launcher, "--version"]);
-  expect(missing).toMatchObject({ status: 1, stdout: "" });
-  expect(missing.stderr).toContain(`missing binary package ${packageName}`);
-  expect(missing.stderr).toContain("optional dependencies enabled");
+// Git Bash sits beside Git's cmd folder; System32's bash.exe would be WSL instead.
+async function shell() {
+  if (!windows) return "/bin/sh";
+  const git = await run("where.exe", ["git"], root, process.env);
+  // git.exe sits in cmd\, mingw64\bin\ or ucrt64\bin\ depending on the install; bash is in bin\.
+  for (let dir = dirname(git.stdout.split(/\r?\n/)[0] ?? ""); dir !== dirname(dir); ) {
+    dir = dirname(dir);
+    const bash = join(dir, "bin", "bash.exe");
+    if (existsSync(bash)) return bash;
+  }
+  throw new Error(`No Git Bash beside ${git.stdout}`);
+}
+
+async function copyLauncher(directory: string) {
+  const launcher = join(directory, "foreman.cjs");
+  await mkdir(directory, { recursive: true });
+  await Promise.all(
+    ["foreman.cjs", "targets.cjs"].map((file) =>
+      copyFile(join(repo, "npm", file), join(directory, file)),
+    ),
+  );
+  return launcher;
+}
+
+// Node arguments that run the launcher as if on Windows x64.
+function windowsLauncherArgs(launcher: string, args: string[], afterLaunch = "") {
+  return [
+    "-e",
+    'Object.defineProperty(process, "platform", { value: "win32" });\n' +
+      'Object.defineProperty(process, "arch", { value: "x64" });\n' +
+      `process.argv.splice(1, 0, ${JSON.stringify(launcher)}); require(process.argv[1]);\n` +
+      afterLaunch,
+    "--",
+    ...args,
+  ];
+}
+
+function runWindowsLauncher(launcher: string, args: string[]) {
+  return run(process.execPath, windowsLauncherArgs(launcher, args));
+}
+
+it("launcher runs bin/foreman.exe for Windows x64", async () => {
+  const fixture = join(root, "windows-launcher");
+  const launcher = await copyLauncher(fixture);
+  const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+  await mkdir(dirname(binary), { recursive: true });
+  await copyFile(process.execPath, binary, fsConstants.COPYFILE_FICLONE);
+  expect(
+    await runWindowsLauncher(launcher, [
+      "-p",
+      "JSON.stringify([require('node:path').basename(process.execPath), ...process.argv.slice(1)])",
+      "--",
+      "argument with spaces",
+    ]),
+  ).toEqual({ status: 0, stdout: '["foreman.exe","argument with spaces"]\n', stderr: "" });
+});
+
+// POSIX provides child exit by signal for the simulated Windows launcher.
+it.skipIf(windows)("Windows launcher reports a child's signal as an exit code", async () => {
+  const fixture = join(root, "windows-signal");
+  const launcher = await copyLauncher(fixture);
+  const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+  await mkdir(dirname(binary), { recursive: true });
+  await writeFile(binary, "#!/bin/sh\nkill -TERM $$\n", { mode: 0o755 });
+  expect(await runWindowsLauncher(launcher, [])).toEqual({
+    status: 128 + constants.signals.SIGTERM,
+    stdout: "",
+    stderr: "",
+  });
+});
+
+// POSIX delivers SIGINT to the launcher alone here; Windows would send Ctrl+C to the whole console.
+it.skipIf(windows)(
+  "Windows launcher leaves Ctrl+C and Ctrl+Break to the binary and waits for it",
+  async () => {
+    const fixture = join(root, "windows-interrupt");
+    const launcher = await copyLauncher(fixture);
+    const binary = join(fixture, "node_modules/@steamfield/foreman-win32-x64/bin/foreman.exe");
+    await mkdir(dirname(binary), { recursive: true });
+    await writeFile(
+      binary,
+      `#!${process.execPath}
+console.log("ready");
+setTimeout(() => console.log("done"), 500);
+`,
+      { mode: 0o755 },
+    );
+    // POSIX has no SIGBREAK. Emit the Node event when the real SIGINT arrives.
+    const observeBreak = `
+process.once("SIGINT", () => console.log("break handled:", process.emit("SIGBREAK")));
+process.once("beforeExit", () => console.log("break listeners:", process.listenerCount("SIGBREAK")));
+`;
+    const child = spawn(process.execPath, windowsLauncherArgs(launcher, [], observeBreak), {
+      cwd: root,
+      env,
+      stdio: "pipe",
+      timeout: 5000,
+      killSignal: "SIGKILL",
+    });
+    onTestFinished(() => {
+      child.kill("SIGKILL");
+    });
+    const closed = once(child, "close", { signal: AbortSignal.timeout(5000) });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    await once(child.stdout, "data", { signal: AbortSignal.timeout(5000) });
+    child.kill("SIGINT");
+    expect(await closed).toEqual([0, null]);
+    expect(stdout).toBe("ready\nbreak handled: true\ndone\nbreak listeners: 0\n");
+  },
+);
+
+it("launcher names the missing package and unsupported platform", async () => {
+  const launcher = await copyLauncher(join(root, "isolated"));
+  expect(await run(process.execPath, [launcher, "--version"])).toEqual({
+    status: 1,
+    stdout: "",
+    stderr: `foreman: missing binary package ${packageName}. Reinstall @steamfield/foreman with optional dependencies enabled.\n`,
+  });
+  expect(await runWindowsLauncher(launcher, ["--version"])).toEqual({
+    status: 1,
+    stdout: "",
+    stderr:
+      "foreman: missing binary package @steamfield/foreman-win32-x64. Reinstall @steamfield/foreman with optional dependencies enabled.\n",
+  });
   const unsupported = await run(process.execPath, [
     "-e",
     `Object.defineProperty(process, "platform", { value: "freebsd" }); require(${JSON.stringify(launcher)});`,
   ]);
-  expect(unsupported).toMatchObject({ status: 1, stdout: "" });
-  expect(unsupported.stderr).toContain(`unsupported platform freebsd-${process.arch}`);
-  expect(unsupported.stderr).toContain(`@steamfield/foreman-freebsd-${process.arch}`);
+  expect(unsupported).toEqual({
+    status: 1,
+    stdout: "",
+    stderr: `foreman: unsupported platform freebsd-${process.arch}; no binary package @steamfield/foreman-freebsd-${process.arch} is available.\n`,
+  });
 });
 
-test("launcher forwards stdin, arguments, exit codes and signals", async () => {
+// The executable fixture uses a POSIX shebang, chmod and SIGHUP.
+it.skipIf(windows)("launcher forwards stdin, arguments, exit codes and signals", async () => {
   const fixture = join(root, "signals");
-  const launcher = join(fixture, "foreman.cjs");
+  const launcher = await copyLauncher(fixture);
   const binary = join(fixture, "node_modules", packageName, "bin/foreman");
   await mkdir(dirname(binary), { recursive: true });
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
   await writeFile(
     binary,
     `#!${process.execPath}
@@ -336,17 +544,20 @@ console.log("ready:" + process.pid);
   }
 });
 
-test("launcher exits nonzero when Node ignores a child's termination signal", async () => {
-  const fixture = join(root, "signal-exit");
-  const launcher = join(fixture, "foreman.cjs");
-  const binary = join(fixture, "node_modules", packageName, "bin/foreman");
-  await mkdir(dirname(binary), { recursive: true });
-  await copyFile(join(repo, "npm/foreman.cjs"), launcher);
-  await writeFile(binary, "#!/bin/sh\nkill -XFSZ $$\n");
-  await chmod(binary, 0o755);
-  expect(await run(process.execPath, [launcher])).toEqual({
-    status: 128 + constants.signals.SIGXFSZ,
-    stdout: "",
-    stderr: "",
-  });
-});
+// The executable fixture uses a POSIX shell, chmod and SIGXFSZ.
+it.skipIf(windows)(
+  "launcher exits nonzero when Node ignores a child's termination signal",
+  async () => {
+    const fixture = join(root, "signal-exit");
+    const launcher = await copyLauncher(fixture);
+    const binary = join(fixture, "node_modules", packageName, "bin/foreman");
+    await mkdir(dirname(binary), { recursive: true });
+    await writeFile(binary, "#!/bin/sh\nkill -XFSZ $$\n");
+    await chmod(binary, 0o755);
+    expect(await run(process.execPath, [launcher])).toEqual({
+      status: 128 + constants.signals.SIGXFSZ,
+      stdout: "",
+      stderr: "",
+    });
+  },
+);

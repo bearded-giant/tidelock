@@ -4,6 +4,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { Schema } from "effect";
 import { requestJson } from "../../../src/daemon/protocol";
+import { claimFixtureEndpointPath } from "../../helpers/platform";
 
 const dataDir = process.argv[2];
 if (dataDir === undefined) throw new Error("data directory required");
@@ -35,7 +36,7 @@ const server = createServer((socket) => {
     }
   });
 });
-server.listen(`${dataDir}/foreman.sock`, () => {
+server.listen(await claimFixtureEndpointPath(dataDir), () => {
   writeFile(`${dataDir}/ready`, "").catch((error: unknown) => {
     process.stderr.write(String(error));
     process.exitCode = 1;

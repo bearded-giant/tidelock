@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import {
@@ -25,6 +26,7 @@ import { type DaemonOptions, daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { type DaemonRequest, type DaemonRequestBody, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
+import { claimFixtureEndpoint, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit");
 const platform = Layer.mergeAll(
@@ -76,7 +78,10 @@ const start = Effect.fnUntraced(function* (
   idleLimitMs = 60_000,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-detail-" });
+  const home = yield* fs.makeTempDirectoryScoped({
+    directory: testTempRoot(),
+    prefix: "fm-detail-",
+  });
   const scope = yield* Scope.make();
   yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
   const running = yield* daemon({
@@ -130,8 +135,11 @@ it.effect.each(clients.flatMap((client) => replies.map((reply) => ({ ...client, 
   ({ body, read, response, unsupported }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-reply-" });
-      const listener = yield* NodeSocketServer.make({ path: `${home}/foreman.sock` });
+      const home = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-reply-",
+      });
+      const listener = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
       const requests = yield* Queue.unbounded<DaemonRequest>();
       const serving = yield* listener
         .run((socket) =>
@@ -251,7 +259,7 @@ it.effect.each(clients)(
       assert.strictEqual(result._tag, "Failure");
       if (result._tag === "Failure") assert.strictEqual(result.failure._tag, "DaemonUnavailable");
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(`${server.home}/foreman.sock`));
-      assert.isFalse(yield* fs.exists(`${server.home}/daemon.lock`));
+      assert.isFalse(yield* fs.exists(join(server.home, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(server.home, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
 );

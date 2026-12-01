@@ -40,25 +40,26 @@ An unknown key, a blank value or invalid JSON makes the file invalid. Commands t
 | `FOREMAN_LOG_FILE` | | No CLI log file; when set, the CLI also writes JSON records there and the daemon uses it instead of `logs/daemon.jsonl` |
 | `CODEX_DELEGATE`, `AGY_DELEGATE` | | Unset. Any nonblank value marks the process as running inside a delegate, which makes `foreman monitor` print a snapshot instead of the live view |
 
-Blank variables count as unset. Relative paths resolve from the directory you run the command in. foreman sets `CODEX_DELEGATE` or `AGY_DELEGATE` in the delegate's environment itself; you don't normally set them.
+`~` is `$HOME`, or `%USERPROFILE%` on Windows. Blank variables count as unset. Relative paths resolve from the directory you run the command in. foreman sets `CODEX_DELEGATE` or `AGY_DELEGATE` in the delegate's environment itself; you don't normally set them.
 
 Start defaults that have no setting: `high` effort, the `priority` service tier on Codex, a 60-minute turn budget, a 15-minute question timeout (100 seconds on agy) and a 60-minute wait timeout. Override them per run with flags; see [Command reference](cli.md#start).
 
 ## FOREMAN_HOME
 
-Everything foreman keeps lives under one directory, created with mode `0700`:
+Everything foreman keeps lives under one directory, created with mode `0700` on macOS and Linux (on Windows, `%USERPROFILE%\.foreman` by default, with the permissions of the folder it's in):
 
 | Path | Contents |
 | --- | --- |
 | `config.json` | The optional config file |
-| `foreman.sock` | The daemon's socket |
+| `foreman.sock` | The daemon's socket (macOS and Linux) |
+| `daemon.pipe` | The random token the Windows daemon uses to name its pipe |
 | `daemon.guard.sqlite`, `daemon.lock` | Daemon ownership: an advisory lock and the owner's PID. Don't delete them |
 | `runs/<name>/` | One directory per run; see [How it works](how-it-works.md#storage) |
 | `runs/.archive/` | Archived runs |
 | `providers/agy/models.json` | agy's cached model catalog |
 | `logs/` | Logs, below |
 
-Put it on a local filesystem with working advisory locks, and keep the path short enough that the socket path fits in 104 bytes. Two homes mean two independent daemons: run names are global within a home, not across homes.
+Put it on a local filesystem with working advisory locks, and on macOS and Linux keep the path short enough that the socket path fits in 104 bytes. On Windows the daemon uses a named pipe and stores its random token in `daemon.pipe`. Keep the token file while the daemon runs so clients can find the pipe. Two homes mean two independent daemons: run names are global within a home, not across homes.
 
 ## Logs
 

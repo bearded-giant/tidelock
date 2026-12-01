@@ -1,11 +1,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { Effect, Schema } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { AppConfig } from "../src/config";
+import { makeLogAppender } from "../src/logging";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Output } from "../src/services/output";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
+import { busyRenameOnce, systemEnvironment } from "./helpers/platform";
 
 async function configFile(content: string) {
   const home = await tempDir();
@@ -65,6 +69,75 @@ describe("real config and emitted logging", () => {
       expect.objectContaining({ msg: "command" }),
     );
   });
+
+  it("retries Windows log rotation when a reader briefly holds the backup", async () => {
+    const home = await tempDir();
+    const file = join(home, "daemon.jsonl");
+    const backup = `${file}.1`;
+    const previous = "x".repeat(5_000_000);
+    await writeFile(file, previous);
+    await writeFile(backup, "older");
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const append = yield* makeLogAppender(file).pipe(
+          Effect.provideService(FileSystem.FileSystem, busyRenameOnce(fs, backup)),
+        );
+        yield* append("new\n");
+      }).pipe(
+        Effect.provide(NodeServices.layer),
+        Effect.provideService(CurrentPlatform, platformFor("win32")),
+      ),
+    );
+    expect(await readFile(file, "utf8")).toBe("new\n");
+    expect(await readFile(backup, "utf8")).toBe(previous);
+  });
+
+  it.each(["darwin", "win32"])(
+    "reads settings and preserves inherited key spellings on %s",
+    async (os) => {
+      const home = await tempDir();
+      const env = {
+        Foreman_Home: join(home, "preferred"),
+        foreman_home: join(home, "other"),
+        CODEX_BIN: undefined,
+        Codex_Bin: "mixed-case-codex",
+        Agy_Delegate: "1",
+        Log_Level: "none",
+      };
+      const result = await runCli(["--json"], {
+        home,
+        env,
+        os: platformFor(os),
+        program: Effect.gen(function* () {
+          const config = yield* AppConfig;
+          const path = yield* Path.Path;
+          yield* (yield* Output).result(
+            {
+              home: config.home,
+              defaultHome: path.join(home, ".foreman"),
+              codexBin: config.codexBin,
+              inDelegate: config.inDelegate,
+              level: (yield* config.logging).level,
+              inherited: Object.fromEntries(
+                Object.keys(env).map((key) => [key, config.inheritedEnvironment[key]]),
+              ),
+            },
+            "settings",
+          );
+        }),
+      });
+      expect(result).toMatchObject({ status: 0, stderr: "" });
+      expect(JSON.parse(result.stdout)).toEqual({
+        home: os === "win32" ? env.Foreman_Home : join(home, ".foreman"),
+        defaultHome: join(home, ".foreman"),
+        codexBin: os === "win32" ? env.Codex_Bin : "codex",
+        inDelegate: os === "win32",
+        level: os === "win32" ? "None" : "Warn",
+        inherited: JSON.parse(JSON.stringify(env)),
+      });
+    },
+  );
   it.each([undefined, "", " ", "absolute", "relative"])(
     "uses FOREMAN_HOME=%s for configuration and state, ignoring legacy paths",
     async (setting) => {
@@ -94,7 +167,7 @@ describe("real config and emitted logging", () => {
         home: expected,
         configFile: join(expected, "config.json"),
         configError: null,
-        codexBin: "/missing/home-codex",
+        codexBin: resolve("/missing/home-codex"),
       });
     },
   );
@@ -176,12 +249,36 @@ describe("real config and emitted logging", () => {
       });
       expect(result.status).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({
+        ...systemEnvironment(),
         HOME: home,
         PATH: "/fixture/bin",
         EXTRA_VALUE: value,
         EMPTY: "",
       });
     }
+  });
+  it.each([
+    { os: "win32", env: { HOME: undefined, USERPROFILE: "/profile" }, home: "/profile" },
+    { os: "win32", env: { HOME: "/msys-home", USERPROFILE: "/profile" }, home: "/profile" },
+    { os: "win32", env: { HOME: "/msys-home", USERPROFILE: " " }, home: "/msys-home" },
+    { os: "darwin", env: { HOME: "/home/me", USERPROFILE: "/profile" }, home: "/home/me" },
+  ])("on $os takes the user home from $env", async ({ os, env, home }) => {
+    const result = await runCli(["--json"], {
+      env: { FOREMAN_HOME: undefined, CODEX_HOME: undefined, ...env },
+      os: platformFor(os),
+      program: Effect.gen(function* () {
+        const config = yield* AppConfig;
+        yield* (yield* Output).result(
+          { home: config.home, codexHome: config.codexHome },
+          "home settings",
+        );
+      }),
+    });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      home: resolve(home, ".foreman"),
+      codexHome: resolve(home, ".codex"),
+    });
   });
   it.each([
     { env: {}, bin: "codex", home: undefined },
@@ -211,8 +308,8 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
-      codexBin: bin,
-      codexHome: home ?? join(temporaryHome, ".codex"),
+      codexBin: bin.startsWith("/") ? resolve(bin) : bin,
+      codexHome: home === undefined ? join(temporaryHome, ".codex") : resolve(home),
     });
     expect(result.stderr).toBe("");
   });
@@ -303,7 +400,11 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     const document = Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout));
-    expect(document).toMatchObject({ codexBin, configError: null, compiled: false });
+    expect(document).toMatchObject({
+      codexBin: codexBin.startsWith("/") ? resolve(codexBin) : codexBin,
+      configError: null,
+      compiled: false,
+    });
     const records = ndjson(result.stderr);
     expect(
       records.map(
@@ -359,9 +460,9 @@ describe("real config and emitted logging", () => {
     });
     expect(first.status).toBe(0);
     expect(ndjson(first.stderr)).toHaveLength(2);
-    expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: "/missing/first-codex" });
+    expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: resolve("/missing/first-codex") });
     expect(second).toMatchObject({ status: 0, stderr: "" });
-    expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: "/missing/second-codex" });
+    expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: resolve("/missing/second-codex") });
   });
 
   it("keeps valid file logging when an unrelated application setting is invalid", async () => {
@@ -393,7 +494,12 @@ describe("real config and emitted logging", () => {
         JSON.stringify(record).includes("Log file unavailable"),
       ),
     ).toHaveLength(1);
-    expect(result.stderr).toContain(join(occupied, "log"));
+    expect(ndjson(result.stderr)).toContainEqual(
+      expect.objectContaining({
+        level: "warn",
+        msg: expect.stringContaining(join(occupied, "log")),
+      }),
+    );
     expect(result.stderr).toContain("Check the path and directory permissions");
   });
 
@@ -434,13 +540,13 @@ describe("agy and defaultModel settings", () => {
     const home = await configFile('{"agyBin":"/from/file/agy"}');
     const fromEnv = await readAgy({ AGY_BIN: "/from/env/agy", HOME: home });
     expect(JSON.parse(fromEnv.stdout)).toEqual({
-      agyBin: "/from/env/agy",
-      loaded: "/from/env/agy",
+      agyBin: resolve("/from/env/agy"),
+      loaded: resolve("/from/env/agy"),
     });
     const fromFile = await readAgy({ HOME: home });
     expect(JSON.parse(fromFile.stdout)).toEqual({
-      agyBin: "/from/file/agy",
-      loaded: "/from/file/agy",
+      agyBin: resolve("/from/file/agy"),
+      loaded: resolve("/from/file/agy"),
     });
     const fallback = await readAgy({ HOME: await tempDir() });
     expect(JSON.parse(fallback.stdout)).toEqual({ agyBin: "agy", loaded: "agy" });
@@ -449,8 +555,8 @@ describe("agy and defaultModel settings", () => {
     const home = await configFile('{"agyBin":"/from/file/agy"}');
     const result = await readAgy({ AGY_BIN: "  ", HOME: home });
     expect(JSON.parse(result.stdout)).toEqual({
-      agyBin: "/from/file/agy",
-      loaded: "/from/file/agy",
+      agyBin: resolve("/from/file/agy"),
+      loaded: resolve("/from/file/agy"),
     });
   });
   it.each([
@@ -468,7 +574,7 @@ describe("agy and defaultModel settings", () => {
         );
       }),
     });
-    expect(JSON.parse(result.stdout)[key]).toBe(expected);
+    expect(JSON.parse(result.stdout)[key]).toBe(key === "agyBin" ? resolve(expected) : expected);
   });
   it.each([
     ['{"defaultModel":""}', "defaultModel must be a nonempty model name."],

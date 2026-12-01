@@ -1,7 +1,7 @@
 import { Duration, Effect } from "effect";
-import { ChildProcess } from "effect/process";
 import { AppConfig } from "../config";
 import { UpdateFailed } from "../errors";
+import { CurrentPlatform, makeCommand } from "../platform";
 import type { InstallMethod, UpdateResult } from "../schemas/update";
 import { Host } from "../services/host";
 import { commandResult, diagnosticTail } from "./process";
@@ -11,12 +11,16 @@ const checkTimeout = Duration.seconds(30);
 const installTimeout = Duration.minutes(5);
 
 /** Where this foreman came from, read from the path of the npm launcher or the binary itself. */
-export function installMethod(path: string | undefined): typeof InstallMethod.Type {
+export function installMethod(launcher: string | undefined): typeof InstallMethod.Type {
+  // Windows paths use backslashes; the layouts below are the same with either separator.
+  const path = launcher?.replaceAll("\\", "/");
   if (!path || !/\/node_modules\/@steamfield\/foreman(-[a-z0-9-]+)?\//.test(path)) return "source";
   if (path.includes("/.bun/install/global/")) return "bun";
   if (path.includes("/_npx/")) return "npx";
   if (/\/pnpm\/global\//.test(path)) return "pnpm";
   if (/\/lib\/node_modules\/@steamfield\/foreman(-[a-z0-9-]+)?\//.test(path)) return "npm";
+  // npm on Windows installs globals into %AppData%\npm\node_modules, with no lib directory.
+  if (/\/AppData\/Roaming\/npm\/node_modules\//i.test(path)) return "npm";
   return "project";
 }
 
@@ -50,7 +54,7 @@ const run = Effect.fnUntraced(function* (
   const [command = "", ...args] = argv;
   const shown = argv.join(" ");
   const result = yield* commandResult(
-    ChildProcess.make(command, args, { env: config.inheritedEnvironment, extendEnv: false }),
+    yield* makeCommand(command, args, { env: config.inheritedEnvironment, extendEnv: false }),
     { output: "tail" },
   ).pipe(
     Effect.timeoutOrElse({
@@ -97,6 +101,9 @@ export const update = Effect.fn("update")(function* (options: { check: boolean }
   if (!install) return result("manual", null);
   const command = [...install, `${packageName}@${latest}`];
   if (options.check) return result("available", command.join(" "));
+  // The install would overwrite the foreman.exe running this command and the daemon.
+  if (!(yield* CurrentPlatform).replacesRunningExecutable)
+    return result("manual", command.join(" "));
   yield* run(
     command,
     installTimeout,

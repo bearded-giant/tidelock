@@ -20,6 +20,7 @@ import { DoctorResult } from "../src/schemas/doctor";
 import { askOrchestrator, successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
 import { eventsFixture, eventsPlatform } from "./helpers/events";
+import { claimFixtureEndpointPath, testPlatform } from "./helpers/platform";
 
 it("documents monitor as a human view and status --all as the machine interface", async () => {
   const result = await runCli(["monitor", "--help"]);
@@ -185,9 +186,10 @@ describe("events --follow", () => {
           );
         });
       });
+      const address = await claimFixtureEndpointPath(home);
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
-        server.listen(join(home, "foreman.sock"), resolve);
+        server.listen(address, resolve);
       });
       try {
         const result = await runCli(["events", "unit", "--follow", "--limit", "1"], {
@@ -225,7 +227,10 @@ describe("events --follow", () => {
     { damage: "corrupt", code: 8, message: "The request could not be completed." },
     { damage: "unsupported", code: 8, message: "The request could not be completed." },
     { damage: "record", code: 8, message: "The request could not be completed." },
-    { damage: "permission", code: 6, message: "Permission denied. Check file permissions." },
+    // chmod denies file reads only on POSIX.
+    ...(process.platform === "win32"
+      ? []
+      : [{ damage: "permission", code: 6, message: "Permission denied. Check file permissions." }]),
   ])("reports actionable saved-data errors for $damage", async ({ damage, code, message }) => {
     const home = await tempDir();
     const dir = join(home, "runs", "unit");
@@ -380,7 +385,12 @@ describe("events --follow", () => {
             yield* f.request({ _tag: "Shutdown" });
             // Poll rather than fs.watch: macOS starts a directory watcher asynchronously,
             // so a removal that lands first is never reported and the wait would hang.
-            while (yield* fs.exists(socket)) yield* Effect.sleep("10 millis");
+            while (
+              testPlatform.endpointIsFile
+                ? yield* fs.exists(socket)
+                : (yield* f.request({ _tag: "Ping" }).pipe(Effect.result))._tag === "Success"
+            )
+              yield* Effect.sleep("10 millis");
           }
           const result = yield* Effect.promise((signal) =>
             runCli(["events", "unit", "--follow", "--after", "2", "--limit", "1", "--verbose"], {
@@ -409,25 +419,29 @@ describe("events --follow", () => {
 });
 
 describe("stdout and error contracts", () => {
-  it("review audit: daemon home creation permissions use exit 6", async () => {
-    const home = await tempDir();
-    const parent = join(home, "parent");
-    await mkdir(parent);
-    await chmod(parent, 0o500);
-    try {
-      const result = await runCli(["status", "--json"], {
-        home,
-        env: { FOREMAN_HOME: join(parent, "data"), LOG_LEVEL: "none" },
-      });
-      expect(result.status).toBe(6);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain(parent);
-      expect(result.stderr).toContain("permissions");
-      expect(result.stderr).toContain("makeDirectory");
-    } finally {
-      await chmod(parent, 0o700);
-    }
-  });
+  // Uses chmod to deny directory writes.
+  it.skipIf(process.platform === "win32")(
+    "review audit: daemon home creation permissions use exit 6",
+    async () => {
+      const home = await tempDir();
+      const parent = join(home, "parent");
+      await mkdir(parent);
+      await chmod(parent, 0o500);
+      try {
+        const result = await runCli(["status", "--json"], {
+          home,
+          env: { FOREMAN_HOME: join(parent, "data"), LOG_LEVEL: "none" },
+        });
+        expect(result.status).toBe(6);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain(parent);
+        expect(result.stderr).toContain("permissions");
+        expect(result.stderr).toContain("makeDirectory");
+      } finally {
+        await chmod(parent, 0o700);
+      }
+    },
+  );
   it("review audit: a failed final stderr write logs its cause to the file sink", async () => {
     const home = await tempDir();
     const log = join(home, "cli.jsonl");
@@ -474,20 +488,24 @@ describe("stdout and error contracts", () => {
     expect(result.stderr).toContain("SchemaError");
     expect(ndjson(result.stderr).at(-1)).toEqual(errorEnvelope(new Defect()));
   });
-  it("names an unusable daemon socket path and its OS reason", async () => {
-    const home = await tempDir();
-    const data = join(home, "data");
-    await writeFile(data, "file");
-    const result = await runCli(["daemon", "stop", "--json"], {
-      home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
-    });
-    expect(result.status).toBe(4);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(data);
-    expect(result.stderr).toContain("ENOTDIR");
-    expect(result.stderr).toContain("Check");
-  });
+  // A file in place of the parent makes a POSIX Unix socket pathname fail with ENOTDIR.
+  it.skipIf(process.platform === "win32")(
+    "names an unusable daemon socket path and its OS reason",
+    async () => {
+      const home = await tempDir();
+      const data = join(home, "data");
+      await writeFile(data, "file");
+      const result = await runCli(["daemon", "stop", "--json"], {
+        home,
+        env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      });
+      expect(result.status).toBe(4);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(data);
+      expect(result.stderr).toContain("ENOTDIR");
+      expect(result.stderr).toContain("Check");
+    },
+  );
   it("reports a config path that is a directory as invalid configuration", async () => {
     const home = await tempDir();
     const data = join(home, "data");
@@ -499,7 +517,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(3);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(file);
+    expect(
+      Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail,
+    ).toContain(JSON.stringify(file));
     expect(result.stderr).toContain("BadResource");
     expect(result.stderr).toContain("readable JSON file");
   });
@@ -514,22 +534,26 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(lock);
+    expect(result.stderr).toContain(JSON.stringify(lock).slice(1, -1));
     expect(result.stderr).toContain("permissions");
   });
-  it("explains an oversized foreground daemon socket path", async () => {
-    const home = await tempDir();
-    const data = join(home, "é".repeat(55));
-    const result = await runCli(["daemon", "--json"], {
-      home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
-    });
-    expect(result.status).toBe(4);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(data);
-    expect(result.stderr).toContain("shorter");
-    expect(result.stderr).toContain("FOREMAN_HOME");
-  });
+  // Exhausts the POSIX Unix socket path length.
+  it.skipIf(process.platform === "win32")(
+    "explains an oversized foreground daemon socket path",
+    async () => {
+      const home = await tempDir();
+      const data = join(home, "é".repeat(55));
+      const result = await runCli(["daemon", "--json"], {
+        home,
+        env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      });
+      expect(result.status).toBe(4);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(data);
+      expect(result.stderr).toContain("shorter");
+      expect(result.stderr).toContain("FOREMAN_HOME");
+    },
+  );
   it("names the daemon executable when spawning it fails", async () => {
     const home = await tempDir();
     const executable = join(home, "missing-foreman");
@@ -540,7 +564,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(executable);
+    expect(
+      Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail,
+    ).toContain(JSON.stringify(executable));
     expect(result.stderr).toContain("reinstall");
   });
   it("explains a missing daemon executable configuration", async () => {
@@ -564,7 +590,9 @@ describe("stdout and error contracts", () => {
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(join(data, "foreman.sock"));
+    expect(result.stderr).toContain(
+      JSON.stringify(testPlatform.endpointIsFile ? join(data, "foreman.sock") : data).slice(1, -1),
+    );
     expect(result.stderr).toContain("logs/daemon.jsonl");
     expect(result.stderr).toContain("not sent");
   }, 20000);

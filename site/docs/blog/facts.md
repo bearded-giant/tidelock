@@ -13,7 +13,7 @@
 - The documented npm installation command is `npm i -g @steamfield/foreman`. (`README.md:12`) [configurable]
 - The documented alternative installation and invocation commands are `bun add -g @steamfield/foreman` and `npx @steamfield/foreman`. (`README.md:19`) [configurable]
 - The npm launcher requires Node 26 or newer, git and a repository with at least one commit. (`README.md:9`) [built-in]
-- Packaged native binaries target macOS and Linux on arm64 and x64 and require npm optional dependencies to remain enabled. (`README.md:19`) [built-in]
+- Packaged native binaries target Windows x64 and macOS and Linux on arm64 or x64. They require npm optional dependencies to remain enabled. (`README.md:80`) [built-in]
 - The supported Codex protocol is pinned to version `0.166.0`, which matched this machine's `codex --version` output. (`src/codex/protocol.ts:10`; local `codex --version` capture below) [built-in]
 - The documented Codex setup is `npm i -g @openai/codex@0.166.0`, then `codex login`, then `foreman doctor`. (`README.md:14`) [configurable]
 - Building foreman from source requires Bun 1.4 or newer and uses `bun install` followed by `bun run build`. (`README.md:173`) [configurable]

@@ -43,7 +43,7 @@ foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [fla
 | `--new-worktree` | | Create `.claude/worktrees/<name>` on `foreman/<name>` at `HEAD` or `--from` |
 | `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout; never removed by foreman |
 | `--from <ref>` | `HEAD` | Base for the new worktree; requires `--new-worktree` |
-| `--setup <cmd>` | | Shell command run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
+| `--setup <cmd>` | | Shell command (`/bin/sh`, or cmd.exe on Windows) run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
 | `--contract <file>` | | The task contract |
 | `--write` | Read-only | Full host access, commands and network with no approval prompts |
 | `--model <id>` | Codex default | Picks the provider; `codex:<id>` or `agy:<id>` names it. See [providers](providers.md) |
@@ -196,7 +196,7 @@ foreman daemon stop
 foreman update [--check]
 ```
 
-Installs the latest release with the npm, bun or pnpm global install that installed foreman, checking the registry through npm. `--check` only reports. Project dependencies, `npx` and source builds get instructions instead. An idle daemon switches to the new build on the next run command.
+Installs the latest release with the npm, bun or pnpm global install that installed foreman, checking the registry through npm. `--check` only reports. Project dependencies, `npx` and source builds get instructions instead. On Windows, which can't replace a running `foreman.exe`, it prints the install command to run from a new shell after `foreman daemon stop`. An idle daemon switches to the new build on the next run command.
 
 ### mcp-question
 

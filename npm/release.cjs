@@ -1,8 +1,8 @@
 const { execFileSync } = require("node:child_process");
-const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 
-const targets = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
+const targets = require("./targets.cjs").map(({ id }) => id);
 // What each npm failure code means in this pipeline, shown under the failure so a red run explains itself.
 const hints = {
   EOTP: "npm asked for a one-time password, so this was not an OIDC publish. Check the package's Trusted Publisher (steamfield/foreman, release.yml) and that no NODE_AUTH_TOKEN is set.",
@@ -72,10 +72,10 @@ const retryBaseMs = Number(process.env.RELEASE_RETRY_BASE_MS ?? 5000);
 // `npm view` is a read, so retrying it is safe. Backoff doubles from the base with full jitter
 // (about 5s, 10s, 20s by default), keeping the worst case under a minute on top of the call timeouts.
 // `npm publish` is never retried here: a rerun of the job re-checks the registry first.
-function viewWithRetry(spec) {
+function viewWithRetry(spec, field = "dist.integrity") {
   for (let attempt = 1; ; attempt++) {
     try {
-      return npm(["view", spec, "dist.integrity", "--json"]);
+      return npm(["view", spec, field, "--json"]);
     } catch (error) {
       const code = error.npmCode ?? registryCode(error);
       if (!transient.test(code ?? "") || attempt >= viewAttempts) {
@@ -114,6 +114,27 @@ function publishedIntegrity(spec) {
   }
   return JSON.parse(output);
 }
+
+// npm trusted publishing can only publish to a package that already exists, so a new package has to be
+// published once by hand. Check every package before publishing any, so a missing one stops the
+// release before it is half out instead of failing later with npm's misleading 404.
+function preflight(names) {
+  const missing = names.filter((name) => {
+    try {
+      viewWithRetry(name, "name");
+      return false;
+    } catch (error) {
+      if (registryCode(error) === "E404") return true;
+      throw error;
+    }
+  });
+  if (missing.length > 0)
+    throw new Error(
+      `${missing.join(", ")} ${missing.length === 1 ? "has" : "have"} never been published to npm, and trusted publishing cannot create a package. Publish ${missing.length === 1 ? "it" : "each"} once by hand, add its Trusted Publisher on npmjs.com (steamfield/foreman, release.yml, Allow npm publish ticked), then rerun this job.`,
+    );
+}
+
+const packageNames = () => [...targets.map((target) => `@steamfield/foreman-${target}`), "@steamfield/foreman"];
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const specOf = (entry) => `${entry.name}@${entry.version}`;
@@ -185,15 +206,28 @@ function publishEntries(directory, entries, state, required) {
   confirmPublished(published, state, required);
 }
 
-// The four platform packages go first and must be visible before the main package that depends on them.
+// The platform packages go first and must be visible before the main package that depends on them.
 // Nothing depends on the main package, so its own confirmation only warns.
 function publish(directory) {
   const packages = JSON.parse(readFileSync(join(directory, "packages.json"), "utf8"));
-  const expectedNames = [...targets.map((target) => `@steamfield/foreman-${target}`), "@steamfield/foreman"];
+  const expectedNames = packageNames();
   if (packages.length !== expectedNames.length || packages.some((entry, index) => entry.name !== expectedNames[index]))
-    throw new Error("Release must contain all four platform packages followed by the main package.");
+    throw new Error(
+      `Release must contain every platform package followed by the main package. Expected ${expectedNames.join(", ")}. Found ${packages.map(({ name }) => name).join(", ")}.`,
+    );
+  const expectedTarballs = packages.map(({ filename }) => filename);
+  const tarballs = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".tgz"))
+    .map(({ name }) => name);
+  const missing = expectedTarballs.filter((filename) => !tarballs.includes(filename));
+  const extra = tarballs.filter((filename) => !expectedTarballs.includes(filename));
+  if (missing.length || extra.length)
+    throw new Error(
+      [missing.length && `Missing tarballs: ${missing.join(", ")}.`, extra.length && `Unexpected tarballs: ${extra.join(", ")}.`].filter(Boolean).join(" "),
+    );
   const state = { done: [], unconfirmed: [] };
   try {
+    preflight(expectedNames);
     publishEntries(directory, packages.slice(0, -1), state, true);
     publishEntries(directory, packages.slice(-1), state, false);
   } catch (error) {
@@ -223,7 +257,8 @@ const [command, source, destination] = process.argv.slice(2);
 try {
   if (command === "pack" && source && destination) pack(source, destination);
   else if (command === "publish" && source && !destination) publish(source);
-  else throw new Error("Usage: node npm/release.cjs pack <packages> <artifacts> | publish <artifacts>");
+  else if (command === "preflight" && !source) preflight(packageNames());
+  else throw new Error("Usage: node npm/release.cjs pack <packages> <artifacts> | publish <artifacts> | preflight");
 } catch (error) {
   report(error);
 }

@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
   DateTime,
@@ -37,6 +38,15 @@ import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
 import { Scenario } from "./fixtures/fake-app-server/scenario";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import {
+  claimFixtureEndpoint,
+  daemonEndpoint,
+  fixtureExecutable,
+  systemEnvironment,
+  testPath,
+  testPlatform,
+  testTempRoot,
+} from "./helpers/platform";
 
 const host = {
   name: "foreman",
@@ -114,11 +124,11 @@ const collectFeed = <A, R>(stream: Stream.Stream<A, never, R>) =>
 const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-feed-" }),
+    yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-feed-" }),
   );
-  const home = `${root}/d`;
-  const repo = `${root}/repo`;
-  const worktree = `${repo}/work/unit`;
+  const home = join(root, "d");
+  const repo = join(root, "repo");
+  const worktree = join(repo, "work/unit");
   yield* fs.makeDirectory(repo);
   for (const args of [
     ["init", "-q"],
@@ -144,17 +154,18 @@ const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
     )).code,
     0,
   );
-  const scenarioFile = `${root}/scenario.json`;
+  const scenarioFile = join(root, "scenario.json");
   yield* fs.writeFileString(
     scenarioFile,
     Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario),
   );
   const env = {
     HOME: root,
-    PATH: process.env.PATH,
+    ...systemEnvironment(),
+    PATH: testPath(process.env.PATH ?? ""),
     FOREMAN_HOME: home,
-    CODEX_HOME: `${root}/codex`,
-    CODEX_BIN: fake,
+    CODEX_HOME: join(root, "codex"),
+    CODEX_BIN: fixtureExecutable(root, fake),
     FAKE_APP_SERVER_SCENARIO: scenarioFile,
   };
   const polling = yield* Queue.unbounded<number>();
@@ -248,7 +259,7 @@ it.live(
       assert.strictEqual(saved.reason, "no-daemon");
       assert.strictEqual(saved.overview.runs[0]?.state, "idle");
       assert.strictEqual(saved.overview.runs[0]?.activity?.text, "Created result.txt.");
-      assert.isFalse(yield* f.fs.exists(`${f.home}/foreman.sock`));
+      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
       yield* Fiber.interrupt(feed.fiber);
     }).pipe(Effect.provide(platform)),
   30_000,
@@ -310,7 +321,7 @@ it.effect(
         assert.strictEqual(saved.detail.run.name, "unit");
         assert.deepStrictEqual(saved.events, []);
       }
-      assert.isFalse(yield* f.fs.exists(`${f.home}/foreman.sock`));
+      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
       yield* Fiber.interrupt(feed.fiber);
     }).pipe(Effect.provide(platform)),
 );
@@ -352,7 +363,7 @@ it.effect("lets a real supervisor daemon idle out while the overview feed is pol
     assert.strictEqual(yield* Queue.take(f.polling), 0);
     yield* TestClock.adjust(1100);
     yield* Fiber.join(server.serving);
-    assert.isFalse(yield* f.fs.exists(`${f.home}/foreman.sock`));
+    assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
     assert.strictEqual((yield* feed.next)._tag, "Reconnecting");
     yield* feed.waiting(RECONNECT_INITIAL_MS);
     yield* TestClock.adjust(RECONNECT_INITIAL_MS);
@@ -385,10 +396,10 @@ it.effect(
       yield* feed.waiting(SAVED_PROBE_MS);
       assert.strictEqual(yield* Queue.size(feed.values), 0);
       assert.isFalse(yield* f.fs.exists(f.home));
-      const dir = `${f.home}/runs/saved`;
+      const dir = join(f.home, "runs/saved");
       yield* f.fs.makeDirectory(dir, { recursive: true });
       yield* f.fs.writeFileString(
-        `${dir}/run.json`,
+        join(dir, "run.json"),
         Schema.encodeSync(Schema.fromJsonString(RunRecord))(savedRecord(f.repo)),
       );
       yield* TestClock.adjust(SAVED_PROBE_MS);
@@ -399,7 +410,8 @@ it.effect(
         changed.overview.runs.map((run) => run.name),
         ["saved"],
       );
-      assert.isFalse(yield* f.fs.exists(`${f.home}/foreman.sock`));
+      for (const file of ["foreman.sock", "daemon.lock", "daemon.guard.sqlite"])
+        assert.isFalse(yield* f.fs.exists(join(f.home, file)));
       yield* feed.waiting(SAVED_PROBE_MS);
       const server = yield* f.launch();
       yield* TestClock.adjust(SAVED_PROBE_MS);
@@ -435,14 +447,14 @@ it.effect.each(protocolPeers)(
     Effect.gen(function* () {
       const f = yield* fixture();
       yield* f.fs.makeDirectory(f.home);
-      const listener = yield* NodeSocketServer.make({ path: `${f.home}/foreman.sock` });
+      const listener = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(f.home) });
       const overviewEntered = yield* Deferred.make<void>();
       const pings = yield* Queue.unbounded<void>();
       const requests = yield* Queue.unbounded<DaemonRequest>();
       let connections = 0;
       let peerPid = process.pid;
       if (kind === "legacy")
-        yield* f.fs.writeFileString(`${f.home}/daemon.lock`, JSON.stringify({ pid: peerPid }));
+        yield* f.fs.writeFileString(join(f.home, "daemon.lock"), JSON.stringify({ pid: peerPid }));
       const serving = yield* listener
         .run((socket) =>
           Effect.gen(function* () {
@@ -522,19 +534,19 @@ it.effect.each(protocolPeers)(
           assert.strictEqual(yield* Queue.size(feed.values), 0);
           // Rewriting the same PID is not a replacement, even if the lock's mtime changes.
           yield* f.fs.writeFileString(
-            `${f.home}/daemon.lock.tmp`,
+            join(f.home, "daemon.lock.tmp"),
             JSON.stringify({ pid: peerPid }),
           );
-          yield* f.fs.rename(`${f.home}/daemon.lock.tmp`, `${f.home}/daemon.lock`);
+          yield* f.fs.rename(join(f.home, "daemon.lock.tmp"), join(f.home, "daemon.lock"));
           yield* TestClock.adjust(SAVED_PROBE_MS);
           yield* feed.waiting(SAVED_PROBE_MS);
           assert.strictEqual(connections, 1);
           peerPid += 1;
           yield* f.fs.writeFileString(
-            `${f.home}/daemon.lock.tmp`,
+            join(f.home, "daemon.lock.tmp"),
             JSON.stringify({ pid: peerPid }),
           );
-          yield* f.fs.rename(`${f.home}/daemon.lock.tmp`, `${f.home}/daemon.lock`);
+          yield* f.fs.rename(join(f.home, "daemon.lock.tmp"), join(f.home, "daemon.lock"));
           yield* TestClock.adjust(SAVED_PROBE_MS);
           yield* Queue.take(pings);
           assert.strictEqual(connections, 2);
@@ -571,10 +583,10 @@ it.effect.each(protocolPeers)(
 it.effect("logs a handled projection defect at error level with its diagnostic context", () =>
   Effect.gen(function* () {
     const f = yield* fixture();
-    const dir = `${f.home}/runs/saved`;
+    const dir = join(f.home, "runs/saved");
     yield* f.fs.makeDirectory(dir, { recursive: true });
     yield* f.fs.writeFileString(
-      `${dir}/run.json`,
+      join(dir, "run.json"),
       Schema.encodeSync(Schema.fromJsonString(RunRecord))({
         ...savedRecord(f.repo),
         state: "waiting",
@@ -582,7 +594,7 @@ it.effect("logs a handled projection defect at error level with its diagnostic c
       }),
     );
     yield* f.fs.writeFileString(
-      `${dir}/questions.jsonl`,
+      join(dir, "questions.jsonl"),
       `${JSON.stringify({
         _tag: "Asked",
         id: "q1",
@@ -630,12 +642,18 @@ it.effect.each(["other-build", "refused"] as const)(
       if (saved._tag !== "Saved") return;
       assert.strictEqual(saved.reason, "outdated");
       assert.deepStrictEqual(saved.overview.runs, []);
-      assert.isTrue(yield* f.fs.exists(`${f.home}/foreman.sock`));
+      if (testPlatform.endpointIsFile)
+        assert.isTrue(yield* f.fs.exists(yield* daemonEndpoint(f.home)));
+      else
+        assert.strictEqual(
+          (yield* call({ _tag: "Ping" }, { dataDir: f.home, connectOnly: true }))._tag,
+          "Pong",
+        );
       yield* feed.waiting(SAVED_PROBE_MS);
-      const dir = `${f.home}/runs/saved`;
+      const dir = join(f.home, "runs/saved");
       yield* f.fs.makeDirectory(dir, { recursive: true });
       yield* f.fs.writeFileString(
-        `${dir}/run.json`,
+        join(dir, "run.json"),
         Schema.encodeSync(Schema.fromJsonString(RunRecord))(savedRecord(f.repo)),
       );
       yield* TestClock.adjust(SAVED_PROBE_MS);
@@ -659,20 +677,23 @@ it.effect.each(["other-build", "refused"] as const)(
     }).pipe(Effect.provide(platform)),
 );
 
-it.effect.each(["missing", "corrupt", "unreadable"] as const)(
-  "probes a stale outdated socket when daemon.lock is %s",
-  (kind) =>
-    Effect.gen(function* () {
-      const f = yield* fixture();
-      const server = yield* f.launch("old");
-      const watch = connection(f.home, host.build);
-      assert.strictEqual(yield* watch.check, "outdated");
-      // Move the socket before shutdown so closing the listener leaves its inode behind.
-      yield* f.fs.rename(`${f.home}/foreman.sock`, `${f.home}/abandoned.sock`);
-      yield* server.stop;
-      yield* f.fs.rename(`${f.home}/abandoned.sock`, `${f.home}/foreman.sock`);
-      if (kind === "corrupt") yield* f.fs.writeFileString(`${f.home}/daemon.lock`, "invalid");
-      if (kind === "unreadable") yield* f.fs.makeDirectory(`${f.home}/daemon.lock`);
-      assert.strictEqual(yield* watch.check, "no-daemon");
-    }).pipe(Effect.provide(platform)),
-);
+// Renames a bound Unix socket file away and back.
+describe.skipIf(process.platform === "win32")("POSIX", () => {
+  it.effect.each(["missing", "corrupt", "unreadable"] as const)(
+    "probes a stale outdated socket when daemon.lock is %s",
+    (kind) =>
+      Effect.gen(function* () {
+        const f = yield* fixture();
+        const server = yield* f.launch("old");
+        const watch = connection(f.home, host.build);
+        assert.strictEqual(yield* watch.check, "outdated");
+        // Move the socket before shutdown so closing the listener leaves its inode behind.
+        yield* f.fs.rename(join(f.home, "foreman.sock"), join(f.home, "abandoned.sock"));
+        yield* server.stop;
+        yield* f.fs.rename(join(f.home, "abandoned.sock"), join(f.home, "foreman.sock"));
+        if (kind === "corrupt") yield* f.fs.writeFileString(join(f.home, "daemon.lock"), "invalid");
+        if (kind === "unreadable") yield* f.fs.makeDirectory(join(f.home, "daemon.lock"));
+        assert.strictEqual(yield* watch.check, "no-daemon");
+      }).pipe(Effect.provide(platform)),
+  );
+});

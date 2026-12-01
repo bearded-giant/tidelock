@@ -361,7 +361,7 @@ No telemetry exists, so these need a measurement plan before they are targets. P
 - Q3. Is a light theme in scope given the website is light with dark console panels? Owner: design.
 - Q4. Should the monitor surface cost (tokens, plan usage) given Codex runs on a ChatGPT login? Owner: product, after checking what Codex exposes.
 - Q5. What is the right name for the three connection modes in user-facing copy? `saved state` is accurate but internal. Owner: design and product.
-- Q6. Which terminals and multiplexers are officially supported for v1 (iTerm2, Terminal.app, Ghostty, kitty, tmux, Zellij, Windows)? foreman ships macOS and Linux only today. Owner: product.
+- Q6. Which terminals and multiplexers are officially supported for v1 (iTerm2, Terminal.app, Ghostty, kitty, tmux, Zellij, Windows)? foreman ships for macOS, Linux and Windows x64. Owner: product.
 
 ## 14. Handoff
 

@@ -6,6 +6,8 @@
  * The caller probes SSH and supplies the launchd socket; nothing here performs I/O.
  */
 
+import type { Platform } from "../platform";
+
 /** What the caller learned about the SSH agent. */
 export interface SshProbe {
   readonly alive: boolean;
@@ -22,20 +24,23 @@ export function providerEnvironment(
   ssh: SshProbe,
   drop: ReadonlySet<string>,
   markers: Readonly<Record<string, string>>,
+  platform: Platform,
 ): Record<string, string> {
+  const overrides = { ...markers, STACKS_DELEGATE: "1" };
+  const omitted = new Set([...drop, "LOG_LEVEL", ...Object.keys(overrides)].map(platform.envKey));
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(inherited)) {
+    const name = platform.envKey(key);
     if (
       value === undefined ||
-      key.startsWith("CLAUDE_") ||
-      key.startsWith("FOREMAN_") ||
-      key === "LOG_LEVEL" ||
-      drop.has(key)
+      name.startsWith("CLAUDE_") ||
+      name.startsWith("FOREMAN_") ||
+      omitted.has(name)
     )
       continue;
     env[key] = value;
   }
-  Object.assign(env, markers, { STACKS_DELEGATE: "1" });
+  Object.assign(env, overrides);
   if ((!env.SSH_AUTH_SOCK || !ssh.alive) && ssh.launchdSocket !== undefined) {
     env.SSH_AUTH_SOCK = ssh.launchdSocket;
   }

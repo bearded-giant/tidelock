@@ -1,7 +1,8 @@
 import { Effect, FileSystem, Path, Result, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner, CommandLine } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
 import type { TerminalSuspension } from "ink";
 import type { Message } from "../core/monitor/model-types";
+import { CurrentPlatform, commandMaker } from "../platform";
 import { inspectError } from "./inspect-error";
 import { type DiffReader, type InspectRequests, inspectDetail } from "./inspect-executor";
 
@@ -15,17 +16,19 @@ export const makePagerRunner = Effect.fn("tui.makePagerRunner")(function* (
   environment: Readonly<Record<string, string | undefined>>,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const pager = environment.PAGER?.trim() || "less -R";
+  const makeCommand = yield* commandMaker;
+  const platform = yield* CurrentPlatform;
+  const pager = platform.envValue(environment, "PAGER")?.trim() || platform.defaultPager;
   const runner: PagerRunner = (file) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const parsed = CommandLine.template(Object.assign([pager], { raw: [pager] }));
+        const parsed = platform.splitCommand(pager);
         if (Result.isFailure(parsed)) return yield* Effect.fail(parsed.failure);
         const [program, ...args] = parsed.success;
-        if (typeof program !== "string")
+        if (program === undefined)
           return yield* Effect.fail(new Error("Pager command must name an executable."));
         return yield* spawner.exitCode(
-          ChildProcess.make(program, [...args, file], {
+          yield* makeCommand(program, [...args, file], {
             env: environment,
             stdin: "inherit",
             stdout: "inherit",

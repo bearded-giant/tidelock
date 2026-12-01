@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { test as bunTest, expect } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -8,8 +8,12 @@ import { Method, TurnStartParams, TurnSteerParams } from "../src/schemas/codex";
 import { DaemonResult } from "../src/schemas/daemon";
 import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
 import { interruptedTurn } from "../tests/fixtures/fake-app-server/scenarios";
+import { testTempRoot } from "../tests/helpers/platform";
+import { binaryPath } from "./binary-path";
 
-const binary = resolve("dist/foreman");
+const binary = binaryPath();
+// Bun.spawn({ terminal }) only supports POSIX.
+const test = bunTest.skipIf(process.platform === "win32");
 const interruptedRow = /\bunit\s+(?:\S+ · \S+\s+)?interrupted\b/;
 
 function monitor(repo: string, env: Record<string, string>) {
@@ -138,7 +142,7 @@ async function runningRun(
     requests: (method: string) => Promise<unknown[]>;
   }) => Promise<void>,
 ) {
-  const root = await mkdtemp("/tmp/fm-act2-");
+  const root = await mkdtemp(join(testTempRoot(), "fm-act2-"));
   const repo = join(root, "repo");
   const env = {
     HOME: root,

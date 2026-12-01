@@ -56,7 +56,8 @@ async function sessionStart(env: Record<string, string> = {}) {
   return result.stdout;
 }
 
-describe("session-start", { timeout: 30_000 }, () => {
+// Runs a project hook through a POSIX Bash entry point or shell fixture.
+describe.skipIf(process.platform === "win32")("session-start", { timeout: 30_000 }, () => {
   it("doesn't ask for a .env the app doesn't need", async () => {
     writeFileSync(join(project.dir, ".env.example"), "PORT_API=3000\n");
     expect(await sessionStart()).not.toContain(".env");

@@ -24,6 +24,28 @@ describe("installMethod", () => {
     ["/Users/me/Library/pnpm/global/5/node_modules/@steamfield/foreman/npm/foreman.cjs", "pnpm"],
     ["/work/app/node_modules/@steamfield/foreman/npm/foreman.cjs", "project"],
     ["/Users/me/.local/bin/foreman", "source"],
+    [
+      "C:\\Users\\Me\\AppData\\Roaming\\npm\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
+      "npm",
+    ],
+    [
+      "C:\\Users\\Me\\AppData\\Roaming\\npm\\node_modules\\@steamfield\\foreman-win32-x64\\bin\\foreman.exe",
+      "npm",
+    ],
+    [
+      "C:\\Users\\Me\\.bun\\install\\global\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
+      "bun",
+    ],
+    [
+      "C:\\Users\\Me\\AppData\\Local\\npm-cache\\_npx\\1a2b\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
+      "npx",
+    ],
+    [
+      "C:\\Users\\Me\\AppData\\Local\\pnpm\\global\\5\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
+      "pnpm",
+    ],
+    ["D:\\work\\app\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs", "project"],
+    ["C:\\Users\\Me\\foreman\\dist\\foreman.exe", "source"],
     [undefined, "source"],
   ])("%s is %s", (path, expected) => {
     expect(installMethod(path)).toBe(expected);

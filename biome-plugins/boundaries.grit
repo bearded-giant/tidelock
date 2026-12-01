@@ -49,6 +49,17 @@ or {
     $filename <: not r".*/src/(?:bin|logging|config)\.ts",
     register_diagnostic(span=$o, message="Use Output.note or the logger for diagnostics.")
   },
+  `process.platform` as $p where {
+    $filename <: r".*/src/.*",
+    $filename <: not r".*/src/(?:bin\.ts|platform/.*)",
+    register_diagnostic(span=$p, message="OS differences belong in src/platform; ask CurrentPlatform instead of branching on the OS.")
+  },
+  JsStringLiteralExpression() as $w where {
+    $w <: r"[\"']win32[\"']",
+    $filename <: r".*/src/.*",
+    $filename <: not r".*/src/(?:bin\.ts|platform/.*)",
+    register_diagnostic(span=$w, message="OS differences belong in src/platform; ask CurrentPlatform instead of branching on the OS.")
+  },
   `Bun.$x` as $b where {
     $filename <: r".*/src/.*",
     $filename <: not r".*/src/(?:bin\.ts|platform/.*)",

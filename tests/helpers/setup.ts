@@ -32,6 +32,7 @@ for (const key of [
 process.env.AGY_BIN = "/nonexistent/foreman-tests/agy";
 const home = mkdtempSync(join(tmpdir(), "cli-isolation-"));
 process.env.HOME = home;
+if (process.platform === "win32") process.env.USERPROFILE = home;
 delete process.env.XDG_CONFIG_HOME;
 delete process.env.XDG_DATA_HOME;
 process.on("exit", () => rmSync(home, { recursive: true, force: true }));

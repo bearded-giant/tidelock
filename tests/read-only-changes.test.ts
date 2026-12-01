@@ -1,3 +1,4 @@
+import { join } from "node:path";
 // The changed-files check for read-only turns on a provider whose read-only mode leaves shell
 // commands unsandboxed (agy): the snapshot diff rules, then real daemon runs against the fake agent.
 import { describe, expect, it } from "@effect/vitest";
@@ -14,6 +15,7 @@ import {
 } from "../src/supervisor/read-only-check";
 import { command, message, permission, prompt } from "./fixtures/fake-acp-agent/scenarios";
 import { agyFixture, agyPlatform as platform } from "./helpers/agy";
+import { testTempRoot } from "./helpers/platform";
 
 const at = DateTime.makeUnsafe(0);
 const record = (patch: Partial<RunRecord>): RunRecord => ({
@@ -110,13 +112,16 @@ it.live(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const repo = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-ro-" });
+      const repo = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-ro-",
+      });
       const git = Effect.fnUntraced(function* (...args: string[]) {
         const result = yield* commandResult(ChildProcess.make("git", args, { cwd: repo }));
         if (result.code !== 0) return yield* Effect.die(`git failed: ${result.stderr}`);
       });
-      yield* fs.writeFileString(`${repo}/kept.txt`, "one\n");
-      yield* fs.writeFileString(`${repo}/gone.txt`, "bye\n");
+      yield* fs.writeFileString(join(repo, "kept.txt"), "one\n");
+      yield* fs.writeFileString(join(repo, "gone.txt"), "bye\n");
       yield* git("init", "-q");
       yield* git("add", ".");
       yield* git(
@@ -128,11 +133,11 @@ it.live(
         "-qm",
         "base",
       );
-      yield* fs.writeFileString(`${repo}/kept.txt`, "two\n");
+      yield* fs.writeFileString(join(repo, "kept.txt"), "two\n");
       const before = yield* readSnapshot(repo);
-      yield* fs.writeFileString(`${repo}/kept.txt`, "three\n");
+      yield* fs.writeFileString(join(repo, "kept.txt"), "three\n");
       yield* fs.writeFileString(`${repo}/new file.txt`, "new\n");
-      yield* fs.remove(`${repo}/gone.txt`);
+      yield* fs.remove(join(repo, "gone.txt"));
       expect(changedSince(before, yield* readSnapshot(repo))).toEqual([
         "gone.txt",
         "kept.txt",
@@ -143,16 +148,20 @@ it.live(
   30_000,
 );
 
-it.live(
+// Windows forbids newline, tab, backslash and double quote in file names.
+it.live.skipIf(process.platform === "win32")(
   "snapshots handle file names with a newline, a backslash and a leading double quote",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const repo = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-ro-" });
+      const repo = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-ro-",
+      });
       const init = yield* commandResult(ChildProcess.make("git", ["init", "-q"], { cwd: repo }));
       expect(init.code).toBe(0);
       const names = ['"quoted.txt', "line\nbreak.txt", "back\\slash.txt", "tab\there.txt"];
-      for (const name of names) yield* fs.writeFileString(`${repo}/${name}`, "one\n");
+      for (const name of names) yield* fs.writeFileString(join(repo, `${name}`), "one\n");
       const before = yield* readSnapshot(repo);
       expect([...before.keys()].sort()).toEqual(names.map((name) => name).sort());
       yield* fs.writeFileString(`${repo}/line\nbreak.txt`, "two\n");
@@ -224,7 +233,7 @@ it.live(
         budgetMs: 300,
         skipDepsCheck: false,
       });
-      while (!(yield* fs.exists(`${f.worktree}/leak.txt`))) yield* Effect.sleep("10 millis");
+      while (!(yield* fs.exists(join(f.worktree, "leak.txt")))) yield* Effect.sleep("10 millis");
       // Status refreshes the run's cached worktree fields while the hand-off is still running.
       const during = yield* f.request({ _tag: "Status", name: f.name, cwd: f.repo });
       expect(during).toMatchObject({ digests: [{ turn: 2, turnKind: "handoff" }] });

@@ -27,6 +27,7 @@ import {
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
+import { fixtureExecutable, foremanAlias, nextPrefix, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 const cursor = Schema.decodeUnknownSync(Cursor)("opaque:42");
@@ -66,8 +67,8 @@ async function fixture(
   response: DaemonResult | AppError | ((body: DaemonRequestBody) => DaemonResult) = { _tag: "Ok" },
   build = "test",
 ) {
-  const dataDir = await mkdtemp("/tmp/fm-u6-");
-  await symlink(process.execPath, join(dataDir, "foreman"));
+  const dataDir = await mkdtemp(join(testTempRoot(), "fm-u6-"));
+  const executable = foremanAlias(dataDir);
   const requests: DaemonRequestBody[] = [];
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
@@ -82,7 +83,7 @@ async function fixture(
         build,
         platform: "node",
         compiled: false,
-        executable: [process.execPath],
+        executable: [executable],
         pid: process.pid,
       }),
     ),
@@ -110,12 +111,13 @@ async function fixture(
   await runtime.runPromise(
     Effect.raceFirst(Fiber.join(fiber), Deferred.await(ready)).pipe(Effect.timeout("3 seconds")),
   );
-  const run = (args: readonly string[], env: Record<string, string> = {}) =>
+  const run = (args: readonly string[], env: Record<string, string> = {}, launcher = executable) =>
     runCli(args, {
       home: dataDir,
+      executable: [launcher],
       env: { FOREMAN_HOME: dataDir, PATH: dataDir, ...env },
     });
-  return { dataDir, requests, run };
+  return { dataDir, executable, requests, run };
 }
 
 function machine(stdout: string) {
@@ -161,7 +163,7 @@ describe("command requests through the real parser and daemon", () => {
   );
   it.each([false, true])("omits the home prefix for the default home, json=%s", async (json) => {
     const f = await fixture({ _tag: "Accepted", cursor });
-    await symlink(f.dataDir, join(f.dataDir, ".foreman"));
+    await symlink(f.dataDir, join(f.dataDir, ".foreman"), "junction");
     const result = await f.run(["interrupt", name, ...(json ? ["--json"] : [])], {
       FOREMAN_HOME: join(f.dataDir, ".foreman"),
     });
@@ -279,12 +281,12 @@ describe("command requests through the real parser and daemon", () => {
       const human = await f.run(args);
       expect(human).toMatchObject({
         status: 0,
-        stdout: `ok\nnext: FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after opaque:42\n`,
+        stdout: `ok\nnext: ${nextPrefix(f.dataDir)} wait unit-a --after opaque:42\n`,
         stderr: "",
       });
       const json = await f.run([...args, "--json"]);
       expect(machine(json.stdout)).toMatchObject({
-        next: `FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after opaque:42`,
+        next: `${nextPrefix(f.dataDir)} wait unit-a --after opaque:42`,
       });
       expect((await f.run([...args, "--wait", "--timeout", "0ms"])).status).toBe(0);
       expect(f.requests.at(-1)).toMatchObject({
@@ -324,7 +326,7 @@ describe("command requests through the real parser and daemon", () => {
           : {
               _tag: "Accepted",
               cursor,
-              next: `FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after opaque:42`,
+              next: `${nextPrefix(f.dataDir)} wait unit-a --after opaque:42`,
             },
       );
       expect(f.requests.map((body) => body._tag)).toEqual(
@@ -359,7 +361,7 @@ describe("command requests through the real parser and daemon", () => {
         : {
             _tag: "Accepted",
             cursor,
-            next: `FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after opaque:42`,
+            next: `${nextPrefix(f.dataDir)} wait unit-a --after opaque:42`,
           },
     );
     expect(f.requests[0]).toEqual({ _tag: "Interrupt", name });
@@ -413,7 +415,7 @@ describe("command requests through the real parser and daemon", () => {
     expect(machine(result.stdout)).toEqual({
       _tag: "Accepted",
       cursor: accepted,
-      next: `FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after accepted:99`,
+      next: `${nextPrefix(f.dataDir)} wait unit-a --after accepted:99`,
     });
     expect(f.requests.map((body) => body._tag)).toEqual(["Shutdown", "Status", "Wait", "Answer"]);
   });
@@ -481,7 +483,7 @@ describe("command requests through the real parser and daemon", () => {
   });
 
   it.each([false, true])("reports no daemon without starting one, json=%s", async (json) => {
-    const dataDir = await mkdtemp("/tmp/fm-stop-");
+    const dataDir = await mkdtemp(join(testTempRoot(), "fm-stop-"));
     onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
     const result = await runCli(["daemon", "stop", ...(json ? ["--json"] : [])], {
       home: dataDir,
@@ -499,7 +501,7 @@ describe("command requests through the real parser and daemon", () => {
   it("sends start overrides, real worktree paths and contract text", async () => {
     const f = await fixture();
     await writeFile(join(f.dataDir, "contract.md"), "Implement this.\n");
-    await symlink(f.dataDir, join(f.dataDir, "linked"));
+    await symlink(f.dataDir, join(f.dataDir, "linked"), "junction");
     const result = await f.run([
       "start",
       "unit-a",
@@ -611,7 +613,8 @@ describe("command requests through the real parser and daemon", () => {
     expect(f.requests).toEqual([{ ...body, ...cwd }]);
   });
 
-  it.each(["steer", "followup", "answer"])(
+  // Uses a file symlink, which requires Windows privileges.
+  it.skipIf(process.platform === "win32").each(["steer", "followup", "answer"])(
     "reads %s text from a relative symlinked file",
     async (command) => {
       const f = await fixture();
@@ -716,19 +719,20 @@ describe("command requests through the real parser and daemon", () => {
             ];
       const result = await f.run([...args, "--json"], { LOG_LEVEL: "none" });
       const code = input === "worktree" ? 9 : 2;
+      const displayed = input === "worktree" ? missing : JSON.stringify(missing);
       expect(result.status).toBe(code);
       expect(result.stdout).toBe("");
       expect(JSON.parse(result.stderr)).toMatchObject({
         error: {
           tag: input === "worktree" ? "WorktreeInvalid" : "InputError",
-          detail: expect.stringContaining(missing),
+          detail: expect.stringContaining(displayed),
           retryable: false,
         },
       });
       const human = await f.run(args, { LOG_LEVEL: "none" });
       expect(human.status).toBe(code);
       expect(human.stdout).toBe("");
-      expect(human.stderr).toContain(missing);
+      expect(human.stderr).toContain(displayed);
       expect(human.stderr).toContain(
         input === "worktree" ? "Input not found:" : "Input file not found:",
       );
@@ -738,57 +742,65 @@ describe("command requests through the real parser and daemon", () => {
     },
   );
 
-  it("names the inaccessible worktree path and the permission remedy", async () => {
-    const f = await fixture();
-    const parent = join(f.dataDir, "private-dir");
-    const worktree = join(parent, "worktree");
-    await mkdir(worktree, { recursive: true });
-    await chmod(parent, 0);
-    onTestFinished(() => chmod(parent, 0o700));
-    for (const json of [false, true]) {
+  // Uses chmod to deny directory traversal.
+  it.skipIf(process.platform === "win32")(
+    "names the inaccessible worktree path and the permission remedy",
+    async () => {
+      const f = await fixture();
+      const parent = join(f.dataDir, "private-dir");
+      const worktree = join(parent, "worktree");
+      await mkdir(worktree, { recursive: true });
+      await chmod(parent, 0);
+      onTestFinished(() => chmod(parent, 0o700));
+      for (const json of [false, true]) {
+        const result = await f.run(
+          [
+            "start",
+            "unit-a",
+            "--worktree",
+            worktree,
+            "--contract",
+            "absent",
+            ...(json ? ["--json"] : []),
+          ],
+          { LOG_LEVEL: "none" },
+        );
+        expect(result.status).toBe(6);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain(worktree);
+        expect(result.stderr).toContain("permissions");
+      }
+      expect(f.requests).toEqual([]);
+    },
+  );
+
+  // Uses chmod to deny file reads.
+  it.skipIf(process.platform === "win32")(
+    "maps an unreadable contract to PermissionDenied without a daemon request",
+    async () => {
+      const f = await fixture();
+      const contract = join(f.dataDir, "private.md");
+      await writeFile(contract, "private");
+      await chmod(contract, 0);
+      onTestFinished(() => chmod(contract, 0o600));
       const result = await f.run(
-        [
-          "start",
-          "unit-a",
-          "--worktree",
-          worktree,
-          "--contract",
-          "absent",
-          ...(json ? ["--json"] : []),
-        ],
+        ["start", "unit-a", "--worktree", f.dataDir, "--contract", contract, "--json"],
         { LOG_LEVEL: "none" },
       );
-      expect(result.status).toBe(6);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain(worktree);
-      expect(result.stderr).toContain("permissions");
-    }
-    expect(f.requests).toEqual([]);
-  });
-
-  it("maps an unreadable contract to PermissionDenied without a daemon request", async () => {
-    const f = await fixture();
-    const contract = join(f.dataDir, "private.md");
-    await writeFile(contract, "private");
-    await chmod(contract, 0);
-    onTestFinished(() => chmod(contract, 0o600));
-    const result = await f.run(
-      ["start", "unit-a", "--worktree", f.dataDir, "--contract", contract, "--json"],
-      { LOG_LEVEL: "none" },
-    );
-    expect(result).toEqual({
-      status: 6,
-      stdout: "",
-      stderr: `${JSON.stringify(
-        errorEnvelope(
-          new PermissionDenied({
-            detail: `Cannot read input file ${JSON.stringify(contract)}. Grant read access or choose another file.`,
-          }),
-        ),
-      )}\n`,
-    });
-    expect(f.requests).toEqual([]);
-  });
+      expect(result).toEqual({
+        status: 6,
+        stdout: "",
+        stderr: `${JSON.stringify(
+          errorEnvelope(
+            new PermissionDenied({
+              detail: `Cannot read input file ${JSON.stringify(contract)}. Grant read access or choose another file.`,
+            }),
+          ),
+        )}\n`,
+      });
+      expect(f.requests).toEqual([]);
+    },
+  );
 
   it("renders daemon AppErrors with their detail", async () => {
     const error = new RunConflict({ detail: "answer q2 first" });
@@ -954,7 +966,7 @@ describe("daemon result rendering", () => {
     });
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(machine(result.stdout)).toMatchObject({
-      next: `FOREMAN_HOME=${f.dataDir} foreman wait unit-a --after opaque:42`,
+      next: `${nextPrefix(f.dataDir)} wait unit-a --after opaque:42`,
     });
   });
   it.each(["same", "different", "absent"] as const)(
@@ -970,18 +982,22 @@ describe("daemon result rendering", () => {
       const f = await fixture(response);
       const bin = join(f.dataDir, "bin");
       await mkdir(bin);
-      if (target === "same") await symlink(process.execPath, join(bin, "foreman"));
-      if (target === "different")
-        await writeFile(join(bin, "foreman"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-      const executable = target === "same" ? "foreman" : process.execPath;
+      const launcher = target === "same" ? foremanAlias(bin) : f.executable;
+      if (target === "different") {
+        const script = join(bin, "foreman");
+        await writeFile(script, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o755 });
+        fixtureExecutable(bin, script);
+      }
+      const executable = target === "same" ? "foreman" : launcher;
       for (const json of [false, true]) {
         const result = await f.run(
           ["wait", "--all", "--timeout", "9m", ...(json ? ["--json"] : [])],
           { PATH: bin },
+          launcher,
         );
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
-        const next = `FOREMAN_HOME=${f.dataDir} ${executable} wait --all --after opaque:42 --timeout 9m`;
+        const next = `${nextPrefix(f.dataDir, [executable])} wait --all --after opaque:42 --timeout 9m`;
         if (json) expect(machine(result.stdout)).toMatchObject({ next });
         else expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(`next: ${next}`);
       }
@@ -989,10 +1005,11 @@ describe("daemon result rendering", () => {
       const result = await started.run(
         ["start", "unit-a", "--worktree", ".", "--contract", "README.md"],
         { PATH: bin },
+        launcher,
       );
       expect(result.status).toBe(0);
       expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-        `next: FOREMAN_HOME=${started.dataDir} ${executable} wait unit-a`,
+        `next: ${nextPrefix(started.dataDir, [executable])} wait unit-a`,
       );
       for (const command of ["answer", "followup", "steer"]) {
         const accepted = await fixture({ _tag: "Accepted", cursor });
@@ -1006,9 +1023,10 @@ describe("daemon result rendering", () => {
               ...(json ? ["--json"] : []),
             ],
             { PATH: bin },
+            launcher,
           );
           expect(result).toMatchObject({ status: 0, stderr: "" });
-          const next = `FOREMAN_HOME=${accepted.dataDir} ${executable} wait unit-a --after opaque:42`;
+          const next = `${nextPrefix(accepted.dataDir, [executable])} wait unit-a --after opaque:42`;
           if (json)
             expect(machine(result.stdout)).toMatchObject({ _tag: "Accepted", cursor, next });
           else expect(result.stdout).toBe(`ok\nnext: ${next}\n`);
@@ -1025,17 +1043,17 @@ describe("daemon result rendering", () => {
       expect(human.stderr).toBe("");
       for (const part of text)
         expect(human.stdout).toContain(
-          part.replaceAll("next: foreman", `next: FOREMAN_HOME=${f.dataDir} foreman`),
+          part.replaceAll("next: foreman", `next: ${nextPrefix(f.dataDir)}`),
         );
       if (response._tag === "Waited") {
         expect(human.stdout).not.toContain("\n\n\n");
         expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-          `next: FOREMAN_HOME=${f.dataDir} ${response.next}`,
+          `next: ${nextPrefix(f.dataDir)} ${response.next.slice("foreman ".length)}`,
         );
       }
       if (response._tag === "Started")
         expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-          `next: FOREMAN_HOME=${f.dataDir} foreman wait unit-a`,
+          `next: ${nextPrefix(f.dataDir)} wait unit-a`,
         );
       if (response._tag === "Digests" && args.length === 1) {
         expect(human.stdout.trimEnd().split("\n")).toHaveLength(
@@ -1047,7 +1065,10 @@ describe("daemon result rendering", () => {
       expect(json.stderr).toBe("");
       expect(machine(json.stdout)).toEqual(
         response._tag === "Waited"
-          ? { ...response, next: `FOREMAN_HOME=${f.dataDir} ${response.next}` }
+          ? {
+              ...response,
+              next: `${nextPrefix(f.dataDir)} ${response.next.slice("foreman ".length)}`,
+            }
           : response,
       );
     },
@@ -1056,7 +1077,7 @@ describe("daemon result rendering", () => {
 
 describe("doctor diagnostics", () => {
   it("reports an absent daemon and missing Codex without starting anything", async () => {
-    const home = await mkdtemp("/tmp/fm-doc-");
+    const home = await mkdtemp(join(testTempRoot(), "fm-doc-"));
     onTestFinished(() => rm(home, { recursive: true, force: true }));
     const result = await runCli(["doctor", "--json"], {
       home,
@@ -1096,10 +1117,21 @@ describe("doctor diagnostics", () => {
       const bin = join(f.dataDir, "codex");
       await writeFile(
         bin,
-        `#!/bin/sh\ncase "$1" in\n  --version) echo 'codex-cli 0.166.0';;\n  app-server) echo '{}' > "$5/schema.json";;\n  login) echo PRIVATE_LOGIN; echo PRIVATE_LOGIN >&2; exit ${code};;\nesac\n`,
+        `#!${process.execPath}
+const fs = require("node:fs");
+if (process.argv[2] === "--version") console.log("codex-cli 0.166.0");
+if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
+if (process.argv[2] === "login") {
+  console.log("PRIVATE_LOGIN");
+  console.error("PRIVATE_LOGIN");
+  process.exit(${code});
+}
+`,
         { mode: 0o755 },
       );
-      const result = await f.run(["doctor", "--json"], { CODEX_BIN: bin });
+      const result = await f.run(["doctor", "--json"], {
+        CODEX_BIN: fixtureExecutable(f.dataDir, bin),
+      });
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(JSON.parse(result.stdout)).toMatchObject({

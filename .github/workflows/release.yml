@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 
-# verify and build run in parallel; publish needs both. Rerunning a failed publish job reruns only
+# verify, verify-windows and build run in parallel; publish needs all three. Rerunning a failed publish job reruns only
 # that job and reuses the tarballs the build job uploaded, so the same bytes go to npm.
 jobs:
   verify:
@@ -37,10 +37,37 @@ jobs:
             echo "::error title=Tag is not on main::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Release from main: delete the tag with git push origin :refs/tags/${GITHUB_REF_NAME}, merge the change to main, and tag that commit."
             exit 1
           fi
+      # Fails in seconds, before anything is published, when a package has never been on npm.
+      - name: Check every package exists on npm
+        run: node npm/release.cjs preflight
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run coverage
+      - run: bun run e2e
+
+  # The Linux verify job covers the version and tag; this one runs the checks on Windows, which
+  # ships its own binary.
+  verify-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
       - run: bun run e2e
 
   build:
@@ -66,7 +93,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [verify, build]
+    needs: [verify, verify-windows, build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # One publish at a time across tags; a second release queues instead of racing the first.

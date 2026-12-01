@@ -3,8 +3,9 @@
  * matches the one foreman was built against.
  */
 import { Effect, FileSystem, Path, Schema, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
 import { CodexUnavailable } from "../../errors";
+import { makeCommand } from "../../platform";
 import { supportedCodex } from "./protocol";
 
 /** Hash every generated file, including its relative path and both NUL separators. */
@@ -47,7 +48,7 @@ export const checkProtocol = Effect.fn("codex.checkProtocol")(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const directory = yield* fs.makeTempDirectoryScoped();
     const code = yield* spawner.exitCode(
-      ChildProcess.make(
+      yield* makeCommand(
         codexBin,
         ["app-server", "generate-json-schema", "--experimental", "--out", directory],
         { env, extendEnv: false, stdout: "ignore", stderr: "ignore", forceKillAfter: "2 seconds" },
@@ -70,7 +71,7 @@ export const codexVersion = Effect.fn("codex.version")(
   function* (codexBin: string, env: Readonly<Record<string, string>>) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(codexBin, ["--version"], {
+      yield* makeCommand(codexBin, ["--version"], {
         env,
         extendEnv: false,
         stderr: "ignore",

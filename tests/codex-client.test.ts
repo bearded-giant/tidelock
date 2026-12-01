@@ -6,6 +6,7 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Schema, Scope, Stream } from "effect";
 import { TestClock } from "effect/testing";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { checkProtocol, codexVersion, hashSchemas } from "../src/providers/codex/check";
 import { CodexRpcError, openConnection } from "../src/providers/codex/client";
 import { appServerEnvironment } from "../src/providers/codex/environment";
@@ -18,6 +19,7 @@ import {
   interruptedTurn,
   successfulTurn,
 } from "./fixtures/fake-app-server/scenarios";
+import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 const Message = Schema.Struct({
@@ -43,9 +45,10 @@ const setup = Effect.fnUntraced(function* (
   const log = join(dir, "received.jsonl");
   yield* fs.writeFileString(script, Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario));
   const connection = yield* openConnection({
-    codexBin: fake,
+    codexBin: fixtureExecutable(dir, fake),
     env: {
-      PATH: dirname(process.execPath),
+      ...systemEnvironment(),
+      PATH: testPath(dirname(process.execPath)),
       FAKE_APP_SERVER_SCENARIO: script,
       FAKE_APP_SERVER_LOG: log,
     },
@@ -78,6 +81,24 @@ const begin = Effect.fnUntraced(function* (client: Effect.Success<ReturnType<typ
 });
 
 describe("app-server environment", () => {
+  it.effect.each(["darwin", "win32"])("matches child environment names on %s", (os) =>
+    Effect.gen(function* () {
+      const platform = yield* CurrentPlatform;
+      const inherited = {
+        Claude_Test: "claude",
+        Foreman_Home: "foreman",
+        Log_Level: "trace",
+        OpenAi_Api_Key: "test-value",
+        CodeX_Delegate: "0",
+        Stacks_Delegate: "0",
+        Path: "path",
+      };
+      const markers = { CODEX_DELEGATE: "1", STACKS_DELEGATE: "1" };
+      expect(
+        appServerEnvironment(inherited, { alive: true, launchdSocket: undefined }, platform),
+      ).toEqual(os === "win32" ? { Path: "path", ...markers } : { ...inherited, ...markers });
+    }).pipe(Effect.provideService(CurrentPlatform, platformFor(os))),
+  );
   it.each(["OPENAI_API_KEY", "OPENAI_API_BASE", "CODEX_API_KEY"])(
     "drops %s while preserving unrelated environment",
     (key) => {
@@ -85,6 +106,7 @@ describe("app-server environment", () => {
         appServerEnvironment(
           { [key]: "must-not-pass", PATH: "/bin", OTHER: "keep" },
           { alive: false, launchdSocket: undefined },
+          platformFor("darwin"),
         ),
       ).toEqual({ PATH: "/bin", OTHER: "keep", CODEX_DELEGATE: "1", STACKS_DELEGATE: "1" });
     },
@@ -106,6 +128,7 @@ describe("app-server environment", () => {
           STACKS_DELEGATE: "0",
         },
         { alive: false, launchdSocket: undefined },
+        platformFor("darwin"),
       ),
     ).toEqual({
       PATH: "/bin",
@@ -121,8 +144,11 @@ describe("app-server environment", () => {
     { inherited: "/live", alive: true, expected: "/live" },
   ])("selects SSH socket $expected", ({ inherited, alive, expected }) => {
     expect(
-      appServerEnvironment({ SSH_AUTH_SOCK: inherited }, { alive, launchdSocket: "/launchd" })
-        .SSH_AUTH_SOCK,
+      appServerEnvironment(
+        { SSH_AUTH_SOCK: inherited },
+        { alive, launchdSocket: "/launchd" },
+        platformFor("darwin"),
+      ).SSH_AUTH_SOCK,
     ).toBe(expected);
   });
 });
@@ -282,11 +308,14 @@ describe("real Node app-server client", () => {
         _tag: "CodexUnavailable",
         detail: "app server connection closed",
       });
-      // Node's spawner reports signal termination as PlatformError, rather than a numeric code.
-      expect(yield* client.exitCode.pipe(Effect.flip, Effect.timeout("500 millis"))).toMatchObject({
-        _tag: "CodexUnavailable",
-        detail: "could not observe app server exit",
-      });
+      const exit = yield* client.exitCode.pipe(Effect.result, Effect.timeout("500 millis"));
+      // A Windows child may report a numeric exit when the spawner closes its pipes and process.
+      if (process.platform === "win32" && exit._tag === "Success") expect(exit.success).toBe(0);
+      else
+        expect(exit).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "CodexUnavailable", detail: "could not observe app server exit" },
+        });
       expect(yield* client.notifications.pipe(Stream.runCollect)).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -692,9 +721,19 @@ describe("protocol fingerprint", () => {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped();
       const executable = join(dir, "codex-version");
-      yield* fs.writeFileString(executable, "#!/bin/sh\nprintf 'codex-cli 0.166.0\\n'\nexit 23\n");
+      yield* fs.writeFileString(
+        executable,
+        `#!${process.execPath}\nconsole.log("codex-cli 0.166.0"); process.exit(23);\n`,
+      );
       yield* fs.chmod(executable, 0o755);
-      expect(yield* Effect.flip(codexVersion(executable, { PATH: "/bin" }))).toMatchObject({
+      expect(
+        yield* Effect.flip(
+          codexVersion(fixtureExecutable(dir, executable), {
+            ...systemEnvironment(),
+            PATH: testPath("/bin"),
+          }),
+        ),
+      ).toMatchObject({
         _tag: "CodexUnavailable",
         detail: "Codex version exited with code 23",
       });

@@ -6,6 +6,7 @@
  */
 import { Data, type Duration, Effect, Schema } from "effect";
 import { CodexUnavailable } from "../../errors";
+import { resolveSpawn } from "../../platform";
 import {
   InitializeParams,
   Method,
@@ -108,9 +109,9 @@ export type ConnectionOptions = {
 export const openCodexChannel = Effect.fn("codex.openChannel")(function* (
   options: ConnectionOptions,
 ) {
+  const spawn = yield* resolveSpawn(options.codexBin, APP_SERVER_ARGS, options.env);
   const channel = yield* openChannel({
-    command: options.codexBin,
-    args: APP_SERVER_ARGS,
+    ...spawn,
     env: options.env,
     stderr: options.stderr,
     unavailable: codexUnavailable(options.codexBin),

@@ -8,6 +8,7 @@ import { Context, Effect, FileSystem, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { probeSsh } from "../../core/preflight/ssh";
 import { AgyUnavailable } from "../../errors";
+import { CurrentPlatform } from "../../platform";
 import type { Provider } from "../contract";
 import { connectAgy } from "./connection";
 import { checkAgyEffort } from "./effort";
@@ -60,9 +61,11 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     Path.Path,
     ChildProcessSpawner.ChildProcessSpawner,
   )(yield* Effect.context<AgyRequirements>());
+  const platform = yield* CurrentPlatform;
+  const path = yield* Path.Path;
   const environment = yield* Effect.cached(
     probeSsh(options.inheritedEnvironment).pipe(
-      Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh)),
+      Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh, platform)),
       Effect.provide(context),
     ),
   );
@@ -87,7 +90,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
       checkAgyEffort(
         {
           agyBin: options.agyBin,
-          searchPath: options.inheritedEnvironment.PATH ?? "",
+          searchPath: platform.envValue(options.inheritedEnvironment, "PATH") ?? "",
           home: options.home,
           environment,
         },
@@ -95,7 +98,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
         effort,
       ).pipe(Effect.provide(context)),
     hookBypassMessage: (group, worktree) =>
-      `agy reports no hook runs, so foreman can't confirm the hooks in ${group}/.agents/hooks.json ran in ${worktree}.`,
+      `agy reports no hook runs, so foreman can't confirm the hooks in ${path.join(group, ".agents", "hooks.json")} ran in ${worktree}.`,
     connect: (stderr) =>
       Effect.gen(function* () {
         const connected = yield* connectAgy({

@@ -264,7 +264,7 @@ export const install = {
     { id: "npx", label: "npx", command: "npx @steamfield/foreman" },
   ],
   requirements: [
-    "macOS or Linux, on arm64 or x64",
+    "macOS or Linux on arm64 or x64, or Windows x64 with Git for Windows",
     "git, and Node 26 or newer for the npm launcher",
     "Codex CLI 0.171.0, signed in with `codex login`",
     "Optional: agy, Google's Antigravity CLI, signed in by running `agy` once",

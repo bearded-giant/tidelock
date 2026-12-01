@@ -5,6 +5,7 @@ import { TestClock } from "effect/testing";
 import { diskOverview } from "../src/core/runs/disk-overview";
 import * as Store from "../src/core/runs/store";
 import { QuestionId, RunName, type RunRecord } from "../src/schemas/daemon";
+import { testTempRoot } from "./helpers/platform";
 
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
 const record = (name: string, state: RunRecord["state"]): RunRecord => ({
@@ -58,7 +59,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-disk-" });
+      const home = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-disk-",
+      });
       for (const state of ["idle", "failed", "waiting", "running"] as const) {
         const dir = `${home}/runs/${state}`;
         yield* fs.makeDirectory(dir, { recursive: true });
@@ -185,7 +189,10 @@ it.effect("disk state ages use the last state event, falling back to creation", 
 it.effect("an absent home stays absent", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-disk-" });
+    const root = yield* fs.makeTempDirectoryScoped({
+      directory: testTempRoot(),
+      prefix: "fm-disk-",
+    });
     const home = `${root}/absent`;
     assert.deepStrictEqual(yield* diskOverview(home), { _tag: "Overview", daemon: null, runs: [] });
     assert.isFalse(yield* fs.exists(home));

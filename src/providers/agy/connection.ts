@@ -7,7 +7,7 @@
  * it ends. Bridge questions are held in questions.ts. docs/rfcs/0002-providers.md "The agy
  * adapter" is the design.
  */
-import { Deferred, Effect, FileSystem, Queue, Schema, Stream } from "effect";
+import { Context, Deferred, Effect, FileSystem, Path, Queue, Schema, Stream } from "effect";
 import * as Acp from "../../schemas/acp";
 import type { ProviderConnection, SessionId, SessionSettings, TurnRequest } from "../contract";
 import type { RpcMessage, RpcNotification } from "../jsonrpc";
@@ -58,15 +58,18 @@ export interface AgyConnection {
  * directories under foreman's home can't be created.
  */
 export const connectAgy = Effect.fn("agy.connect")(function* (options: AgyConnectionOptions) {
-  const fs = yield* FileSystem.FileSystem;
   const bridge = yield* bridgeFor(options.executable, options.home);
   const { channel, agentVersion } = yield* launchAgy(options);
-  const connection = yield* makeConnection(yield* makeLive(channel, bridge), fs);
+  const connection = yield* makeConnection(yield* makeLive(channel, bridge));
   return { connection, agentVersion } satisfies AgyConnection;
 });
 
 /** Wires the channel into the provider contract and starts the reader. */
-const makeConnection = Effect.fnUntraced(function* (live: Live, fs: FileSystem.FileSystem) {
+const makeConnection = Effect.fnUntraced(function* (live: Live) {
+  const context = Context.pick(
+    FileSystem.FileSystem,
+    Path.Path,
+  )(yield* Effect.context<FileSystem.FileSystem | Path.Path>());
   const locks: SessionLocks = new Map();
   yield* readMessages(live, locks).pipe(Effect.forkScoped);
   const connection: ProviderConnection = {
@@ -84,7 +87,7 @@ const makeConnection = Effect.fnUntraced(function* (live: Live, fs: FileSystem.F
     interrupt: (session) => interruptSession(live, session),
     ask: (session, question) => askQuestion(live, session, question),
     hookTrust: (mainCheckout, worktree) =>
-      agyHookTrust(mainCheckout, worktree).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
+      agyHookTrust(mainCheckout, worktree).pipe(Effect.provide(context)),
   };
   return connection;
 });

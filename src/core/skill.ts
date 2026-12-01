@@ -2,6 +2,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { AppConfig } from "../config";
 import { PermissionDenied, Usage } from "../errors";
 import { skillText } from "../guide/skill";
+import { CurrentPlatform } from "../platform";
 import type { SkillResult } from "../schemas/skill";
 
 export const installSkill = Effect.fn("skill.install")(function* (options: {
@@ -17,11 +18,12 @@ export const installSkill = Effect.fn("skill.install")(function* (options: {
     } satisfies typeof SkillResult.Type;
 
   const home = (yield* AppConfig).userHome;
-  if (home === null)
+  if (home === null) {
+    const variable = (yield* CurrentPlatform).homeVariables[0];
     return yield* new PermissionDenied({
-      detail:
-        "HOME is unset. Set HOME to your user directory or use foreman skill install --print.",
+      detail: `${variable} is unset. Set ${variable} to your user directory or use foreman skill install --print.`,
     });
+  }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const target = path.join(home, ".claude", "skills", "foreman", "SKILL.md");

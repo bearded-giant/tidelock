@@ -1,3 +1,4 @@
+import { join } from "node:path";
 // Phase 4 of plans/agy-provider.md (RFC 0002 "Steering", "Interrupt" and "Resume"): steering a
 // running agy turn, the budget hand-off and resuming a session after a daemon restart, through
 // the real daemon and supervisor with the fake ACP agent standing in for `agy acp`.
@@ -24,7 +25,7 @@ const oneReply = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 1
 const fail = Effect.fnUntraced(function* (f: Fixture, problem: string) {
   const fs = yield* FileSystem.FileSystem;
   const stderr = yield* fs
-    .readFileString(`${f.home}/logs/agy-stderr.log`)
+    .readFileString(join(f.home, "logs/agy-stderr.log"))
     .pipe(Effect.orElseSucceed(() => ""));
   return yield* Effect.die(new Error(`${problem}\nagy stderr:\n${stderr.slice(-1500)}`));
 });
@@ -136,7 +137,7 @@ it.live(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const f = yield* agyFixture({ rules: [] });
-      const marker = `${f.root}/replying`;
+      const marker = join(f.root, "replying");
       yield* f.useScenario(lateAnswerAfterTurn(QUESTION, marker, 200));
       yield* f.start(true, { questionTimeoutMs: 300 });
       while (!(yield* fs.exists(marker))) yield* Effect.sleep(5);
@@ -230,7 +231,7 @@ it.live(
         {
           sessionId: session,
           // The supervisor passes the real path (/private/tmp on macOS), as session/new gets.
-          cwd: expect.stringMatching(/\/repo\/work\/unit$/),
+          cwd: expect.stringMatching(/[\\/]repo[\\/]work[\\/]unit$/),
           mcpServers: (opened as { readonly mcpServers: unknown }).mcpServers,
         },
       ]);

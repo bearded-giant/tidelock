@@ -2,12 +2,13 @@
 // pid and exits, leaving the fixture orphaned the way a crashed test run would.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const [dataDir] = process.argv.slice(2);
 if (dataDir === undefined) throw new Error("data directory required");
 const child = spawn(
   process.execPath,
-  [new URL("./entry.ts", import.meta.url).pathname, dataDir, "test"],
+  [fileURLToPath(new URL("./entry.ts", import.meta.url)), dataDir, "test"],
   { detached: true, stdio: "ignore" },
 );
 child.unref();

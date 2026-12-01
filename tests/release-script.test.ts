@@ -3,20 +3,21 @@ import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import targets from "../npm/targets.cjs";
 import { tempDir } from "./helpers/cli";
+import { bunExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const exec = promisify(execFile);
 // The script runs under Bun; tests run on Node, so find the real Bun before PATH is replaced.
-const bunPath = execFileSync("/usr/bin/which", ["bun"], { encoding: "utf8" }).trim();
+const bunPath = bunExecutable();
 
-const platforms = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 const manifest = (version: string) =>
   `${JSON.stringify(
     {
       name: "@steamfield/foreman",
       version,
       optionalDependencies: Object.fromEntries(
-        platforms.map((platform) => [`@steamfield/foreman-${platform}`, version]),
+        targets.map(({ id }) => [`@steamfield/foreman-${id}`, version]),
       ),
     },
     null,
@@ -30,8 +31,10 @@ async function repo() {
   const bin = join(root, ".bin");
   await mkdir(join(root, "scripts"), { recursive: true });
   await mkdir(join(root, "docs"));
+  await mkdir(join(root, "npm"));
   await mkdir(bin);
   await copyFile(resolve("scripts/release.ts"), join(root, "scripts/release.ts"));
+  await copyFile(resolve("npm/targets.cjs"), join(root, "npm/targets.cjs"));
   await writeFile(join(root, "package.json"), manifest("0.1.2"));
   await writeFile(
     join(root, "AGENTS.md"),
@@ -54,7 +57,7 @@ async function repo() {
     try {
       const { stdout } = await exec(bunPath, ["scripts/release.ts", version], {
         cwd: root,
-        env: { HOME: root, PATH: `${bin}:/usr/bin:/bin` },
+        env: { ...systemEnvironment(), HOME: root, PATH: testPath(`${bin}:/usr/bin:/bin`, bin) },
       });
       return { status: 0, stdout, stderr: "" };
     } catch (error) {
@@ -78,22 +81,26 @@ const addChangelog = async (r: Awaited<ReturnType<typeof repo>>, version: string
   );
 
 describe("bun run release", () => {
-  it("bumps every version reference with only the new changelog section uncommitted", async () => {
-    const r = await repo();
-    await addChangelog(r, "0.1.3");
-    const head = r.git("rev-parse", "HEAD");
-    const result = await r.release("0.1.3");
-    expect(result.stderr).toBe("");
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Prepared 0.1.2 -> 0.1.3");
-    expect(await r.read("package.json")).toBe(manifest("0.1.3"));
-    expect(await r.read("AGENTS.md")).toContain("foreman 0.1.3 lets");
-    expect(await r.read("docs/architecture.md")).toBe("# foreman 0.1.3 architecture\n");
-    expect(await r.bunCalls()).toEqual(["install"]);
-    // It prepares the release and leaves committing, tagging and pushing to the person.
-    expect(r.git("rev-parse", "HEAD")).toBe(head);
-    expect(r.git("tag", "--list")).toBe("");
-  });
+  // The release test invokes a POSIX Bun shell shim on PATH.
+  it.skipIf(process.platform === "win32")(
+    "bumps every version reference with only the new changelog section uncommitted",
+    async () => {
+      const r = await repo();
+      await addChangelog(r, "0.1.3");
+      const head = r.git("rev-parse", "HEAD");
+      const result = await r.release("0.1.3");
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Prepared 0.1.2 -> 0.1.3");
+      expect(await r.read("package.json")).toBe(manifest("0.1.3"));
+      expect(await r.read("AGENTS.md")).toContain("foreman 0.1.3 lets");
+      expect(await r.read("docs/architecture.md")).toBe("# foreman 0.1.3 architecture\n");
+      expect(await r.bunCalls()).toEqual(["install"]);
+      // It prepares the release and leaves committing, tagging and pushing to the person.
+      expect(r.git("rev-parse", "HEAD")).toBe(head);
+      expect(r.git("tag", "--list")).toBe("");
+    },
+  );
 
   it.each([
     {

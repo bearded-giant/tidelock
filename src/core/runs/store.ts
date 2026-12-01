@@ -12,6 +12,7 @@ import {
 } from "effect";
 import { RunConflict } from "../../errors";
 import { makeLogAppender, redactDiagnostic, redactDiagnosticText } from "../../logging";
+import { renameReplacing } from "../../platform";
 import {
   activeStates,
   type DaemonResult,
@@ -122,14 +123,16 @@ const versionedLogs = ["events.jsonl", "questions.jsonl", rawLogName("codex"), r
 const runFormatVersion = (record: RunRecord) => (providerOf(record) === "agy" ? 3 : 1);
 
 const forgetVersions = Effect.fnUntraced(function* (dir: string) {
+  const path = yield* Path.Path;
   const checks = checksFor(yield* FileSystem.FileSystem);
-  for (const file of versionedLogs) checks.delete(`${dir}/${file}`);
+  for (const file of versionedLogs) checks.delete(path.join(dir, file));
 });
 const assertLogVersions = Effect.fnUntraced(function* (runDir: string, fresh = false) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const checks = checksFor(fs);
   for (const file of versionedLogs) {
-    const fullPath = `${runDir}/${file}`;
+    const fullPath = path.join(runDir, file);
     const info = yield* fs
       .stat(fullPath)
       .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
@@ -145,7 +148,8 @@ const assertLogVersions = Effect.fnUntraced(function* (runDir: string, fresh = f
 });
 export const assertSupported = Effect.fnUntraced(function* (runDir: string) {
   const fs = yield* FileSystem.FileSystem;
-  yield* fs.readFileString(`${runDir}/run.json`).pipe(
+  const path = yield* Path.Path;
+  yield* fs.readFileString(path.join(runDir, "run.json")).pipe(
     Effect.flatMap(checkVersion),
     Effect.catchReason("PlatformError", "NotFound", () => Effect.void),
   );
@@ -207,7 +211,7 @@ export const writeRun = Effect.fn("runs.writeRun")(function* (runDir: string, re
     runFormatVersion(record),
   );
   yield* fs.writeFileString(`${file}.tmp`, text);
-  yield* fs.rename(`${file}.tmp`, file);
+  yield* renameReplacing(`${file}.tmp`, file);
 });
 
 export const createRun = Effect.fn("runs.createRun")(function* (
@@ -233,7 +237,7 @@ export const createRun = Effect.fn("runs.createRun")(function* (
         yield* fs.writeFileString(path.join(staging, "baseline.txt"), baseline.join("\n"));
         yield* fs.writeFileString(path.join(staging, "events.jsonl"), "");
         yield* writeRun(staging, record);
-        yield* fs.rename(staging, dir);
+        yield* renameReplacing(staging, dir);
         return dir;
       }),
     (staging, exit) =>
@@ -304,7 +308,7 @@ export const archiveRun = Effect.fn("runs.archiveRun")(function* <E = never, R =
   const archive = path.join(dataDir, "runs", ".archive");
   yield* fs.makeDirectory(archive, { recursive: true });
   const target = path.join(archive, `${name}-${yield* Clock.currentTimeMillis}`);
-  yield* fs.rename(dir, target);
+  yield* renameReplacing(dir, target);
   yield* forgetVersions(dir);
   return target;
 });
@@ -542,10 +546,10 @@ export const writeHandoff = Effect.fn("runs.writeHandoff")(function* (
   yield* fs.makeDirectory(turns, { recursive: true });
   const file = path.join(turns, `${turn}.md`);
   yield* fs.writeFileString(`${file}.tmp`, redactDiagnosticText(text));
-  yield* fs.rename(`${file}.tmp`, file);
+  yield* renameReplacing(`${file}.tmp`, file);
   const latest = path.join(runDir, "last-message.md");
   yield* fs.writeFileString(`${latest}.tmp`, redactDiagnosticText(text));
-  yield* fs.rename(`${latest}.tmp`, latest);
+  yield* renameReplacing(`${latest}.tmp`, latest);
 });
 
 export const readHandoff = Effect.fn("runs.readHandoff")(function* (

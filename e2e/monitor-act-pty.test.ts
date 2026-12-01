@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { test as bunTest, expect } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -8,8 +8,12 @@ import { ToolCallResponse } from "../src/schemas/codex";
 import { DaemonResult, QuestionLine } from "../src/schemas/daemon";
 import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
 import { askOrchestrator } from "../tests/fixtures/fake-app-server/scenarios";
+import { testTempRoot } from "../tests/helpers/platform";
+import { binaryPath } from "./binary-path";
 
-const binary = resolve("dist/foreman");
+const binary = binaryPath();
+// Bun.spawn({ terminal }) only supports POSIX.
+const test = bunTest.skipIf(process.platform === "win32");
 
 function monitor(repo: string, env: Record<string, string>) {
   let output = "";
@@ -112,7 +116,7 @@ async function waitingRun(
     verifyAnswer: (text: string) => Promise<void>;
   }) => Promise<void>,
 ) {
-  const root = await mkdtemp("/tmp/fm-act-");
+  const root = await mkdtemp(join(testTempRoot(), "fm-act-"));
   const repo = join(root, "repo");
   const env = {
     HOME: root,

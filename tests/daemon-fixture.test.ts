@@ -6,6 +6,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { takeLock } from "../src/daemon/lock";
+import { bunExecutable, testTempRoot } from "./helpers/platform";
 
 const entry = fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url));
 const orphaningParent = fileURLToPath(
@@ -13,13 +14,9 @@ const orphaningParent = fileURLToPath(
 );
 const temp = Effect.fnUntraced(function* () {
   return yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
-    directory: "/tmp",
+    directory: testTempRoot(),
     prefix: "fm-",
   });
-});
-const bunPath = Effect.fnUntraced(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return (yield* spawner.string(ChildProcess.make("which", ["bun"]))).trim();
 });
 const alive = (pid: number) => {
   try {
@@ -37,7 +34,7 @@ const exitsWithin = Effect.fnUntraced(function* (pid: number) {
 const spawnFixture = Effect.fnUntraced(function* (dataDir: string) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   return yield* spawner.spawn(
-    ChildProcess.make(yield* bunPath(), [entry, dataDir, "test"], {
+    ChildProcess.make(bunExecutable(), [entry, dataDir, "test"], {
       stdout: "ignore",
       stderr: "ignore",
       forceKillAfter: "1 second",
@@ -56,7 +53,8 @@ describe("daemon fixture", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.live("exits when its data directory is removed", () =>
+  // Removes a directory while its daemon still has the SQLite owner file open.
+  it.live.skipIf(process.platform === "win32")("exits when its data directory is removed", () =>
     Effect.gen(function* () {
       const root = yield* temp();
       const fs = yield* FileSystem.FileSystem;
@@ -73,7 +71,7 @@ describe("daemon fixture", () => {
       const dataDir = yield* temp();
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const output = yield* spawner.string(
-        ChildProcess.make(yield* bunPath(), [orphaningParent, dataDir], { stderr: "inherit" }),
+        ChildProcess.make(bunExecutable(), [orphaningParent, dataDir], { stderr: "inherit" }),
       );
       const pid = Number(output.trim());
       assert.isTrue(Number.isInteger(pid) && pid > 0, `orphaning parent printed ${output}`);

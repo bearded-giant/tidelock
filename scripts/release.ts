@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import targets from "../npm/targets.cjs";
 
 const root = join(import.meta.dirname, "..");
 process.chdir(root);
@@ -45,9 +46,8 @@ if (previous === version) fail(`package.json is already at ${version}`);
 if (!readFileSync("CHANGELOG.md", "utf8").includes(`## [${version}]`))
   fail(`CHANGELOG.md has no "## [${version}] - YYYY-MM-DD" section: write it first`);
 
-const platforms = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 let nextManifest = manifest.replace(/"version": "\d+\.\d+\.\d+"/, `"version": "${version}"`);
-for (const platform of platforms) {
+for (const { id: platform } of targets) {
   const pattern = new RegExp(`("@steamfield/foreman-${platform}": )"\\d+\\.\\d+\\.\\d+"`);
   if (!pattern.test(nextManifest)) fail(`package.json has no optionalDependency for ${platform}`);
   nextManifest = nextManifest.replace(pattern, `$1"${version}"`);

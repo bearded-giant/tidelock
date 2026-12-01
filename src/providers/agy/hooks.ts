@@ -3,7 +3,7 @@
  * agy loads workspace hooks with no trust step and reports no hook runs over ACP, so foreman
  * checks the file decodes and refuses repos whose guards exist only for Codex.
  */
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { PermissionDenied, RepoHooksUntrusted } from "../../errors";
 import type { HookTrust } from "../contract";
 
@@ -55,8 +55,9 @@ const pathExists = Effect.fnUntraced(function* (file: string) {
  * @throws {PermissionDenied} When a hook directory can't be inspected.
  */
 export const findAgyHooks = Effect.fn("agy.findAgyHooks")(function* (worktree: string) {
+  const path = yield* Path.Path;
   for (const dir of AGY_HOOK_DIRS) {
-    const candidate = `${worktree}/${dir}/${HOOKS_FILE}`;
+    const candidate = path.join(worktree, dir, HOOKS_FILE);
     const found = yield* pathExists(candidate).pipe(
       Effect.mapError(
         (error) =>
@@ -88,7 +89,7 @@ const checkHooksFileDecodes = Effect.fnUntraced(function* (hooksPath: string) {
 });
 
 const hasCodexHooks = Effect.fnUntraced(function* (mainCheckout: string) {
-  const codexHooks = `${mainCheckout}/${CODEX_HOOKS_FILE}`;
+  const codexHooks = (yield* Path.Path).join(mainCheckout, CODEX_HOOKS_FILE);
   return yield* pathExists(codexHooks).pipe(
     Effect.mapError(
       (error) =>
