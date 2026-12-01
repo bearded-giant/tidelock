@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 const { spawn } = require("node:child_process");
 const { constants } = require("node:os");
+const targets = require("./targets.cjs");
 
 const target = `${process.platform}-${process.arch}`;
 const packageName = `@steamfield/foreman-${target}`;
-const supported = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
-if (!supported.includes(target)) {
+const platform = targets.find(({ id }) => id === target);
+if (!platform) {
   console.error(`foreman: unsupported platform ${target}; no binary package ${packageName} is available.`);
   process.exit(1);
 }
 
 let binary;
 try {
-  binary = require.resolve(`${packageName}/bin/foreman`);
+  binary = require.resolve(`${packageName}/bin/${platform.binary}`);
 } catch (error) {
   if (error.code !== "MODULE_NOT_FOUND") throw error;
   console.error(
@@ -28,7 +29,7 @@ const child = spawn(binary, process.argv.slice(2), {
 const forward = (signal) => child.kill(signal);
 process.on("SIGINT", forward);
 process.on("SIGTERM", forward);
-process.on("SIGHUP", forward);
+if (platform.os !== "win32") process.on("SIGHUP", forward);
 child.on("error", (error) => {
   console.error(`foreman: could not run ${packageName}: ${error.message}`);
   process.exitCode = 1;
@@ -36,8 +37,13 @@ child.on("error", (error) => {
 child.on("exit", (code, signal) => {
   process.off("SIGINT", forward);
   process.off("SIGTERM", forward);
-  process.off("SIGHUP", forward);
+  if (platform.os !== "win32") process.off("SIGHUP", forward);
   if (signal) {
+    if (platform.os === "win32") {
+      const number = constants.signals[signal];
+      process.exitCode = number === undefined ? 1 : 128 + number;
+      return;
+    }
     // Node ignores some signals, so retain a failing status if re-emitting it returns.
     process.exitCode = 128 + constants.signals[signal];
     process.kill(process.pid, signal);

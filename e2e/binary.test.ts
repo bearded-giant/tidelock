@@ -23,12 +23,13 @@ import { DoctorResult } from "../src/schemas/doctor";
 import { Overview } from "../src/schemas/monitor";
 import { PackageInfo } from "../src/schemas/package";
 import { askOrchestrator, successfulTurn } from "../tests/fixtures/fake-app-server/scenarios";
+import { binaryPath } from "./binary-path";
 
 const metadata = Schema.decodeUnknownSync(PackageInfo)(
   JSON.parse(await readFile("package.json", "utf8")),
 );
 
-const binary = resolve("dist", "foreman");
+const binary = binaryPath();
 
 test("monitor prints the cross-repo snapshot without a TTY and help stays independent of Ink", async () => {
   const root = await mkdtemp("/tmp/fm-mon-bin-");
@@ -274,9 +275,16 @@ test("merge wiring: CLI and daemon share a relative log override from the caller
 
 async function buildCopy(root: string) {
   const project = join(root, "build");
+  await mkdir(join(project, "npm"), { recursive: true });
   await mkdir(join(project, "scripts"), { recursive: true });
   await cp(resolve("src"), join(project, "src"), { recursive: true });
-  for (const file of ["package.json", "bun.lock", "tsconfig.json", "scripts/build.ts"]) {
+  for (const file of [
+    "package.json",
+    "bun.lock",
+    "tsconfig.json",
+    "scripts/build.ts",
+    "npm/targets.cjs",
+  ]) {
     await copyFile(resolve(file), join(project, file));
   }
   await symlink(resolve("node_modules"), join(project, "node_modules"));
@@ -292,7 +300,7 @@ async function buildCopy(root: string) {
       new Response(child.stderr).text(),
     ]);
     expect({ status, stdout, stderr }).toMatchObject({ status: 0 });
-    return join(project, "dist", "foreman");
+    return binaryPath(project);
   };
   return { project, rebuild };
 }
@@ -304,7 +312,7 @@ test("compiled identities survive identical rebuilds and replace idle daemons af
   const run = async (args: string[], fromSource = false) => {
     const executable = fromSource
       ? [process.execPath, join(project, "src/bin.ts")]
-      : [join(project, "dist", "foreman")];
+      : [binaryPath(project)];
     const child = Bun.spawn([...executable, ...args], {
       cwd: root,
       env,

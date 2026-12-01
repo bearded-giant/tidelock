@@ -77,7 +77,7 @@ codex login
 foreman doctor
 ```
 
-The package supplies a native binary for macOS or Linux, arm64 or x64; keep optional dependencies enabled. You can also install with `bun add -g @steamfield/foreman` or run `npx @steamfield/foreman`.
+The package supplies a native binary for Windows x64 and for macOS and Linux on arm64 or x64. Keep optional dependencies enabled. You can also install with `bun add -g @steamfield/foreman` or run `npx @steamfield/foreman`.
 
 Read doctor's probes even when it exits 0. It checks config, each provider, hook trust and daemon state without starting a turn or starting or replacing the daemon. If a version-manager shim fails, set `CODEX_BIN` to the actual executable.
 
@@ -287,9 +287,9 @@ Enable the question hold with `FOREMAN_SMOKE=1 FOREMAN_SMOKE_LONG=1 bun run smok
 
 ### Releasing
 
-Write the `CHANGELOG.md` section for the new version, then run `bun run release X.Y.Z`. It bumps `package.json` (including the four platform `optionalDependencies`), the version mentioned in `AGENTS.md` and `docs/architecture.md`, and `bun.lock`, and prints the remaining steps: `bun run check`, commit, then push `main` and a matching `vX.Y.Z` tag. The release workflow verifies the version and runs lint, typecheck, coverage and e2e while it builds the four platform packages, then a separate publish job publishes them before `@steamfield/foreman`, with npm provenance. It authenticates through npm trusted publishing, so each of the five packages needs a Trusted Publisher for `steamfield/foreman` and `release.yml`; no token is stored. [AGENTS.md](AGENTS.md#releasing) has the full procedure and recovery notes.
+Write the `CHANGELOG.md` section for the new version, then run `bun run release X.Y.Z`. It bumps `package.json` (including the five platform `optionalDependencies`), the version mentioned in `AGENTS.md` and `docs/architecture.md`, and `bun.lock`. It prints the remaining steps to run `bun run check`, commit, and push `main` and a matching `vX.Y.Z` tag. The release workflow verifies the version and runs lint, typecheck, coverage and e2e while it builds all six packages. The publish job publishes the five platform packages before `@steamfield/foreman`, with npm provenance. Each package needs an npm Trusted Publisher for `steamfield/foreman` and `release.yml`. The full procedure and recovery notes are in [AGENTS.md](AGENTS.md#releasing).
 
-`bun run build:npm` builds packages under `dist/npm/`; `bun run build --npm-host` builds only the host platform and main package. Inspect each generated package with `npm publish --dry-run --access public` from its directory. The main package is `dist/npm/foreman`; its manifest omits development dependencies and lifecycle scripts.
+`bun run build:npm` builds six packages under `dist/npm/`. The `bun run build --npm-host` command builds the host platform package and the main package. Inspect each generated package with `npm publish --dry-run --access public` from its directory. The main package is `dist/npm/foreman`. Its manifest omits development dependencies and lifecycle scripts.
 
 ## License
 

@@ -5,22 +5,24 @@ import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Schema } from "effect";
 import { expect, it } from "vitest";
+import targets from "../npm/targets.cjs";
 import { tempDir } from "./helpers/cli";
 
 const exec = promisify(execFile);
+const packageDirectories = [...targets.map(({ id }) => `foreman-${id}`), "foreman"];
+const packageNames = packageDirectories.map((name) => `@steamfield/${name}`);
+const packages = [...targets.map(({ id }) => id), "main"].map((id) => ({
+  name: id === "main" ? "@steamfield/foreman" : `@steamfield/foreman-${id}`,
+  version: "1.2.3",
+  filename: `${id}.tgz`,
+  integrity: `sha512-${id}`,
+}));
 
-it("packs all five release tarballs and records their exact artifact integrity", async () => {
+it("packs the platform tarballs before the main package and records their exact integrity", async () => {
   const root = await realpath(await tempDir());
   const packages = `${root}/packages`;
   const artifacts = `${root}/artifacts`;
-  const names = [
-    "foreman-darwin-arm64",
-    "foreman-darwin-x64",
-    "foreman-linux-x64",
-    "foreman-linux-arm64",
-    "foreman",
-  ];
-  for (const name of names) {
+  for (const name of packageDirectories) {
     await mkdir(`${packages}/${name}`, { recursive: true });
     await writeFile(
       `${packages}/${name}/package.json`,
@@ -46,12 +48,53 @@ it("packs all five release tarballs and records their exact artifact integrity",
       }),
     ),
   )(JSON.parse(await readFile(`${artifacts}/packages.json`, "utf8")));
-  expect(entries.map((entry) => entry.name)).toEqual(names.map((name) => `@steamfield/${name}`));
+  expect(entries.map((entry) => entry.name)).toEqual(packageNames);
+  expect(entries.slice(-2).map((entry) => entry.name)).toEqual([
+    "@steamfield/foreman-win32-x64",
+    "@steamfield/foreman",
+  ]);
   for (const entry of entries) {
     const bytes = await readFile(`${artifacts}/${entry.filename}`);
     expect(entry.version).toBe("1.2.3");
     expect(entry.integrity).toBe(`sha512-${createHash("sha512").update(bytes).digest("base64")}`);
   }
+});
+
+it.each([
+  ["missing", "Missing tarballs: win32-x64.tgz."],
+  ["extra", "Unexpected tarballs: unknown.tgz."],
+])("publish names %s tarballs before contacting npm", async (mode, message) => {
+  const root = await realpath(await tempDir());
+  await writeFile(`${root}/packages.json`, JSON.stringify(packages));
+  const filenames = packages.map(({ filename }) => filename);
+  const actual =
+    mode === "missing"
+      ? filenames.filter((name) => name !== "win32-x64.tgz")
+      : [...filenames, "unknown.tgz"];
+  await Promise.all(actual.map((filename) => writeFile(`${root}/${filename}`, "")));
+  await expect(
+    exec(process.execPath, [resolve("npm/release.cjs"), "publish", root], {
+      env: { PATH: root },
+    }),
+  ).rejects.toMatchObject({ code: 1, stdout: "", stderr: `release: ${message}\n` });
+});
+
+it("publish names unknown packages in the artifact manifest", async () => {
+  const root = await realpath(await tempDir());
+  const unknown = { name: "@steamfield/unknown", filename: "unknown.tgz" };
+  const entries = [...packages, { version: "1.2.3", integrity: "sha512-unknown", ...unknown }];
+  await writeFile(`${root}/packages.json`, JSON.stringify(entries));
+  await expect(
+    exec(process.execPath, [resolve("npm/release.cjs"), "publish", root], {
+      env: { PATH: root },
+    }),
+  ).rejects.toMatchObject({
+    code: 1,
+    stdout: "",
+    stderr:
+      "release: Release must contain every platform package followed by the main package. " +
+      `Expected ${packageNames.join(", ")}. Found ${[...packageNames, unknown.name].join(", ")}.\n`,
+  });
 });
 
 it.each([
@@ -74,16 +117,9 @@ it.each([
   await mkdir(`${root}/dist/npm`, { recursive: true });
   await symlink(root, `${root}/dist/release`);
   await symlink(resolve("npm"), `${root}/npm`);
-  const packages = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "main"].map(
-    (target) => ({
-      name: target === "main" ? "@steamfield/foreman" : `@steamfield/foreman-${target}`,
-      version: "1.2.3",
-      filename: `${target}.tgz`,
-      integrity: `sha512-${target}`,
-    }),
-  );
   await writeFile(`${root}/packages.json`, JSON.stringify(packages));
   for (const entry of packages) {
+    await writeFile(`${root}/${entry.filename}`, "");
     const directory = `${root}/dist/npm/${entry.name.split("/")[1]}`;
     await mkdir(directory);
     await writeFile(`${directory}/package.json`, JSON.stringify(entry));
@@ -219,7 +255,14 @@ if (args[0] === "view") {
     const mainPublish = calls.findIndex(
       (call) => call[0] === "publish" && call[1] === `${root}/dist/release/main.tgz`,
     );
-    for (const entry of packages.slice(0, 4))
+    expect(stdout.split("\n").slice(-5)).toEqual([
+      "Confirmed @steamfield/foreman-win32-x64@1.2.3",
+      "Publishing @steamfield/foreman@1.2.3",
+      "Waiting for the registry to show @steamfield/foreman@1.2.3",
+      "Confirmed @steamfield/foreman@1.2.3",
+      "",
+    ]);
+    for (const entry of packages.slice(0, -1))
       expect(calls.slice(0, mainPublish)).toContainEqual([
         "view",
         `${entry.name}@${entry.version}`,
@@ -238,8 +281,6 @@ if (args[0] === "view") {
   else if (mode === "unconfirmed")
     // Platform packages go out together and the main package waits for them to be visible.
     expect(published).toEqual(
-      ["darwin-x64", "linux-x64", "linux-arm64"].map(
-        (target) => `${root}/dist/release/${target}.tgz`,
-      ),
+      packages.slice(1, -1).map((entry) => `${root}/dist/release/${entry.filename}`),
     );
 });
