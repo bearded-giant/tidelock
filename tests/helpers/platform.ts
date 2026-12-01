@@ -3,16 +3,12 @@ import { symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
-import { Effect, type FileSystem, type PlatformError } from "effect";
+import { Effect } from "effect";
 import { platformFor } from "../../src/platform";
 
 export const testPlatform = platformFor(process.platform);
 
-// Accept the current worktree's synchronous lookup and the target branch's token-backed lookup.
-const endpointEffect = (
-  address: string | Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem>,
-) => (typeof address === "string" ? Effect.succeed(address) : address);
-export const daemonEndpoint = (home: string) => endpointEffect(testPlatform.daemonEndpoint(home));
+export const daemonEndpoint = (home: string) => testPlatform.daemonEndpoint(home);
 export const daemonEndpointPath = (home: string) =>
   Effect.runPromise(daemonEndpoint(home).pipe(Effect.provide(NodeFileSystem.layer)));
 
