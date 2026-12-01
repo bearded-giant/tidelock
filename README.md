@@ -8,6 +8,8 @@ The full guide is at [foreman.steamfield.io/docs](https://foreman.steamfield.io/
 
 ## How it works
 
+![Claude Code writes contracts, foreman dispatches them to Codex workers in separate worktrees, and the runs report back](docs/media/foreman.webp)
+
 Claude Code is the orchestrator and Codex or agy is the delegate. You ask Claude to hand a task to Codex or Gemini; Claude does the rest through foreman commands, and you can watch.
 
 | Term | Meaning |
