@@ -2,9 +2,16 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
-- Windows x64 builds, published as `@steamfield/foreman-win32-x64`.
+- Windows x64 support, published as `@steamfield/foreman-win32-x64`. `npm install --global @steamfield/foreman` works from PowerShell, cmd or Git Bash and needs Git for Windows. The daemon listens on a named pipe whose name is kept in `daemon.pipe` under the foreman home, the home defaults to `%USERPROFILE%\.foreman`, and npm's `.cmd` shims for Codex and agy are found through `PATHEXT`. `--setup` runs through `cmd.exe`, environment names match case-insensitively, `foreman doctor` reports home permissions as not checked, and `foreman update` prints the install command to run from a new shell because Windows can't replace a running executable. The printed continuation commands stay in sh syntax, so run them from Git Bash.
+
+### Changed
+
+- foreman finds the files a turn wrote by walking the worktree itself instead of running `find`, with the same pruned directories, on every platform.
+- The release workflow checks that every platform package already exists on npm before it builds or publishes anything, and names any package that needs its first manual publish.
 
 ## [0.5.1] - 2026-12-01
 
