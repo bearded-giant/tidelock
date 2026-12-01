@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Schema } from "effect";
@@ -10,14 +11,15 @@ import {
 import { commandResult } from "../src/core/process";
 import { WorktreeInvalid } from "../src/errors";
 import { RunName } from "../src/schemas/daemon";
+import { executableOnPath } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit");
 const fixture = Effect.fnUntraced(function* () {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
-  const repo = `${root}/repo`;
+  const repo = join(root, "repo");
   yield* fs.makeDirectory(repo);
-  const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
+  const realGit = executableOnPath("git");
   const git = (args: string[], cwd = repo) =>
     commandResult(ChildProcess.make(realGit, args, { cwd })).pipe(
       Effect.tap((result) => Effect.sync(() => expect(result.code, result.stderr).toBe(0))),
@@ -33,9 +35,9 @@ const fixture = Effect.fnUntraced(function* () {
     "-qm",
     "initial",
   ]);
-  const worktree = `${repo}/.claude/worktrees/unit`;
+  const worktree = join(repo, ".claude/worktrees/unit");
   const inject = Effect.fnUntraced(function* (body: string) {
-    yield* fs.writeFileString(`${root}/git`, `#!/bin/sh\n${body}\nexec '${realGit}' "$@"\n`, {
+    yield* fs.writeFileString(join(root, "git"), `#!/bin/sh\n${body}\nexec '${realGit}' "$@"\n`, {
       mode: 0o755,
     });
     const previous = process.env.PATH;
@@ -53,20 +55,23 @@ const fixture = Effect.fnUntraced(function* () {
   return { fs, root, repo, worktree, realGit, git, inject };
 });
 
-it.live("failed worktree add preserves a racing foreign worktree and its dirty files", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture();
-    yield* f.inject(`if [ "$1" = worktree ] && [ "$2" = add ]; then
+// Intercepts git worktree add with a POSIX shell shim.
+it.live.skipIf(process.platform === "win32")(
+  "failed worktree add preserves a racing foreign worktree and its dirty files",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      yield* f.inject(`if [ "$1" = worktree ] && [ "$2" = add ]; then
   '${f.realGit}' -C '${f.repo}' worktree add -qb foreign '${f.worktree}'
   printf keep > '${f.worktree}/foreign.txt'
 fi`);
-    yield* createWorktree(f.repo, name).pipe(Effect.flip);
-    expect(yield* f.fs.readFileString(`${f.worktree}/foreign.txt`)).toBe("keep");
-    expect((yield* f.git(["branch", "--list", "foreman/unit"])).stdout).toBe("");
-    expect((yield* f.git(["symbolic-ref", "--short", "HEAD"], f.worktree)).stdout.trim()).toBe(
-      "foreign",
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
+      yield* createWorktree(f.repo, name).pipe(Effect.flip);
+      expect(yield* f.fs.readFileString(join(f.worktree, "foreign.txt"))).toBe("keep");
+      expect((yield* f.git(["branch", "--list", "foreman/unit"])).stdout).toBe("");
+      expect((yield* f.git(["symbolic-ref", "--short", "HEAD"], f.worktree)).stdout.trim()).toBe(
+        "foreign",
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.live.each(["dirty", "committed", "branch", "replacement"] as const)(
@@ -75,7 +80,7 @@ it.live.each(["dirty", "committed", "branch", "replacement"] as const)(
     Effect.gen(function* () {
       const f = yield* fixture();
       const created = yield* createWorktree(f.repo, name);
-      if (kind === "dirty") yield* f.fs.writeFileString(`${f.worktree}/work.txt`, "keep");
+      if (kind === "dirty") yield* f.fs.writeFileString(join(f.worktree, "work.txt"), "keep");
       if (kind === "committed")
         yield* f.git(
           [
@@ -101,11 +106,12 @@ it.live.each(["dirty", "committed", "branch", "replacement"] as const)(
       expect(yield* f.fs.exists(f.worktree)).toBe(true);
       expect((yield* f.git(["rev-parse", "refs/heads/foreman/unit"])).stdout).toBe(before);
       if (kind === "dirty")
-        expect(yield* f.fs.readFileString(`${f.worktree}/work.txt`)).toBe("keep");
+        expect(yield* f.fs.readFileString(join(f.worktree, "work.txt"))).toBe("keep");
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.live(
+// Intercepts git worktree remove with a POSIX shell shim.
+it.live.skipIf(process.platform === "win32")(
   "rollback uses the original branch OID when a concurrent commit arrives during removal",
   () =>
     Effect.gen(function* () {

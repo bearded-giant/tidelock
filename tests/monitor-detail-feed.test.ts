@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import {
@@ -31,6 +32,7 @@ import {
   type RunRecord,
 } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
+import { daemonEndpoint, testPlatform, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("saved");
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
@@ -77,9 +79,9 @@ const platform = Layer.mergeAll(
 const fixture = Effect.fnUntraced(function* () {
   const fs = yield* FileSystem.FileSystem;
   const home = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-det-" }),
+    yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-det-" }),
   );
-  const dir = `${home}/runs/${name}`;
+  const dir = join(home, `runs/${name}`);
   yield* fs.makeDirectory(dir, { recursive: true });
   yield* Store.writeRun(dir, record);
   const requests = yield* Queue.unbounded<DaemonRequestBody>();
@@ -103,7 +105,7 @@ const fixture = Effect.fnUntraced(function* () {
   const launch = Effect.gen(function* () {
     const scope = yield* Scope.make();
     yield* Effect.addFinalizer((exit) => Scope.close(scope, exit));
-    const listener = yield* NodeSocketServer.make({ path: `${home}/foreman.sock` }).pipe(
+    const listener = yield* NodeSocketServer.make({ path: yield* daemonEndpoint(home) }).pipe(
       Scope.provide(scope),
     );
     const serving = yield* listener
@@ -215,7 +217,13 @@ const fixture = Effect.fnUntraced(function* () {
     return {
       stop: Scope.close(scope, Exit.void).pipe(
         Effect.andThen(Fiber.await(serving)),
-        Effect.andThen(fs.remove(`${home}/foreman.sock`, { force: true })),
+        Effect.andThen(
+          testPlatform.endpointIsFile
+            ? daemonEndpoint(home).pipe(
+                Effect.flatMap((address) => fs.remove(address, { force: true })),
+              )
+            : Effect.void,
+        ),
       ),
     };
   });
@@ -329,7 +337,7 @@ it.effect.each(["Live", "Saved"] as const)(
         event: { _tag: "Other" as const, method: "test" },
       }));
       yield* f.fs.writeFileString(
-        `${f.dir}/events.jsonl`,
+        join(f.dir, "events.jsonl"),
         `${events
           .map((event) => Schema.encodeSync(Schema.fromJsonString(RunEvent))(event))
           .join("\n")}\n`,
@@ -394,8 +402,11 @@ it.effect(
       }
       yield* feed.waiting(SAVED_PROBE_MS);
       assert.strictEqual(yield* Queue.size(feed.values), 0);
-      assert.isFalse(yield* f.fs.exists(`${f.home}/foreman.sock`));
-      assert.deepStrictEqual((yield* f.fs.readDirectory(f.home)).sort(), ["runs"]);
+      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+      assert.deepStrictEqual(
+        (yield* f.fs.readDirectory(f.home)).sort(),
+        testPlatform.endpointIsFile ? ["runs"] : ["daemon.pipe", "runs"],
+      );
       yield* f.fs.remove(f.dir, { recursive: true });
       yield* TestClock.adjust(SAVED_PROBE_MS);
       assert.strictEqual((yield* feed.next)._tag, "Archived");
@@ -409,7 +420,10 @@ it.effect(
     Effect.gen(function* () {
       const f = yield* fixture();
       f.configure({ build: "old" });
-      yield* f.fs.writeFileString(`${f.home}/daemon.lock`, JSON.stringify({ pid: process.pid }));
+      yield* f.fs.writeFileString(
+        join(f.home, "daemon.lock"),
+        JSON.stringify({ pid: process.pid }),
+      );
       const server = yield* f.launch;
       const feed = yield* f.feed;
       const saved = yield* feed.next;
@@ -425,7 +439,7 @@ it.effect(
       assert.strictEqual(yield* Queue.size(feed.values), 0);
       f.configure({ build: "test", mode: "normal", pid: process.pid + 1 });
       yield* f.fs.writeFileString(
-        `${f.home}/daemon.lock`,
+        join(f.home, "daemon.lock"),
         JSON.stringify({ pid: process.pid + 1 }),
       );
       yield* TestClock.adjust(SAVED_PROBE_MS);
@@ -446,7 +460,7 @@ it.effect.each([
   Effect.gen(function* () {
     const f = yield* fixture();
     f.configure({ mode });
-    yield* f.fs.writeFileString(`${f.home}/daemon.lock`, JSON.stringify({ pid: process.pid }));
+    yield* f.fs.writeFileString(join(f.home, "daemon.lock"), JSON.stringify({ pid: process.pid }));
     const server = yield* f.launch;
     const feed = yield* f.feed;
     const failed = yield* feed.next;
@@ -519,7 +533,7 @@ it.effect("archives a daemon not-found response even while disk data remains", (
     const server = yield* f.launch;
     const feed = yield* f.feed;
     assert.strictEqual((yield* feed.next)._tag, "Archived");
-    assert.isTrue(yield* f.fs.exists(`${f.dir}/run.json`));
+    assert.isTrue(yield* f.fs.exists(join(f.dir, "run.json")));
     yield* Fiber.interrupt(feed.fiber);
     yield* server.stop;
     yield* f.checkRequests;
@@ -545,7 +559,7 @@ it.effect.each(["Saved", "Live"] as const)(
         ...record,
         createdAt: DateTime.makeUnsafe("2026-11-16T12:01:00Z"),
       });
-      yield* f.fs.remove(`${f.dir}/events.jsonl`);
+      yield* f.fs.remove(join(f.dir, "events.jsonl"));
       const replacement = yield* f.append;
       if (kind === "Live") yield* f.bump;
       else yield* TestClock.adjust(SAVED_PROBE_MS);

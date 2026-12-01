@@ -2,11 +2,12 @@
 // experience"): what Claude sees through the CLI. Routing errors name the input, the reason and
 // the fix, exit 2 before any daemon is contacted, and carry candidates in --json; `foreman
 // models` lists both catalogs; `foreman doctor` reports each provider.
-import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { errorTable } from "../src/errors";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
+import { fixtureExecutable, testPath } from "./helpers/platform";
 
 const AGY_VERSION = "1.5.14";
 
@@ -73,29 +74,25 @@ async function setup(options: { agy?: boolean } = {}) {
   );
   const agy = join(bin, "agy");
   if (options.agy !== false) {
-    const listing = AGY_MODELS.map(([id, name]) => `${id}\\t${name}`).join("\\n");
+    const listing = AGY_MODELS.map(([id, name]) => `${id}\t${name}`).join("\n");
     await writeFile(
       agy,
-      [
-        "#!/bin/sh",
-        `echo "$1" >> ${JSON.stringify(calls)}`,
-        'case "$1" in',
-        `  --version) echo ${AGY_VERSION} ;;`,
-        `  models) printf 'Fetching models...\\n${listing}\\n' ;;`,
-        "  *) exit 2 ;;",
-        "esac",
-        "",
-      ].join("\n"),
+      String.raw`#!${process.execPath}
+require("node:fs").appendFileSync(${JSON.stringify(calls)}, process.argv[2] + "\n");
+if (process.argv[2] === "--version") console.log(${JSON.stringify(AGY_VERSION)});
+else if (process.argv[2] === "models") console.log(${JSON.stringify(`Fetching models...\n${listing}`)});
+else process.exit(2);
+`,
+      { mode: 0o755 },
     );
-    await chmod(agy, 0o755);
   }
   const contract = join(home, "contract.md");
   await writeFile(contract, "Work");
   const env = {
     FOREMAN_HOME: foremanHome,
     CODEX_HOME: codexHome,
-    AGY_BIN: options.agy === false ? "agy" : agy,
-    PATH: `${bin}:/usr/bin:/bin`,
+    AGY_BIN: options.agy === false ? "agy" : fixtureExecutable(bin, agy),
+    PATH: testPath(`${bin}:/usr/bin:/bin`),
   };
   const run = (args: readonly string[]) => runCli(args, { home, env });
   const start = (model: readonly string[], json = true) =>

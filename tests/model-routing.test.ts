@@ -1,7 +1,7 @@
 // Model routing rules and their errors (docs/rfcs/0002-providers.md "Model routing and its
 // errors") against fixture catalogs, near-miss ranking, the refresh-once rule, and `foreman
 // models` in both output formats.
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -12,6 +12,7 @@ import type { CodexCatalog } from "../src/providers/codex/catalog";
 import { type ModelCatalogs, type ModelRequest, resolveModel } from "../src/providers/routing";
 import { type NearMissOption, nearMisses } from "../src/providers/routing-errors";
 import { runCli, tempDir } from "./helpers/cli";
+import { fixtureExecutable } from "./helpers/platform";
 
 const FETCHED_AT = "2026-11-22T00:00:00.000Z";
 const HOUR = 60 * 60 * 1000;
@@ -522,24 +523,23 @@ describe("foreman models", () => {
         }),
       );
     if (options.agy) {
-      const listing =
-        "gemini-4-neon-low\\tLow\\ngemini-4-neon-high\\tHigh\\nclaude-opus-5-5\\tOpus";
-      const script = [
-        "#!/bin/sh",
-        'case "$1" in',
-        "  --version) echo 1.5.14 ;;",
-        `  models) printf '${listing}\\n' ;;`,
-        "  *) exit 2 ;;",
-        "esac",
-        "",
-      ].join("\n");
-      await writeFile(join(bin, "agy"), script);
-      await chmod(join(bin, "agy"), 0o755);
+      const script = join(bin, "agy");
+      await writeFile(
+        script,
+        String.raw`#!${process.execPath}
+if (process.argv[2] === "--version") console.log("1.5.14");
+else if (process.argv[2] === "models") {
+  console.log("gemini-4-neon-low\tLow\ngemini-4-neon-high\tHigh\nclaude-opus-5-5\tOpus");
+} else process.exit(2);
+`,
+        { mode: 0o755 },
+      );
+      fixtureExecutable(bin, script);
     }
     const env = {
       FOREMAN_HOME: join(home, "foreman"),
       CODEX_HOME: codexHome,
-      PATH: `${bin}:/usr/bin:/bin`,
+      PATH: bin,
     };
     return (args: readonly string[]) => runCli(["models", ...args], { home, env });
   }

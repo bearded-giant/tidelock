@@ -7,6 +7,7 @@ import { Schema } from "effect";
 import { expect, it } from "vitest";
 import targets from "../npm/targets.cjs";
 import { tempDir } from "./helpers/cli";
+import { systemEnvironment, testPath } from "./helpers/platform";
 
 const exec = promisify(execFile);
 const packageDirectories = [...targets.map(({ id }) => `foreman-${id}`), "foreman"];
@@ -18,47 +19,52 @@ const packages = [...targets.map(({ id }) => id), "main"].map((id) => ({
   integrity: `sha512-${id}`,
 }));
 
-it("packs the platform tarballs before the main package and records their exact integrity", async () => {
-  const root = await realpath(await tempDir());
-  const packages = `${root}/packages`;
-  const artifacts = `${root}/artifacts`;
-  for (const name of packageDirectories) {
-    await mkdir(`${packages}/${name}`, { recursive: true });
-    await writeFile(
-      `${packages}/${name}/package.json`,
-      JSON.stringify({ name: `@steamfield/${name}`, version: "1.2.3" }),
-    );
-    await writeFile(`${packages}/${name}/LICENSE`, "Test fixture");
-  }
-  await exec(process.execPath, [resolve("npm/release.cjs"), "pack", packages, artifacts], {
-    env: {
-      HOME: root,
-      PATH: process.env.PATH,
-      npm_config_offline: "true",
-      npm_config_cache: `${root}/cache`,
-    },
-  });
-  const entries = Schema.decodeUnknownSync(
-    Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        version: Schema.String,
-        filename: Schema.String,
-        integrity: Schema.String,
-      }),
-    ),
-  )(JSON.parse(await readFile(`${artifacts}/packages.json`, "utf8")));
-  expect(entries.map((entry) => entry.name)).toEqual(packageNames);
-  expect(entries.slice(-2).map((entry) => entry.name)).toEqual([
-    "@steamfield/foreman-win32-x64",
-    "@steamfield/foreman",
-  ]);
-  for (const entry of entries) {
-    const bytes = await readFile(`${artifacts}/${entry.filename}`);
-    expect(entry.version).toBe("1.2.3");
-    expect(entry.integrity).toBe(`sha512-${createHash("sha512").update(bytes).digest("base64")}`);
-  }
-});
+// The POSIX release runner executes npm directly via its shebang.
+it.skipIf(process.platform === "win32")(
+  "packs the platform tarballs before the main package and records their exact integrity",
+  async () => {
+    const root = await realpath(await tempDir());
+    const packages = `${root}/packages`;
+    const artifacts = `${root}/artifacts`;
+    for (const name of packageDirectories) {
+      await mkdir(`${packages}/${name}`, { recursive: true });
+      await writeFile(
+        `${packages}/${name}/package.json`,
+        JSON.stringify({ name: `@steamfield/${name}`, version: "1.2.3" }),
+      );
+      await writeFile(`${packages}/${name}/LICENSE`, "Test fixture");
+    }
+    await exec(process.execPath, [resolve("npm/release.cjs"), "pack", packages, artifacts], {
+      env: {
+        HOME: root,
+        ...systemEnvironment(),
+        PATH: testPath(process.env.PATH ?? ""),
+        npm_config_offline: "true",
+        npm_config_cache: `${root}/cache`,
+      },
+    });
+    const entries = Schema.decodeUnknownSync(
+      Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          version: Schema.String,
+          filename: Schema.String,
+          integrity: Schema.String,
+        }),
+      ),
+    )(JSON.parse(await readFile(`${artifacts}/packages.json`, "utf8")));
+    expect(entries.map((entry) => entry.name)).toEqual(packageNames);
+    expect(entries.slice(-2).map((entry) => entry.name)).toEqual([
+      "@steamfield/foreman-win32-x64",
+      "@steamfield/foreman",
+    ]);
+    for (const entry of entries) {
+      const bytes = await readFile(`${artifacts}/${entry.filename}`);
+      expect(entry.version).toBe("1.2.3");
+      expect(entry.integrity).toBe(`sha512-${createHash("sha512").update(bytes).digest("base64")}`);
+    }
+  },
+);
 
 it.each([
   ["missing", "Missing tarballs: win32-x64.tgz."],
@@ -97,20 +103,23 @@ it("publish names unknown packages in the artifact manifest", async () => {
   });
 });
 
-it.each([
-  "partial",
-  "complete",
-  "mismatch",
-  "registry-error",
-  "publish-fails",
-  "unconfirmed",
-  "lagging",
-  "conflict",
-  "main-unconfirmed",
-  "hang",
-  "flaky",
-  "denied",
-])("release publishing handles %s without publishing main prematurely", async (mode) => {
+// The POSIX release runner executes a shebang npm fixture and uses /bin/bash.
+it
+  .skipIf(process.platform === "win32")
+  .each([
+    "partial",
+    "complete",
+    "mismatch",
+    "registry-error",
+    "publish-fails",
+    "unconfirmed",
+    "lagging",
+    "conflict",
+    "main-unconfirmed",
+    "hang",
+    "flaky",
+    "denied",
+  ])("release publishing handles %s without publishing main prematurely", async (mode) => {
   const root = await realpath(await tempDir());
   const bin = `${root}/bin`;
   await mkdir(bin);

@@ -1,9 +1,11 @@
+import { join } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import { DateTime, Effect, FileSystem, Layer, Schema } from "effect";
 import { CONTRACT_BYTE_LIMIT, diskDetail } from "../src/core/runs/disk-detail";
 import * as Store from "../src/core/runs/store";
 import { DaemonResult, QuestionId, RunName, type RunRecord } from "../src/schemas/daemon";
+import { testTempRoot } from "./helpers/platform";
 
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
 const later = DateTime.makeUnsafe("2026-11-16T12:01:00Z");
@@ -35,8 +37,11 @@ const record: RunRecord = {
 };
 const fixture = Effect.fnUntraced(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-detail-" });
-  const dir = `${home}/runs/${name}`;
+  const home = yield* fs.makeTempDirectoryScoped({
+    directory: testTempRoot(),
+    prefix: "fm-detail-",
+  });
+  const dir = join(home, `runs/${name}`);
   yield* fs.makeDirectory(dir, { recursive: true });
   yield* Store.writeRun(dir, record);
   return { fs, home, dir };
@@ -131,7 +136,7 @@ it.effect.each([
   ({ text, expected, truncated }) =>
     Effect.gen(function* () {
       const f = yield* fixture();
-      yield* f.fs.writeFileString(`${f.dir}/contract.md`, text);
+      yield* f.fs.writeFileString(join(f.dir, "contract.md"), text);
       const detail = yield* diskDetail(f.home, name);
       assert.strictEqual(detail?.contract, expected);
       assert.strictEqual(detail?.contractTruncated, truncated);
@@ -153,7 +158,7 @@ it.effect(
         exitCode: 1,
         outputTail: "failed",
       });
-      const before = yield* f.fs.readFileString(`${f.dir}/run.json`);
+      const before = yield* f.fs.readFileString(join(f.dir, "run.json"));
       const detail = yield* diskDetail(f.home, name);
       assert.deepStrictEqual(detail?.handoff, { turn: 2, text: "latest" });
       assert.deepStrictEqual(detail?.digest.commands, {
@@ -174,7 +179,7 @@ it.effect(
         updatedAt: later,
       });
       assert.deepStrictEqual(yield* diskDetail(f.home, name), detail);
-      assert.strictEqual(yield* f.fs.readFileString(`${f.dir}/run.json`), before);
+      assert.strictEqual(yield* f.fs.readFileString(join(f.dir, "run.json")), before);
       assert.deepStrictEqual((yield* f.fs.readDirectory(f.home)).sort(), ["runs"]);
       // Only filesystem and path services are supplied: spawning would fail this read.
     }).pipe(Effect.provide(platform)),
@@ -183,7 +188,7 @@ it.effect(
 it.effect("returns null for a missing run without creating its home", () =>
   Effect.gen(function* () {
     const f = yield* fixture();
-    const home = `${f.home}/absent`;
+    const home = join(f.home, "absent");
     assert.strictEqual(yield* diskDetail(home, name), null);
     assert.isFalse(yield* f.fs.exists(home));
   }).pipe(Effect.provide(platform)),

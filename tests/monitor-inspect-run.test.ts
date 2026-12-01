@@ -15,6 +15,7 @@ import type { MonitorApp } from "../src/tui/screen";
 import { eventsPlatform } from "./helpers/events";
 import { defaults, detail, detailLive, live, now, run } from "./helpers/monitor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
+import { fixtureExecutable, systemEnvironment, testPlatform } from "./helpers/platform";
 
 const InspectionApp: typeof MonitorApp = (props) => {
   useInput((input, key) => props.onKey(key.return ? "enter" : input));
@@ -214,7 +215,8 @@ it.effect.each(["success", "failure", "nonzero"] as const)(
             filename = file;
             order.push("run");
             expect(yield* fs.readFileString(file)).toBe("whole diff\n");
-            expect((yield* Effect.promise(() => stat(file))).mode & 0o777).toBe(0o600);
+            if (testPlatform.enforcesModes)
+              expect((yield* Effect.promise(() => stat(file))).mode & 0o777).toBe(0o600);
             if (kind === "failure") return yield* Effect.fail(new Error("pager unavailable"));
             return kind === "nonzero" ? 2 : 0;
           }),
@@ -246,25 +248,34 @@ it.effect.each(["success", "failure", "nonzero"] as const)(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 it.effect.each([true, false])(
-  "runs configured PAGER or less -R with inherited stdio (configured=%s)",
+  "runs configured or default PAGER with inherited stdio (configured=%s)",
   (configured) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "fm-pager-test-" });
       const file = `${dir}/diff with spaces`;
       yield* fs.writeFileString(file, "diff");
-      yield* fs.writeFileString(`${dir}/pager`, '#!/bin/sh\nprintf "%s\\n" "$@" > "$2"\n', {
-        mode: 0o700,
-      });
-      yield* fs.writeFileString(`${dir}/less`, '#!/bin/sh\nprintf "%s\\n" "$@" > "$2"\n', {
-        mode: 0o700,
-      });
+      const defaultPager = process.platform === "win32" ? "more" : "less";
+      for (const name of ["pager", defaultPager]) {
+        const script = `${dir}/${name}`;
+        yield* fs.writeFileString(
+          script,
+          String.raw`#!${process.execPath}
+require("node:fs").writeFileSync(process.argv.at(-1), process.argv.slice(2).join("\n") + "\n");
+`,
+          { mode: 0o700 },
+        );
+        fixtureExecutable(dir, script);
+      }
       const runner = yield* makePagerRunner({
+        ...systemEnvironment(),
         PATH: dir,
         ...(configured ? { PAGER: "pager 'two words'" } : {}),
       });
       expect(yield* runner(file)).toBe(0);
-      expect(yield* fs.readFileString(file)).toBe(`${configured ? "two words" : "-R"}\n${file}\n`);
+      const defaultFlags = process.platform === "win32" ? [] : ["-R"];
+      const flags = configured ? ["two words"] : defaultFlags;
+      expect(yield* fs.readFileString(file)).toBe([...flags, file, ""].join("\n"));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

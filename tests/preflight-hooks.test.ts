@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { assert, expect, it } from "@effect/vitest";
@@ -15,6 +15,7 @@ import {
   repoHooks,
   untrustedHooks,
 } from "./fixtures/fake-app-server/scenarios";
+import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 const setup = Effect.fnUntraced(function* () {
@@ -22,26 +23,27 @@ const setup = Effect.fnUntraced(function* () {
   const main = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
   const git = yield* commandResult(ChildProcess.make("git", ["init", "-q", main]));
   expect(git.code).toBe(0);
-  yield* fs.makeDirectory(`${main}/.codex`);
-  const file = `${main}/.codex/hooks.json`;
+  yield* fs.makeDirectory(join(main, ".codex"));
+  const file = join(main, ".codex/hooks.json");
   yield* fs.writeFileString(
     file,
     JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] } }),
   );
   const connect = Effect.fnUntraced(function* (scenario: Scenario) {
-    const log = `${main}/requests.jsonl`;
+    const log = join(main, "requests.jsonl");
     yield* fs.writeFileString(log, "");
     yield* fs.writeFileString(
-      `${main}/scenario.json`,
+      join(main, "scenario.json"),
       Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario),
     );
     const connection = yield* openConnection({
-      codexBin: fake,
+      codexBin: fixtureExecutable(main, fake),
       version: "test",
       stderr: () => Effect.void,
       env: {
-        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-        FAKE_APP_SERVER_SCENARIO: `${main}/scenario.json`,
+        ...systemEnvironment(),
+        PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+        FAKE_APP_SERVER_SCENARIO: join(main, "scenario.json"),
         FAKE_APP_SERVER_LOG: log,
       },
     });
@@ -97,7 +99,9 @@ it.live("refuses missing project hooks, as returned for an untrusted project", (
     const { connection } = yield* f.connect(missingProjectHooks(f.main));
     const error = yield* Effect.flip(checkHookTrust(connection, f.main, f.main));
     assert.instanceOf(error, RepoHooksUntrusted);
-    expect(error.detail).toContain(`Codex loaded no project hooks from ${f.file}.`);
+    expect(error.detail).toContain(
+      `Codex loaded no project hooks from ${f.main}/.codex/hooks.json.`,
+    );
     expect(error.detail).toContain(`Open Codex in ${f.main}, run /hooks`);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -138,17 +142,20 @@ it.live("refuses hooks/list errors even with trusted project hooks", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.live("fails closed on a dangling hooks symlink and on an unavailable hooks/list", () =>
-  Effect.gen(function* () {
-    const f = yield* setup();
-    yield* f.fs.remove(f.file);
-    yield* f.fs.symlink(`${f.main}/missing`, f.file);
-    const { connection } = yield* f.connect({ rules: [] });
-    expect(yield* Effect.flip(checkHookTrust(connection, f.main, f.main))).toMatchObject({
-      _tag: "CodexRpcError",
-      code: -32601,
-    });
-  }).pipe(Effect.provide(NodeServices.layer)),
+// Creates a dangling file symlink, which requires Windows privileges.
+it.live.skipIf(process.platform === "win32")(
+  "fails closed on a dangling hooks symlink and on an unavailable hooks/list",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* setup();
+      yield* f.fs.remove(f.file);
+      yield* f.fs.symlink(join(f.main, "missing"), f.file);
+      const { connection } = yield* f.connect({ rules: [] });
+      expect(yield* Effect.flip(checkHookTrust(connection, f.main, f.main))).toMatchObject({
+        _tag: "CodexRpcError",
+        code: -32601,
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.live(
@@ -156,7 +163,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const f = yield* setup();
-      const cwd = `${f.main}/work/unit`;
+      const cwd = join(f.main, "work/unit");
       const { connection } = yield* f.connect({
         rules: [
           {

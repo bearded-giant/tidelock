@@ -4,6 +4,7 @@ import { Effect, FileSystem, type Path, type Scope } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { AgyUnavailable } from "../../src/errors";
 import { parseAgyModels, readAgyCatalog } from "../../src/providers/agy/catalog";
+import { fixtureExecutable, systemEnvironment } from "../helpers/platform";
 
 const AGY_MODELS_OUTPUT = `Fetching available models...
 gemini-4-neon-high\tGemini 4 Neon (High)
@@ -81,21 +82,25 @@ const fakeAgy = Effect.fnUntraced(function* (version = "1.5.14", failModels = fa
   yield* fs.writeFileString(`${dir}/calls`, "");
   yield* fs.writeFileString(
     script,
-    `#!/bin/sh
-case "$1" in
-  --version) cat "${dir}/version" ;;
-  models)
-    echo x >> "${dir}/calls"
-    ${failModels ? 'echo "not signed in" >&2; exit 3' : `cat "${dir}/models"`} ;;
-esac
+    String.raw`#!${process.execPath}
+const { appendFileSync, readFileSync } = require("node:fs");
+if (process.argv[2] === "--version") process.stdout.write(readFileSync(${JSON.stringify(`${dir}/version`)}));
+if (process.argv[2] === "models") {
+  appendFileSync(${JSON.stringify(`${dir}/calls`)}, "x\n");
+  if (${failModels}) {
+    console.error("not signed in");
+    process.exit(3);
+  }
+  process.stdout.write(readFileSync(${JSON.stringify(`${dir}/models`)}));
+}
 `,
     { mode: 0o755 },
   );
   const calls = () =>
     fs.readFileString(`${dir}/calls`).pipe(Effect.map((t) => t.split("\n").length - 1));
   const options = (overrides: { now?: number; refresh?: boolean } = {}) => ({
-    agyBin: script,
-    env: { PATH: "/usr/bin:/bin" },
+    agyBin: fixtureExecutable(dir, script),
+    env: { ...systemEnvironment(), PATH: "/usr/bin:/bin" },
     home: `${dir}/home`,
     now: overrides.now ?? NOW,
     refresh: overrides.refresh ?? false,

@@ -7,6 +7,7 @@ import { call, probe } from "../src/daemon/client";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { Host } from "../src/services/host";
+import { daemonEndpoint, testPlatform, testTempRoot } from "./helpers/platform";
 
 const platform = Layer.mergeAll(
   NodeServices.layer,
@@ -27,7 +28,7 @@ const platform = Layer.mergeAll(
 
 const start = Effect.fnUntraced(function* (old = false) {
   const fs = yield* FileSystem.FileSystem;
-  const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-act-" });
+  const home = yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-act-" });
   const scope = yield* Scope.make();
   yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
   const host = yield* Host;
@@ -52,29 +53,42 @@ const start = Effect.fnUntraced(function* (old = false) {
 it.effect("acting without a daemon creates neither a socket nor a daemon owner", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-absent-" });
+    const home = yield* fs.makeTempDirectoryScoped({
+      directory: testTempRoot(),
+      prefix: "fm-absent-",
+    });
     const error = yield* openActing(home).pipe(Effect.flip);
     assert(error._tag === "DaemonUnavailable");
     expect(error.detail).toContain("foreman status <name>");
-    expect(yield* fs.readDirectory(home)).toEqual([]);
+    expect(yield* fs.readDirectory(home)).toEqual(
+      testPlatform.endpointIsFile ? [] : ["daemon.pipe"],
+    );
   }).pipe(Effect.provide(platform)),
 );
 
-it.effect("acting against a refused socket does not replace or remove it", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const home = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-refused-" });
-    const scope = yield* Scope.make();
-    yield* NodeSocketServer.make({ path: `${home}/foreman.sock` }).pipe(Scope.provide(scope));
-    yield* Scope.close(scope, Exit.void);
-    // A stale path can also be left by a failed daemon startup.
-    yield* fs.writeFileString(`${home}/foreman.sock`, "stale");
-    const error = yield* openActing(home).pipe(Effect.flip);
-    assert(error._tag === "DaemonUnavailable");
-    expect(error.detail).toContain("foreman status <name>");
-    expect(yield* fs.readFileString(`${home}/foreman.sock`)).toBe("stale");
-    expect(yield* fs.readDirectory(home)).toEqual(["foreman.sock"]);
-  }).pipe(Effect.provide(platform)),
+// Replaces a closed Unix socket with a stale on-disk entry.
+it.effect.skipIf(process.platform === "win32")(
+  "acting against a refused socket does not replace or remove it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-refused-",
+      });
+      const scope = yield* Scope.make();
+      yield* NodeSocketServer.make({ path: yield* daemonEndpoint(home) }).pipe(
+        Scope.provide(scope),
+      );
+      yield* Scope.close(scope, Exit.void);
+      // A stale path can also be left by a failed daemon startup.
+      yield* fs.writeFileString(`${home}/foreman.sock`, "stale");
+      const error = yield* openActing(home).pipe(Effect.flip);
+      assert(error._tag === "DaemonUnavailable");
+      expect(error.detail).toContain("foreman status <name>");
+      expect(yield* fs.readFileString(`${home}/foreman.sock`)).toBe("stale");
+      expect(yield* fs.readDirectory(home)).toEqual(["foreman.sock"]);
+    }).pipe(Effect.provide(platform)),
 );
 
 it.effect("acting refuses another build and leaves the original daemon running", () =>

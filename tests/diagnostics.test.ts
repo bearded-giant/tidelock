@@ -74,7 +74,11 @@ describe("actionable CLI diagnostics", () => {
         const result = await runCli([...args, ...(json ? ["--json"] : [])], { env: quiet });
         expect(result.status).toBe(2);
         expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(file);
+        expect(
+          json
+            ? Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail
+            : result.stderr,
+        ).toContain(JSON.stringify(file));
         expect(result.stderr).toContain("Create the file or correct its path");
         expect(result.stderr).not.toContain("worktree");
         if (json)
@@ -85,7 +89,8 @@ describe("actionable CLI diagnostics", () => {
     },
   );
 
-  it.each(["contract", "steer", "followup", "answer"])(
+  // Uses chmod to deny file reads.
+  it.skipIf(process.platform === "win32").each(["contract", "steer", "followup", "answer"])(
     "names an unreadable %s file without exposing its contents",
     async (kind) => {
       const home = await tempDir();
@@ -101,7 +106,11 @@ describe("actionable CLI diagnostics", () => {
         const result = await runCli([...args, ...(json ? ["--json"] : [])], { env: quiet });
         expect(result.status).toBe(6);
         expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(file);
+        expect(
+          json
+            ? Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail
+            : result.stderr,
+        ).toContain(JSON.stringify(file));
         expect(result.stderr).toContain("Grant read access or choose another file");
         expect(result.stderr).not.toContain("PRIVATE_FILE_CONTENT");
         if (json) Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr));
@@ -128,7 +137,11 @@ describe("actionable CLI diagnostics", () => {
       const result = await runCli(["status", ...(json ? ["--json"] : [])], { home, env: quiet });
       expect(result.status).toBe(3);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toContain(file);
+      expect(
+        json
+          ? Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr)).error.detail
+          : result.stderr,
+      ).toContain(JSON.stringify(file));
       expect(result.stderr).toContain(diagnosis);
       expect(result.stderr).not.toContain("PRIVATE_CONFIG_CONTENT");
       expect(result.stderr).not.toContain("sk-private-config-key");

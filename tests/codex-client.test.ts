@@ -18,6 +18,7 @@ import {
   interruptedTurn,
   successfulTurn,
 } from "./fixtures/fake-app-server/scenarios";
+import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 const Message = Schema.Struct({
@@ -43,9 +44,10 @@ const setup = Effect.fnUntraced(function* (
   const log = join(dir, "received.jsonl");
   yield* fs.writeFileString(script, Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario));
   const connection = yield* openConnection({
-    codexBin: fake,
+    codexBin: fixtureExecutable(dir, fake),
     env: {
-      PATH: dirname(process.execPath),
+      ...systemEnvironment(),
+      PATH: testPath(dirname(process.execPath)),
       FAKE_APP_SERVER_SCENARIO: script,
       FAKE_APP_SERVER_LOG: log,
     },
@@ -692,9 +694,19 @@ describe("protocol fingerprint", () => {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped();
       const executable = join(dir, "codex-version");
-      yield* fs.writeFileString(executable, "#!/bin/sh\nprintf 'codex-cli 0.166.0\\n'\nexit 23\n");
+      yield* fs.writeFileString(
+        executable,
+        `#!${process.execPath}\nconsole.log("codex-cli 0.166.0"); process.exit(23);\n`,
+      );
       yield* fs.chmod(executable, 0o755);
-      expect(yield* Effect.flip(codexVersion(executable, { PATH: "/bin" }))).toMatchObject({
+      expect(
+        yield* Effect.flip(
+          codexVersion(fixtureExecutable(dir, executable), {
+            ...systemEnvironment(),
+            PATH: testPath("/bin"),
+          }),
+        ),
+      ).toMatchObject({
         _tag: "CodexUnavailable",
         detail: "Codex version exited with code 23",
       });

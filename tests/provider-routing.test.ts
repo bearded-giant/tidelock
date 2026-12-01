@@ -1,7 +1,7 @@
 // Model routing through the CLI (docs/rfcs/0002-providers.md "Model routing and its errors"):
 // the routed start sent to the daemon, refusals before it is contacted, and the outdated-daemon
 // refusal. The rules themselves are in tests/model-routing.test.ts.
-import { access, chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
@@ -13,13 +13,14 @@ import { errorEnvelope, ModelUnresolved, RunConflict } from "../src/errors";
 import { type DaemonRequestBody, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
+import { fixtureExecutable, foremanAlias, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 
 /** A daemon recording every request, launched by `build`; any other build is outdated and busy. */
 async function daemonFixture(build = "test") {
-  const dataDir = await mkdtemp("/tmp/fm-route-");
-  await symlink(process.execPath, join(dataDir, "foreman"));
+  const dataDir = await mkdtemp(join(testTempRoot(), "fm-route-"));
+  const executable = foremanAlias(dataDir);
   const requests: DaemonRequestBody[] = [];
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
@@ -30,7 +31,7 @@ async function daemonFixture(build = "test") {
         build,
         platform: "node",
         compiled: false,
-        executable: [process.execPath],
+        executable: [executable],
         pid: process.pid,
       }),
     ),
@@ -62,6 +63,7 @@ async function daemonFixture(build = "test") {
   const run = (args: readonly string[]) =>
     runCli(["start", name, "--worktree", dataDir, "--contract", contract, ...args, "--json"], {
       home: dataDir,
+      executable: [executable],
       env: { FOREMAN_HOME: dataDir, PATH: dataDir },
     });
   /** Writes Codex's model cache under the CLI's HOME. */
@@ -73,17 +75,19 @@ async function daemonFixture(build = "test") {
   /** Puts an `agy` on PATH that lists two Neon efforts and leaves a marker when it runs. */
   const fakeAgy = async () => {
     const marker = join(dataDir, "agy-ran");
-    const script = [
-      "#!/bin/sh",
-      `: > ${JSON.stringify(marker)}`,
-      'case "$1" in',
-      "  --version) echo 1.5.14 ;;",
-      "  models) printf 'Fetching models...\\ngemini-4-neon-low\\tGemini 4 Neon (Low)\\ngemini-4-neon-high\\tGemini 4 Neon (High)\\n' ;;",
-      "  *) exit 2 ;;",
-      "esac",
-    ].join("\n");
-    await writeFile(join(dataDir, "agy"), `${script}\n`);
-    await chmod(join(dataDir, "agy"), 0o755);
+    const script = join(dataDir, "agy");
+    await writeFile(
+      script,
+      String.raw`#!${process.execPath}
+require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");
+if (process.argv[2] === "--version") console.log("1.5.14");
+else if (process.argv[2] === "models") {
+  console.log("Fetching models...\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-4-neon-high\tGemini 4 Neon (High)");
+} else process.exit(2);
+`,
+      { mode: 0o755 },
+    );
+    fixtureExecutable(dataDir, script);
   };
   const agyRan = () =>
     access(join(dataDir, "agy-ran")).then(

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { symlink } from "node:fs/promises";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
@@ -34,33 +35,36 @@ it.effect(
   "returns the canonical linked worktree, main checkout and HEAD, including symlink input",
   () =>
     Effect.gen(function* () {
-      const { fs, path, root, main, worktree, git } = yield* setup();
+      const { path, root, main, worktree, git } = yield* setup();
       const expected = { worktree, mainCheckout: main, baseCommit: git("rev-parse", "HEAD") };
       expect(yield* validateWorktree(worktree)).toEqual(expected);
       const alias = path.join(root, "alias");
-      yield* fs.symlink(worktree, alias);
+      yield* Effect.promise(() => symlink(worktree, alias, "junction"));
       expect(yield* validateWorktree(alias)).toEqual(expected);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("preserves meaningful trailing whitespace in a linked worktree path", () =>
-  Effect.gen(function* () {
-    const { path, main, git } = yield* setup();
-    const worktree = path.join(main, "trailing-space ");
-    git("worktree", "add", "-qb", "trailing", worktree);
-    expect(yield* validateWorktree(worktree)).toEqual({
-      worktree,
-      mainCheckout: main,
-      baseCommit: git("rev-parse", "HEAD"),
-    });
-  }).pipe(Effect.provide(NodeServices.layer)),
+// Uses a directory name ending in a space, which Windows forbids.
+it.effect.skipIf(process.platform === "win32")(
+  "preserves meaningful trailing whitespace in a linked worktree path",
+  () =>
+    Effect.gen(function* () {
+      const { path, main, git } = yield* setup();
+      const worktree = path.join(main, "trailing-space ");
+      git("worktree", "add", "-qb", "trailing", worktree);
+      expect(yield* validateWorktree(worktree)).toEqual({
+        worktree,
+        mainCheckout: main,
+        baseCommit: git("rev-parse", "HEAD"),
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("groups alias and linked worktree paths by the canonical main checkout", () =>
   Effect.gen(function* () {
     const { fs, path, root, main, worktree } = yield* setup();
     const alias = path.join(root, "main-alias");
-    yield* fs.symlink(main, alias);
+    yield* Effect.promise(() => symlink(main, alias, "junction"));
     const expected = yield* fs.realPath(main);
     expect(yield* groupFor(alias)).toBe(expected);
     expect(yield* groupFor(worktree)).toBe(expected);

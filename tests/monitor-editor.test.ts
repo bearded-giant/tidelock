@@ -8,6 +8,7 @@ import { expect } from "vitest";
 import type { ActMessage, ActState } from "../src/core/monitor/act";
 import { type EditorRunner, makeEditorRunner, runEditors } from "../src/tui/editor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
+import { fixtureExecutable, systemEnvironment, testPlatform } from "./helpers/platform";
 
 type Request = NonNullable<ActState["editor"]>;
 function EditorApp({ ready }: { ready: Deferred.Deferred<ReturnType<typeof useApp>> }) {
@@ -62,7 +63,8 @@ it.effect(
         Effect.gen(function* () {
           files.push(file);
           expect(yield* fs.readFileString(file)).toBe("draft");
-          expect((yield* Effect.promise(() => stat(file))).mode & 0o777).toBe(0o600);
+          if (testPlatform.enforcesModes)
+            expect((yield* Effect.promise(() => stat(file))).mode & 0o777).toBe(0o600);
           expect(f.terminal.stdin.isRaw).toBe(false);
           expect(f.terminal.output()).toContain("\u001b[?1049l");
           yield* fs.writeFileString(file, "edited\n\n");
@@ -150,22 +152,34 @@ it.effect("cancelling an editor restores the terminal and removes its draft", ()
     expect(f.received).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+const defaultEditor = process.platform === "win32" ? "notepad" : "vi";
 it.effect.each([
   { VISUAL: "visual", EDITOR: "editor", expected: "visual" },
   { VISUAL: "  ", EDITOR: "editor", expected: "editor" },
-  { VISUAL: "", EDITOR: "", expected: "vi" },
+  { VISUAL: "", EDITOR: "", expected: defaultEditor },
 ])("chooses $expected with inherited stdio", (env) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dir = yield* fs.makeTempDirectoryScoped({ prefix: "fm-editor-test-" });
-    for (const name of ["visual", "editor", "vi"]) {
-      yield* fs.writeFileString(`${dir}/${name}`, `#!/bin/sh\nprintf '%s' '${name}' > "$1"\n`, {
-        mode: 0o700,
-      });
+    for (const name of ["visual", "editor", defaultEditor]) {
+      const script = `${dir}/${name}`;
+      yield* fs.writeFileString(
+        script,
+        `#!${process.execPath}\nrequire("node:fs").writeFileSync(process.argv[2], "${name}");\n`,
+        {
+          mode: 0o700,
+        },
+      );
+      fixtureExecutable(dir, script);
     }
     const file = `${dir}/draft`;
     yield* fs.writeFileString(file, "draft");
-    const runner = yield* makeEditorRunner({ VISUAL: env.VISUAL, EDITOR: env.EDITOR, PATH: dir });
+    const runner = yield* makeEditorRunner({
+      VISUAL: env.VISUAL,
+      EDITOR: env.EDITOR,
+      PATH: dir,
+      ...systemEnvironment(),
+    });
     expect(yield* runner(file)).toBe(0);
     expect(yield* fs.readFileString(file)).toBe(env.expected);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

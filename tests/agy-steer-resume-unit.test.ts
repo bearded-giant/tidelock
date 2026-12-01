@@ -38,6 +38,7 @@ import {
   steerRacesReply,
   writeTurn,
 } from "./fixtures/fake-acp-agent/scenarios";
+import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 /** The fake's usage on every prompt reply, as foreman's token totals. */
@@ -47,7 +48,10 @@ const FINISHED = new SteerRefused({ reason: "the agy turn already finished" });
 /** Connects to the fake agent playing `scenario`, in a temp home with a temp worktree. */
 const fakeAgy = Effect.fnUntraced(function* (scenario: AcpScenario) {
   const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.makeTempDirectoryScoped({ directory: "/tmp", prefix: "fm-steer-" });
+  const root = yield* fs.makeTempDirectoryScoped({
+    directory: testTempRoot(),
+    prefix: "fm-steer-",
+  });
   const worktree = join(root, "work");
   yield* fs.makeDirectory(worktree);
   const scenarioFile = join(root, "scenario.json");
@@ -57,9 +61,14 @@ const fakeAgy = Effect.fnUntraced(function* (scenario: AcpScenario) {
   );
   const log = join(root, "received.jsonl");
   const { connection } = yield* connectAgy({
-    agyBin: fake,
+    agyBin: fixtureExecutable(root, fake),
     home: join(root, "home"),
-    env: { PATH: dirname(process.execPath), FAKE_ACP_SCENARIO: scenarioFile, FAKE_ACP_LOG: log },
+    env: {
+      ...systemEnvironment(),
+      PATH: testPath(dirname(process.execPath)),
+      FAKE_ACP_SCENARIO: scenarioFile,
+      FAKE_ACP_LOG: log,
+    },
     version: "test-version",
     executable: ["/opt/foreman/bin/foreman"],
     stderr: () => Effect.void,

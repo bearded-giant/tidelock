@@ -43,7 +43,8 @@ const typecheck = async (filePath: string) => {
   return { result, context: result.output?.hookSpecificOutput?.additionalContext };
 };
 
-describe("typecheck-on-write", { timeout: 60_000 }, () => {
+// Runs a project hook through a POSIX Bash entry point or shell fixture.
+describe.skipIf(process.platform === "win32")("typecheck-on-write", { timeout: 60_000 }, () => {
   it("reports errors in the written file first", async () => {
     put("src/other.ts", "export const s: string = 1;\n");
     const { context } = await typecheck(put("src/a.ts", "export const n: number = 'x';\n"));
