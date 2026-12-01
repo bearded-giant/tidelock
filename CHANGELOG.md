@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `foreman archive --merged-into <ref>` removes a managed worktree whose branch merged into a landing branch rather than its `--from` ref, with the same clean-worktree and branch checks.
+- `foreman doctor` lists the AGENTS.md files Codex loads in the current directory and warns when the repo root has none (Codex doesn't read CLAUDE.md) or when they exceed `project_doc_max_bytes`, past which Codex drops them without saying so.
+- The contract templates ask for a Done when line, the entry points that create, update or tear down the changed state, the invalid inputs to handle, and two to four orchestrator-chosen mutations the tests must catch. The implementer may carry a change into sibling code paths outside May change with a note, and continues on reversible choices instead of stopping to ask. The review section can be dropped when the orchestrator reviews with its own reviewer, and `foreman guide review` lists what reviewers look for.
+- Every run's opening message tells the delegate not to stop while the task is incomplete and that the task's instructions take precedence over skills and global instruction files.
+
 ## [0.4.2] - 2026-11-29
 
 ### Fixed

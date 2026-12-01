@@ -18,7 +18,9 @@ Use foreman start <name> --worktree <path> --contract
 each next:.
 ${agent.loadsItself}
 Every file listed below is read before the first edit and resent on every later model call:
-list only what this task needs. -->
+list only what this task needs. Fill Entry points, Invalid inputs and Mutations from the code,
+and check every name and value you quote against it. If you review the tests with your own
+reviewer, delete the Review before hand-off section and hand-off item 7. -->
 
 You are the test author, separate from the implementer.
 
@@ -36,6 +38,20 @@ design items that belong elsewhere rather than in tests.}
 
 {Module paths, exports, signatures, fields, flags and error types from the design, checked
 against the existing code. Existing tests and fixtures whose patterns to follow.}
+
+## Entry points, invalid inputs and mutations
+
+- Entry points: {every function or path that creates, updates, re-renders or tears down the
+  state under test, such as mount, update, option and theme changes, deferred renders, destroy
+  and sibling variants, with the state each must preserve}.
+- Invalid inputs: {wrong values the code can receive (unknown enum values, wrong types, empty,
+  missing or out-of-range) and the required result for each}.
+- Mutations: {two to four specific wrong implementations the tests must reject, chosen by the
+  orchestrator}.
+
+Test every behaviour through each entry point that reaches it, and each invalid input. Add
+entry points and inputs you find that aren't listed and name them in the hand-off. The
+mutations are the bar: an implementation with any one of them must fail at least one test.
 
 ## Scope
 
@@ -80,7 +96,10 @@ expensive shared artifacts once per test file where possible; compare large arti
 digest instead of loading both into buffers.
 
 1. Check every design acceptance item against the code. Follow its intent where its description
-   of existing code is wrong, and report the discrepancy. Ask about consequential ambiguity.
+   of existing code is wrong, and report the discrepancy. For a reversible ambiguity, take the
+   reading most consistent with the design, note it under Decisions and continue; ask only
+   about a consequential one. Where a skill's guidance differs from this contract, the
+   contract wins.
 2. Choose realistic edge cases and write a test for each, alongside the acceptance tests.
 3. Run every new test file three times on its own and once in the full test suite. Confirm
    each new test fails for the intended missing behaviour consistently. Distinguish pre-existing
@@ -154,7 +173,8 @@ Leave everything uncommitted and end with this report, naming files and symbols:
 3. Interface the tests assume: every new export, module path and signature, field and flag,
    so the implementer's contract can name and lock them.
 4. Tests and edge cases: each new test, the behaviour it pins down, its observed failure reason
-   before implementation and whether it failed before the fix (or why not applicable).
+   before implementation and whether it failed before the fix (or why not applicable). Map
+   each entry point, invalid input and mutation to the tests that cover it.
 5. Decisions: choices left open, design discrepancies and where skills changed the approach.
    Name every new mechanism and the acceptance test or contract line that needed it.
 6. Checks: each command and result with counts, each new test file's three isolated runs and

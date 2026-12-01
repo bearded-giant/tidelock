@@ -287,8 +287,13 @@ export const defer = Effect.fn("commands.defer")(function* (
 
 export const result = (name: RunName) => request({ _tag: "Result", name });
 
-export const archive = (name: RunName, keepWorktree = false) =>
-  request({ _tag: "Archive", name, ...(keepWorktree ? { keepWorktree: true } : {}) });
+export const archive = (name: RunName, keepWorktree = false, mergedInto?: string) =>
+  request({
+    _tag: "Archive",
+    name,
+    ...(keepWorktree ? { keepWorktree: true } : {}),
+    ...(mergedInto === undefined ? {} : { mergedInto }),
+  });
 
 export const wait = Effect.fn("commands.wait")(function* (
   input: Omit<Extract<DaemonRequestBody, { _tag: "Wait" }>, "_tag" | "cwd" | "timeoutMs"> & {

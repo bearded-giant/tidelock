@@ -175,6 +175,27 @@ describe("installed guidance", () => {
     },
   );
 
+  it.each(["contract", "contract agy", "contract tests", "contract tests agy"] as const)(
+    "has the %s template name entry points, invalid inputs and orchestrator-chosen mutations",
+    (topic) => {
+      const text = guideTopics[topic].replace(/\s+/g, " ");
+      expect(text).toContain("Entry points");
+      expect(text).toContain("Invalid inputs");
+      expect(text).toContain("wrong implementations");
+      expect(text).toContain("chosen by the orchestrator");
+      expect(text).toContain("the contract wins");
+    },
+  );
+
+  it("lets the implementer carry a change into sibling paths and continue on reversible choices", () => {
+    const text = guideTopics.contract;
+    expect(text).toContain("except to carry this change into a sibling code path the goal\nneeds");
+    expect(text).toContain("Don't stop\nwhile the task is incomplete.");
+    expect(text).toContain("Done when:");
+    expect(text).toContain("The list is a floor, not a fence");
+    expect(text).not.toContain("ask the orchestrator\nbefore expanding scope");
+  });
+
   it("names the agy contract topics in guide help", () => {
     const help = helps.get("guide") ?? "";
     expect(help).toContain("contract tests agy");

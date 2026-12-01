@@ -368,7 +368,12 @@ export const DaemonRequestBody = Schema.TaggedUnion({
     // Minted by the bridge per tool call; matches the provider's QuestionAbandoned.callId.
     callId: Schema.String,
   },
-  Archive: { name: RunName, keepWorktree: Schema.optionalKey(Schema.Boolean) },
+  Archive: {
+    name: RunName,
+    keepWorktree: Schema.optionalKey(Schema.Boolean),
+    // The ref the branch tip must be reachable from, instead of the run's source ref.
+    mergedInto: Schema.optionalKey(Schema.String),
+  },
   Wait: {
     names: Schema.Array(RunName),
     all: Schema.Boolean,

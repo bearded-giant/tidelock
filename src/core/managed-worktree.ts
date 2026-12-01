@@ -231,7 +231,16 @@ const ancestor = Effect.fnUntraced(function* (cwd: string, tip: string, target: 
   return result.code === 0;
 });
 
-export const archiveWorktree = Effect.fn("worktrees.archive")(function* (record: RunRecord) {
+/**
+ * Removes a run's managed worktree and branch when they hold no unsaved work: the expected
+ * branch is checked out, nothing is uncommitted, and the tip is the base commit or reachable
+ * from `mergedInto` (default: the run's source ref).
+ * @throws {RunConflict} When any check fails or the branch advances during cleanup.
+ */
+export const archiveWorktree = Effect.fn("worktrees.archive")(function* (
+  record: RunRecord,
+  mergedInto?: string,
+) {
   const managed = record.managedWorktree;
   if (!managed) return;
   const fs = yield* FileSystem.FileSystem;
@@ -255,7 +264,21 @@ export const archiveWorktree = Effect.fn("worktrees.archive")(function* (record:
   const files = yield* readGitStatus(record.worktree);
   if (files.length > 0) return yield* conflict(`uncommitted files:\n${files.join("\n")}`);
   const tip = yield* git(record.group, ["rev-parse", "--verify", `refs/heads/${managed.branch}`]);
-  if (tip !== managed.baseCommit && !(yield* ancestor(record.group, tip, managed.fromRef)))
+  let target = managed.fromRef;
+  if (mergedInto !== undefined) {
+    const resolved = yield* gitResult(record.group, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      `${mergedInto}^{commit}`,
+    ]);
+    if (resolved.code !== 0)
+      return yield* new RunConflict({
+        detail: `--merged-into ${mergedInto} does not name a commit in ${record.group}; pass the branch the run was merged into.`,
+      });
+    target = resolved.stdout.trim();
+  }
+  if (tip !== managed.baseCommit && !(yield* ancestor(record.group, tip, target)))
     return yield* conflict(
       `unmerged commits:\n${yield* git(record.group, ["log", "--oneline", `${managed.baseCommit}..${tip}`])}`,
     );

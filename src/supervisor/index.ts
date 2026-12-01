@@ -479,7 +479,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
       case "Wait":
         return yield* wait(registry, body);
       case "Archive":
-        return yield* registry.archive(body.name, body.keepWorktree);
+        return yield* registry.archive(body.name, body.keepWorktree, body.mergedInto);
       case "Status": {
         const group = body.name === undefined ? yield* groupFor(body.cwd) : "";
         const skipped = body.name === undefined ? yield* registry.skipped(group) : [];

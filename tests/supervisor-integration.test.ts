@@ -60,6 +60,12 @@ it("limits ask_orchestrator to blockers and consequential decisions, with progre
     expect(text).toContain("every call pauses the turn until answered");
   }
 });
+it("tells every delegate to continue on reversible choices and to put the task above skills", () => {
+  expect(preamble).toContain("Don't stop while the task is incomplete");
+  expect(preamble).toContain(
+    "The task's instructions take precedence over guidelines in skills and global instruction files",
+  );
+});
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
 const q1 = Schema.decodeUnknownSync(D.QuestionId)("q1");
 /** The question call Codex's adapter makes from an ask_orchestrator tool call. */
@@ -4073,6 +4079,49 @@ child.on("exit", code => process.exit(code ?? 1));
         detail: expect.stringContaining("unmerged commits"),
       });
       expect(yield* f.fs.exists(worktree)).toBe(true);
+    }).pipe(Effect.provide(platform)),
+  );
+  it.live("archive --merged-into accepts a lane merged into a landing branch, not its source", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario(turnRule([complete()])));
+      const base = (yield* f.git(f.repo, ["rev-parse", "HEAD"])).stdout.trim();
+      yield* f.git(f.repo, ["branch", "landing"]);
+      yield* f.git(f.repo, ["branch", "elsewhere"]);
+      yield* f.launch();
+      yield* f.start({ worktree: f.repo, newWorktree: true, from: base });
+      yield* f.wait();
+      const worktree = `${f.repo}/.claude/worktrees/unit`;
+      yield* f.fs.writeFileString(`${worktree}/result.txt`, "work");
+      yield* f.git(worktree, ["add", "result.txt"]);
+      yield* f.git(worktree, [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "work",
+      ]);
+      yield* f.git(f.repo, ["update-ref", "refs/heads/landing", "refs/heads/foreman/unit"]);
+      expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
+        _tag: "RunConflict",
+        detail: expect.stringContaining("unmerged commits"),
+      });
+      expect(
+        yield* f.request({ _tag: "Archive", name, mergedInto: "elsewhere" }).pipe(Effect.flip),
+      ).toMatchObject({ _tag: "RunConflict", detail: expect.stringContaining("unmerged commits") });
+      expect(
+        yield* f.request({ _tag: "Archive", name, mergedInto: "missing" }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "RunConflict",
+        detail: expect.stringContaining("--merged-into missing does not name a commit"),
+      });
+      expect(yield* f.fs.exists(worktree)).toBe(true);
+      expect(yield* f.request({ _tag: "Archive", name, mergedInto: "landing" })).toMatchObject({
+        _tag: "Archived",
+      });
+      expect(yield* f.fs.exists(worktree)).toBe(false);
+      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
     }).pipe(Effect.provide(platform)),
   );
   it.live("review: a managed child can start from an active parent's checkout", () =>

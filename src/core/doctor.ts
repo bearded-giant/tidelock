@@ -16,6 +16,7 @@ import { hasRepoHooks, inspectHookTrust } from "../providers/codex/hooks";
 import type { DoctorResult, RepoHookTrust } from "../schemas/doctor";
 import { Host } from "../services/host";
 import { foremanExecutable } from "./command-output";
+import { codexInstructions } from "./doctor-instructions";
 import { agyDoctor } from "./doctor-providers";
 import { mainCheckout as discoverMainCheckout } from "./main-checkout";
 import { orphanWorktrees } from "./managed-worktree";
@@ -244,6 +245,16 @@ export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
     loggedIn,
     daemon: yield* daemonState(config.home),
     repoHooks: yield* repoHookTrust(config, env, host.version, cwd),
+    instructions: yield* codexInstructions(cwd, config.codexHome).pipe(
+      Effect.timeout(probeTimeout),
+      Effect.orElseSucceed(() => ({
+        state: "unknown" as const,
+        files: [],
+        projectBytes: 0,
+        limitBytes: 0,
+        findings: ["Reading the AGENTS.md files Codex would load timed out after 5 seconds."],
+      })),
+    ),
     agy: yield* agyDoctor(config, host.version, cwd),
     ...settings,
   } satisfies typeof DoctorResult.Type;

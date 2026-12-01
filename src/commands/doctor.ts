@@ -17,6 +17,17 @@ function daemonSummary(daemon: typeof DoctorResult.Type.daemon): string {
   }
 }
 
+function instructionsSummary(instructions: typeof DoctorResult.Type.instructions): string[] {
+  if (instructions.state === "not applicable") return ["Codex instructions: not in a Git repo."];
+  return [
+    instructions.state === "unknown"
+      ? "Codex instructions: unknown"
+      : `Codex instructions: ${instructions.projectBytes} of ${instructions.limitBytes} bytes of AGENTS.md`,
+    ...instructions.files.map((file) => `  ${file.path}  ${file.bytes}`),
+    ...instructions.findings.map((line) => `  ${line}`),
+  ];
+}
+
 function agySummary(agy: typeof DoctorResult.Type.agy): string[] {
   if (!agy.installed) return ["agy: not installed", ...agy.findings.map((line) => `  ${line}`)];
   return [
@@ -67,6 +78,7 @@ export const doctorCommand = Command.make(
                 ? [result.repoHooks.detail]
                 : []),
             ]),
+        ...instructionsSummary(result.instructions),
         ...agySummary(result.agy),
         daemonSummary(result.daemon),
         ...(result.daemon.state === "running"
@@ -80,7 +92,7 @@ export const doctorCommand = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "Inspect config, executable identity, Codex login/protocol, agy install, sign-in, protocol, hook trust and model count (a missing agy is reported as `agy: not installed`, not a failure), repo hook trust, home permissions, orphan worktrees and daemon build. Works in any directory and run state, without starting a turn or starting or replacing a daemon. Read every probe even on exit 0; unavailable probes and invalid configuration are reported in the result. Never approves hooks or changes trust/auth. Exits 0 with the probe report, 2 for usage, 6 when output is refused, 130 when interrupted, 1 on an internal error.",
+    "Inspect config, executable identity, Codex login/protocol, the AGENTS.md files Codex loads here (a missing root AGENTS.md, or more than project_doc_max_bytes, which Codex truncates silently), agy install, sign-in, protocol, hook trust and model count (a missing agy is reported as `agy: not installed`, not a failure), repo hook trust, home permissions, orphan worktrees and daemon build. Works in any directory and run state, without starting a turn or starting or replacing a daemon. Read every probe even on exit 0; unavailable probes and invalid configuration are reported in the result. Never approves hooks or changes trust/auth. Exits 0 with the probe report, 2 for usage, 6 when output is refused, 130 when interrupted, 1 on an internal error.",
   ),
   Command.withShortDescription("Inspect config, Codex, agy, repo hook trust and daemon state."),
   Command.withExamples([

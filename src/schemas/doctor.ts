@@ -8,6 +8,16 @@ export const RepoHookTrust = Schema.Struct({
   detail: Schema.NullOr(Schema.String),
 });
 
+/** The AGENTS.md files Codex loads for a run started in the doctor's directory. */
+export const CodexInstructions = Schema.Struct({
+  state: Schema.Literals(["known", "unknown", "not applicable"]),
+  files: Schema.Array(Schema.Struct({ path: Schema.String, bytes: Schema.Int })),
+  projectBytes: Schema.Int,
+  limitBytes: Schema.Int,
+  /** Each problem as what happened, why and the next step. */
+  findings: Schema.Array(Schema.String),
+});
+
 /** What `foreman doctor` learned about agy; probes are null when agy isn't installed. */
 export const AgyDoctor = Schema.Struct({
   installed: Schema.Boolean,
@@ -47,6 +57,7 @@ export const DoctorResult = Schema.Struct({
   protocolMatches: Schema.NullOr(Schema.Boolean),
   loggedIn: Schema.NullOr(Schema.Boolean),
   repoHooks: RepoHookTrust,
+  instructions: CodexInstructions,
   agy: AgyDoctor,
   daemon: Schema.Union([
     Schema.Struct({ state: Schema.Literal("not running") }),

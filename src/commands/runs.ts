@@ -445,17 +445,26 @@ export const archiveCommand = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Retain the managed worktree and branch when archiving the run."),
     ),
+    mergedInto: optionalText(
+      "merged-into",
+      "Check the branch tip against this Git ref (such as a landing branch) instead of the run's source ref.",
+    ),
   },
-  ({ name, keepWorktree }) => print("archive", programs.archive(name, keepWorktree)),
+  ({ name, keepWorktree, mergedInto }) =>
+    print("archive", programs.archive(name, keepWorktree, mergedInto)),
 ).pipe(
   Command.withDescription(
-    "Archive an inactive run (idle, failed, interrupted or lost), preserve its records and free the name. Refuses active states (starting, running, waiting, unknown) or queued answers. Managed cleanup requires the expected branch, a clean worktree without untracked files and no new commits or a tip merged into its source ref. --keep-worktree retains the managed worktree and branch; prepared worktrees and branches are always retained. Stop waits you started after archiving. Exits 0 on success, 2 for usage, 3 for config, 4 for daemon failure, 6 for permissions, 7 for a missing run, 8 for conflicts including unsafe cleanup, 130 when interrupted, 1 on an internal error.",
+    "Archive an inactive run (idle, failed, interrupted or lost), preserve its records and free the name. Refuses active states (starting, running, waiting, unknown) or queued answers. Managed cleanup requires the expected branch, a clean worktree without untracked files and no new commits or a tip merged into its source ref, or into the ref --merged-into names when lanes merge into a landing branch. --keep-worktree retains the managed worktree and branch; prepared worktrees and branches are always retained. Stop waits you started after archiving. Exits 0 on success, 2 for usage, 3 for config, 4 for daemon failure, 6 for permissions, 7 for a missing run, 8 for conflicts including unsafe cleanup, 130 when interrupted, 1 on an internal error.",
   ),
   Command.withShortDescription("Archive an inactive run and print its archive path."),
   Command.withExamples([
     {
       command: "foreman archive doctor-help",
       description: "Clean up after merging and checking the worktree is clean",
+    },
+    {
+      command: "foreman archive parser --merged-into deliver/orders",
+      description: "Clean up a lane merged into a landing branch rather than its source ref",
     },
     {
       command: "foreman archive parser --keep-worktree",

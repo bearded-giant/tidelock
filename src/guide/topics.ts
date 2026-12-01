@@ -30,7 +30,7 @@ The delegation loop (replace doctor-help and the install/gate commands for your 
    Read the hand-off, inspect git diff and git status in its worktree, including new files and outside-scope edits. Refactor as needed.
 5. Run the repo's gate yourself in that worktree (here: bun run check), then review and commit or merge as requested. Honor instructions to leave work uncommitted.
 6. foreman archive doctor-help
-   After merge and a clean worktree, archive records and free the name. To retain unfinished work, use foreman archive doctor-help --keep-worktree.
+   After merge and a clean worktree, archive records and free the name (add --merged-into <branch> when it merged elsewhere than its --from ref). To retain unfinished work, use --keep-worktree.
 
 Rules:
 - Never bypass a guard or hook refusal, or edit Codex or agy trust or auth. Ask the user.
@@ -92,11 +92,12 @@ const reviewText = `Review and land
 
 1. Run foreman result doctor-help and read the hand-off. It names the turn; an older hand-off may be the latest available if the new turn wrote none.
 2. In the returned worktree, inspect git diff and git status. Read new files too. Compare every changed path with the contract and the digest's outside May change list.
-3. Focus on Decisions, disputed independent-review findings and Look closer at. The bundled contract asks for one independent review in a fresh process of the run's provider.
-   If implementation or that review is missing, send a follow-up contract with foreman followup doctor-help --file /tmp/doctor-help-followup.md --wait. Do not dispatch a second reviewer yourself.
+3. Focus on Decisions, Look closer at and files changed outside May change. The bundled contract asks for one independent review in a fresh process of the run's provider.
+   If you kept it, read its disputed findings and add no second reviewer; if implementation or that review is missing, send a follow-up contract with foreman followup doctor-help --file /tmp/doctor-help-followup.md --wait. If you deleted it, run your own reviewer now.
+   Whoever reviews looks for what green tests miss: an entry point or sibling variant without the change (search for every function that creates, updates or tears down the same state), state an update drops, invalid input that crashes, tests that still pass with one of the contract's mutations applied (apply one and run them), and contract lines that were wrong about the code.
 4. Refactor with your own editing tools so repo hooks see the changes. Match the repo's idioms; remove unnecessary abstractions. Undo only the delegate's out-of-scope edits and preserve others' work.
 5. Run the full repo gate yourself in that worktree. Inspect the revised diff, then commit using the repo convention and merge as requested. Honor instructions to leave work uncommitted; the CLI never commits or merges.
-6. After merge and a clean worktree, run foreman archive doctor-help. It preserves records and frees the name.
+6. After merge and a clean worktree, run foreman archive doctor-help. It preserves records and frees the name. When the branch merged into a landing branch rather than its --from ref, add --merged-into <landing branch>.
 
 Managed cleanup refuses dirty or untracked files, an unexpected branch, or new commits not merged into the source ref.
 Use foreman archive doctor-help --keep-worktree to archive records while retaining unfinished work and its branch.

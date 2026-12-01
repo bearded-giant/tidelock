@@ -17,11 +17,30 @@ Start with foreman start <name> --worktree <path> --contract <this-file> --write
 Run the printed next: wait command in the background and follow each subsequent next: command.
 ${agent.loadsItself}
 Every file listed below is read before the first edit and resent on every later model call:
-list only what this task needs. -->
+list only what this task needs. Fill Entry points, Invalid inputs and Mutations from the code
+(search for every function that creates, updates or tears down the changed state), and check
+every name, value and data source you quote against the code: a wrong contract is the most
+expensive defect. If you review delegated work with your own reviewer, delete the Review
+before hand-off section and hand-off item 5. -->
 
 ## Goal
 
 {The observable behaviour to add or change, why, and the design path and section or quoted task.}
+
+Done when: {the observable conditions that end the task, such as behaviours a user can see and
+the checks below passing}.
+
+## How to work
+
+This contract is the task. Where a skill or a global instruction file says otherwise, the
+contract wins; follow the repo's AGENTS.md and rules where the contract is silent. Keep going
+until Done when holds: implement, run the checks, read their output, fix, repeat. Don't stop
+while the task is incomplete. When something is unclear and the choice is reversible, take the
+option most consistent with the goal and the existing code, record it under Decisions and
+continue. Ask the orchestrator only for a choice that is hard to reverse, or one the contract
+and code both leave open with real consequences. Where the contract disagrees with the code (a
+name or value that doesn't exist, a data source it missed), follow the code and the goal's
+intent and report the mismatch under Look closer at.
 
 ## Read first
 
@@ -43,19 +62,52 @@ hand-off where skills changed your approach. The repo's own rules win where they
 {Signatures, types, schema names, error types and module paths. Cite shared contracts by symbol;
 do not rename or redefine them.}
 
+## Entry points
+
+- {Every function or path that creates, updates, re-renders or tears down the state this change
+  touches, with its file: for UI code that is mount, update, option and theme changes, deferred
+  or scheduled renders and destroy, and each sibling variant (other mount types, adapters,
+  callers). Name the state each must preserve, such as focus, selection or pending animations.}
+
+Apply the change to every entry point listed, or say in the hand-off why one doesn't need it.
+The list is a floor, not a fence: when you find another path that creates, updates or tears
+down the same state, cover it too and name it in the hand-off.
+
+## Invalid inputs
+
+- {Wrong inputs the changed code can receive, each with the required result: unknown enum
+  values, wrong types (a number where a string is expected), empty, missing or out-of-range
+  values. Results are an error with given text, a fallback or ignoring the value.}
+
+Each listed input gets a test. Input a user or spec author can supply must not crash or throw
+an unhandled error, including inputs you find that aren't listed.
+
 ## Scope
 
 - May change: {actual repo-relative paths, each in backticks; a directory ends in \`/\`}.
 - Must not change: {actual backticked paths, plus any public contracts or other restrictions}.
 - Locked: {actual backticked paths of tests another delegate wrote, or none}.
 
-Edit no file outside May change. If the task cannot be done inside it, ask the orchestrator
-before expanding scope. Make locked tests pass without editing them; report a suspected error.
+Edit no file outside May change, except to carry this change into a sibling code path the goal
+needs (another entry point, variant or caller of code you changed); name each such file and why
+under Decisions. Never edit Must not change or Locked paths. Ask the orchestrator only when the
+goal needs one of those changed. Make locked tests pass without editing them; report a suspected error.
 Do not commit, merge, remove worktrees or clean up the orchestrator's scratch files.
 
 ## Acceptance
 
 {Required behaviours and tests. A bug fix starts with a failing regression test.}
+
+Mutations the tests must catch:
+
+- {Two to four specific wrong implementations, chosen by the orchestrator: for example "apply
+  the change in mount but not update", "drop focus when the theme changes", "accept an unknown
+  value instead of rejecting it".}
+
+For each mutation, make that change in the code, run the tests, confirm at least one fails,
+then restore the code. A mutation no test catches means a test is missing: add it. Assert the
+behaviour a user or caller sees (rendered output, returned values, the whole list or document),
+not counts, call counts or object identity.
 
 {For performance work: measure at the target size and report time per phase before optimizing,
 unless the contract already identifies the hot path.}
@@ -139,13 +191,16 @@ uncommitted and end with this report, naming files and symbols:
 
 1. Summary: what you built, in two or three sentences.
 2. Files: each file created or changed and why.
-3. Decisions: choices left open, deviations and why, and where skills changed the approach.
-   Name every new mechanism and the acceptance test or contract line that needed it.
+3. Decisions: choices left open, assumptions you made and continued on, deviations and why,
+   files changed outside May change, and where skills changed the approach. Name every new
+   mechanism and the acceptance test or contract line that needed it.
 4. Checks: each command and result with test counts; each new test, the behaviour it pins down
    and whether it failed before the fix (or why not applicable); each new file's three isolated
-   runs and full-suite result. Include QA: what you ran, judged and changed.
+   runs and full-suite result. Each entry point and invalid input and the test that covers it;
+   each mutation and the test that failed. Include QA: what you ran, judged and changed.
 5. Review: the review file's absolute path, each finding and its resolution or dispute.
-6. Look closer at: assumptions, edge cases or tests the orchestrator should examine.
+6. Look closer at: assumptions, contract mismatches, edge cases or tests the orchestrator
+   should examine.
 7. Open: unfinished work, blockers and questions.
 `;
 };

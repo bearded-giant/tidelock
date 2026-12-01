@@ -675,7 +675,11 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
     }
     return entries;
   });
-  const archive = Effect.fnUntraced(function* (name: RunName, keepWorktree = false) {
+  const archive = Effect.fnUntraced(function* (
+    name: RunName,
+    keepWorktree = false,
+    mergedInto?: string,
+  ) {
     const run = yield* lookup(name);
     return yield* run.lock.withPermits(1)(
       starts.withPermits(1)(
@@ -688,7 +692,7 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
           const cleanup = Effect.gen(function* () {
             if (!keepWorktree && run.record.managedWorktree) {
               yield* requireWorktreeAvailable(name, run.record.worktree);
-              yield* archiveWorktree(run.record);
+              yield* archiveWorktree(run.record, mergedInto);
             }
           });
           const archivePath = yield* Store.archiveRun(dataDir, name, cleanup);
