@@ -119,6 +119,7 @@ it
     "hang",
     "flaky",
     "denied",
+    "unbootstrapped",
   ])("release publishing handles %s without publishing main prematurely", async (mode) => {
   const root = await realpath(await tempDir());
   const bin = `${root}/bin`;
@@ -162,7 +163,11 @@ const mode = ${JSON.stringify(mode)};
 const args = process.argv.slice(2);
 fs.appendFileSync(root + "/calls.jsonl", JSON.stringify(args) + "\\n");
 const registry = JSON.parse(fs.readFileSync(root + "/registry.json"));
-if (args[0] === "view") {
+if (args[0] === "view" && !args[1].slice(1).includes("@")) {
+  // A bare package name: does the package exist at all?
+  if (mode === "unbootstrapped" && args[1] === "@steamfield/foreman-win32-x64") { console.log(JSON.stringify({error:{code:"E404"}})); console.error("npm error code E404"); process.exit(1); }
+  console.log(JSON.stringify(args[1]));
+} else if (args[0] === "view") {
   if (mode === "hang" && args[1] === "@steamfield/foreman-darwin-x64@1.2.3") setTimeout(() => {}, 60000);
   else if (mode === "denied") { console.log(JSON.stringify({error:{code:"E401"}})); console.error("npm error code E401"); process.exit(1); }
   else if (mode === "flaky" && !(registry.__flaked ?? []).includes(args[1])) { registry.__flaked = [...(registry.__flaked ?? []), args[1]]; fs.writeFileSync(root + "/registry.json", JSON.stringify(registry)); console.log(JSON.stringify({error:{code:"E503"}})); console.error("npm error code E503"); process.exit(1); }
@@ -227,6 +232,10 @@ if (args[0] === "view") {
   if (mode === "publish-fails") expect(stderr).toContain("npm publish darwin-x64.tgz failed");
   if (mode === "mismatch") expect(stderr).toContain("already on npm with different contents");
   if (mode === "unconfirmed") expect(stderr).toContain("Could not confirm");
+  if (mode === "unbootstrapped")
+    expect(stderr).toContain(
+      "@steamfield/foreman-win32-x64 has never been published to npm, and trusted publishing cannot create a package.",
+    );
   // Nothing depends on the main package, so registry lag after its publish warns instead of failing.
   if (mode === "main-unconfirmed")
     expect(stdout).toContain("warning: npm accepted @steamfield/foreman@1.2.3");
@@ -282,7 +291,8 @@ if (args[0] === "view") {
     mode === "complete" ||
     mode === "mismatch" ||
     mode === "registry-error" ||
-    mode === "hang"
+    mode === "hang" ||
+    mode === "unbootstrapped"
   )
     expect(published).toEqual([]);
   else if (mode === "publish-fails")

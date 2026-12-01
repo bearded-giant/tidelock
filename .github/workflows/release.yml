@@ -37,6 +37,9 @@ jobs:
             echo "::error title=Tag is not on main::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Release from main: delete the tag with git push origin :refs/tags/${GITHUB_REF_NAME}, merge the change to main, and tag that commit."
             exit 1
           fi
+      # Fails in seconds, before anything is published, when a package has never been on npm.
+      - name: Check every package exists on npm
+        run: node npm/release.cjs preflight
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
