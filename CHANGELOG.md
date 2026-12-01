@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] - 2026-12-01
+
+### Changed
+
+- The contract templates no longer tell delegates to run each new test file three times on its own and then the full suite. Delegates run the tests for the files they changed in one command, rerun only after changing code, filter a mutation check to the tests that should catch it, and report a timeout instead of rerunning it. The orchestrator runs the full gate once when the work lands, so parallel delegates no longer saturate a shared machine with repeated test runs.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
