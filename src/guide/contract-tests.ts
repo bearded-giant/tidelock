@@ -101,23 +101,24 @@ digest instead of loading both into buffers.
    about a consequential one. Where a skill's guidance differs from this contract, the
    contract wins.
 2. Choose realistic edge cases and write a test for each, alongside the acceptance tests.
-3. Run every new test file three times on its own and once in the full test suite. Confirm
-   each new test fails for the intended missing behaviour consistently. Distinguish pre-existing
-   suite failures from your new expected failures; fix fixture or isolation failures.
+3. Run the new test files, filtered to them, in one command. Confirm each new test fails for
+   the intended missing behaviour. Run them again only after changing them, not to confirm a
+   result. Distinguish failures in files you didn't write from your new expected failures; fix
+   fixture or isolation failures.
 4. Run lint and typecheck. Missing imports or exports for not-yet-implemented design symbols
    are expected type errors; everything else in your files must be clean. Do not suppress them.
 
 Run these from the worktree root:
 
 \`\`\`sh
-{command for each new test file; run each three times}
-{full test suite command; run once with the new tests included}
+{scoped test command for the new test files, all in one run}
 {lint command}
 {typecheck command}
 \`\`\`
 
-Do not run the aggregate project gate unless this contract names it. The orchestrator runs it
-after implementation and refactoring. QA the tests as the implementer would: check that their
+Do not run the full suite or the aggregate project gate unless this contract names it. The
+orchestrator runs it once after implementation and refactoring; parallel delegates repeating it
+can saturate a shared machine. QA the tests as the implementer would: check that their
 failure messages identify the missing behaviour and the fixtures reach the intended boundary.
 
 ## Do not
@@ -177,8 +178,7 @@ Leave everything uncommitted and end with this report, naming files and symbols:
    each entry point, invalid input and mutation to the tests that cover it.
 5. Decisions: choices left open, design discrepancies and where skills changed the approach.
    Name every new mechanism and the acceptance test or contract line that needed it.
-6. Checks: each command and result with counts, each new test file's three isolated runs and
-   full-suite result, and the QA you ran and what it showed.
+6. Checks: each command and result with counts, and the QA you ran and what it showed.
 7. Review: the review file's absolute path, each finding and its resolution or dispute.
 8. Look closer at: tests or assumptions the orchestrator should examine.
 9. Open: unfinished work, blockers and questions.
