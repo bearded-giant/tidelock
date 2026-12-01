@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { BunServices, BunSocket, BunSocketServer } from "@effect/platform-bun";
+import { BunServices } from "@effect/platform-bun";
 import { Effect, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -73,26 +73,41 @@ try {
 }
 
 const pipe = `\\\\.\\pipe\\foreman-probe-${process.pid}`;
-const socketProbe = Effect.gen(function* () {
-  const missing = yield* Effect.scoped(
-    BunSocket.makeNet({ path: `\\\\.\\pipe\\foreman-missing-${process.pid}` }).pipe(
-      Effect.flatMap((s) => s.writer.pipe(Effect.flatMap((w) => w(new Uint8Array([1]))))),
-      Effect.map(() => "connected?"),
-      Effect.catch((e) =>
-        Effect.succeed({
-          error: String(e),
-          cause: JSON.stringify(e, Object.getOwnPropertyNames(e)),
-        }),
-      ),
-    ),
-  );
-  const server = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const srv = yield* BunSocketServer.make({ path: pipe });
-      return { address: srv.address };
-    }),
-  ).pipe(Effect.catch((e) => Effect.succeed({ error: String(e) })));
-  return { missing, server };
+const socketProbe = Effect.promise(async () => {
+  const net = await import("node:net");
+  const missing = await new Promise((resolve) => {
+    const c = net.connect(`\\\\.\\pipe\\foreman-missing-${process.pid}`);
+    c.on("connect", () => resolve("connected?"));
+    c.on("error", (e: NodeJS.ErrnoException) => resolve({ code: e.code, message: e.message }));
+  });
+  const roundTrip = await new Promise((resolve) => {
+    const server = net.createServer((sock) => sock.on("data", (d) => sock.end(`echo:${d}`)));
+    server.on("error", (e: NodeJS.ErrnoException) => resolve({ serverError: e.code }));
+    server.listen(pipe, () => {
+      const c = net.connect(pipe);
+      c.on("data", (d) => {
+        resolve({ reply: String(d), address: server.address() });
+        server.close();
+      });
+      c.on("error", (e: NodeJS.ErrnoException) => resolve({ clientError: e.code }));
+      c.write("ping");
+    });
+  });
+  const second = await new Promise((resolve) => {
+    const a = net.createServer().listen(`${pipe}-dup`, () => {
+      const b = net.createServer();
+      b.on("error", (e: NodeJS.ErrnoException) => {
+        resolve({ secondListen: e.code });
+        a.close();
+      });
+      b.listen(`${pipe}-dup`, () => {
+        resolve({ secondListen: "succeeded" });
+        a.close();
+        b.close();
+      });
+    });
+  });
+  return { missing, roundTrip, second };
 });
 
 const guard = <A>(label: string, effect: Effect.Effect<A, unknown>) =>
