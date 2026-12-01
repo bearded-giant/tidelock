@@ -627,9 +627,16 @@ describe("supervisor over the real daemon socket", () => {
                   ].join("\n"),
                 );
                 const dotGit = join(f.worktree, ".git");
-                const pointer = yield* f.fs.readFileString(dotGit);
+                const saved = join(f.root, "original-gitfile");
+                // Git marks this file hidden on Windows, which rejects opening it for overwrite.
                 yield* Effect.acquireUseRelease(
-                  f.fs.writeFileString(dotGit, `gitdir: ${f.root}/unavailable-gitdir\n`),
+                  f.fs
+                    .rename(dotGit, saved)
+                    .pipe(
+                      Effect.andThen(
+                        f.fs.writeFileString(dotGit, `gitdir: ${f.root}/unavailable-gitdir\n`),
+                      ),
+                    ),
                   () =>
                     f
                       .cli(["status", "--all", "--json"])
@@ -643,7 +650,7 @@ describe("supervisor over the real daemon socket", () => {
                           ),
                         ),
                       ),
-                  () => f.fs.writeFileString(dotGit, pointer),
+                  () => f.fs.remove(dotGit).pipe(Effect.andThen(f.fs.rename(saved, dotGit))),
                 );
               }),
             (previous) => Effect.sync(() => process.chdir(previous)),
@@ -4991,7 +4998,7 @@ child.on("exit", code => process.exit(code ?? 1));
             digest: {
               failure: {
                 message: expect.stringContaining(
-                  `repo hooks did not run in ${f.worktree}. Inspect ${f.repo}/.codex/hooks.json.`,
+                  `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
                 ),
               },
             },
@@ -6901,7 +6908,7 @@ if (process.argv.includes("generate-json-schema")) {
         yield* Effect.yieldNow;
       const digest = yield* f.status();
       expect(digest.failure?.message).toContain(
-        `repo hooks did not run in ${f.worktree}. Inspect ${f.repo}/.codex/hooks.json.`,
+        `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
       );
     }).pipe(Effect.provide(platform)),
   );
@@ -6959,7 +6966,7 @@ if (process.argv.includes("generate-json-schema")) {
       )
         yield* Effect.yieldNow;
       expect((yield* f.status()).failure?.message).toContain(
-        `repo hooks did not run in ${f.worktree}. Inspect ${f.repo}/.codex/hooks.json.`,
+        `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
       );
     }).pipe(Effect.provide(platform)),
   );
@@ -7936,7 +7943,7 @@ if (process.argv.includes("generate-json-schema")) {
           ? null
           : {
               message: expect.stringContaining(
-                `repo hooks did not run in ${f.worktree}. Inspect ${f.repo}/.codex/hooks.json.`,
+                `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
               ),
             },
       });

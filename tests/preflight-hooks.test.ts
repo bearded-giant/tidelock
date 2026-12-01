@@ -100,7 +100,7 @@ it.live("refuses missing project hooks, as returned for an untrusted project", (
     const error = yield* Effect.flip(checkHookTrust(connection, f.main, f.main));
     assert.instanceOf(error, RepoHooksUntrusted);
     expect(error.detail).toContain(
-      `Codex loaded no project hooks from ${f.main}/.codex/hooks.json.`,
+      `Codex loaded no project hooks from ${join(f.main, ".codex", "hooks.json")}.`,
     );
     expect(error.detail).toContain(`Open Codex in ${f.main}, run /hooks`);
   }).pipe(Effect.provide(NodeServices.layer)),

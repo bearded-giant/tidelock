@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { constants as fsConstants } from "node:fs";
+import { existsSync, constants as fsConstants } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -142,7 +142,7 @@ beforeAll(async () => {
   }
   const prefix = join(root, "prefix with spaces");
   if (windows) {
-    // Node's own folder holds node.exe and npm.cmd; Git's cmd folder holds only git.exe. Neither has Bun.
+    // Node's own folder holds node.exe and npm.cmd, then git.exe's folder. Neither has Bun.
     const git = await run("where.exe", ["git"], root, process.env);
     expect(git.status, git.stderr).toBe(0);
     env.PATH = [
@@ -332,7 +332,13 @@ it("packed-install cleanup stops both homes after an assertion fails", async () 
 async function shell() {
   if (!windows) return "/bin/sh";
   const git = await run("where.exe", ["git"], root, process.env);
-  return join(dirname(dirname(git.stdout.split(/\r?\n/)[0] ?? "")), "bin", "bash.exe");
+  // git.exe sits in cmd\, mingw64\bin\ or ucrt64\bin\ depending on the install; bash is in bin\.
+  for (let dir = dirname(git.stdout.split(/\r?\n/)[0] ?? ""); dir !== dirname(dir); ) {
+    dir = dirname(dir);
+    const bash = join(dir, "bin", "bash.exe");
+    if (existsSync(bash)) return bash;
+  }
+  throw new Error(`No Git Bash beside ${git.stdout}`);
 }
 
 async function copyLauncher(directory: string) {
