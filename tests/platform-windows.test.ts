@@ -15,8 +15,9 @@ describe.runIf(process.platform === "win32")("on a Windows host", () => {
         path.join(directory, "echo-args.cmd"),
         "@echo off\r\necho [%*]\r\n",
       );
-      const inherited = process.env.Path ?? process.env.PATH ?? "";
-      const env = { ...process.env, Path: `${directory};${inherited}` };
+      // Override PATH under the name the environment already uses (Git Bash exports PATH).
+      const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "Path";
+      const env = { ...process.env, [key]: `${directory};${process.env[key] ?? ""}` };
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const output = yield* spawner.string(
         yield* makeCommand("echo-args", ["plain", "with space", "a&b"], {

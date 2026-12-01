@@ -59,6 +59,12 @@ describe("environment", () => {
     assert.strictEqual(posix.envValue(env, "HOME"), "/home/me");
   });
 
+  it("reads the key Node passes to a child when the name appears in two cases", () => {
+    // Node sorts the keys and keeps the first match, so PATH wins over Path.
+    assert.strictEqual(windows.envValue({ Path: "C:\\new", PATH: "C:\\old" }, "PATH"), "C:\\old");
+    assert.strictEqual(windows.envValue({ Path: "C:\\new", PATH: undefined }, "path"), "C:\\new");
+  });
+
   it("prefers USERPROFILE for the home directory on Windows", () => {
     assert.deepStrictEqual(windows.homeVariables, ["USERPROFILE", "HOME"]);
     assert.deepStrictEqual(posix.homeVariables, ["HOME"]);

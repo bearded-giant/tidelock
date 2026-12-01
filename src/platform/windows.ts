@@ -5,12 +5,15 @@ import type { Platform } from "./index";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-// Windows environment names are case-insensitive: PATH usually arrives as "Path".
+// Windows environment names are case-insensitive: PATH usually arrives as "Path". When an
+// object holds the name in more than one case, Node's spawn passes the lexicographically first
+// key to the child, so read that one too.
 const envValue = (env: Environment, key: string) => {
   const upper = key.toUpperCase();
-  for (const [name, value] of Object.entries(env))
-    if (name.toUpperCase() === upper && value !== undefined) return value;
-  return undefined;
+  const names = Object.keys(env)
+    .filter((name) => name.toUpperCase() === upper && env[name] !== undefined)
+    .sort();
+  return names[0] === undefined ? undefined : env[names[0]];
 };
 
 const extensions = (env: Environment) =>
