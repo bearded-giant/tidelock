@@ -164,8 +164,6 @@ The MCP server wrapper, Channels push, launchd installation and an archive-delet
 
 Verify that the repository branch ruleset requires `ci-ok`; repository files do not establish the hosted setting. Confirm local repo trust and hook approval with `foreman doctor`; follow [README repo setup](README.md#one-time-repo-setup) for this repo and others.
 
-Before the next release tag, publish `@steamfield/foreman-win32-x64` once by hand and configure its npm Trusted Publisher for `steamfield/foreman` and `release.yml`. Enable "Allow `npm publish`".
-
 ## Deeper context
 
 Read these only when the task needs them.
