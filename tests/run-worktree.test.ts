@@ -5,6 +5,7 @@ import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, PlatformError, Schema } from "effect";
 import { createRun } from "../src/core/runs/store";
 import { allowedPaths, computeWorktreeFields, gitStatusCommand } from "../src/core/runs/worktree";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunRecord } from "../src/schemas/daemon";
 
 const record = Schema.decodeUnknownSync(Schema.fromJsonString(RunRecord))(
@@ -211,6 +212,16 @@ it("reads May change only until the next item or blank line", () => {
   ]);
   expect(allowedPaths("- May change: `src/`\n\n`not-allowed`\n")).toEqual(["src/"]);
 });
+
+it.effect("ends a Windows May change section at a CRLF blank line", () =>
+  Effect.gen(function* () {
+    yield* CurrentPlatform;
+    expect(allowedPaths("- May change: `src/`\r\n  `file.ts`\r\n\r\n`not-allowed`\r\n")).toEqual([
+      "src/",
+      "file.ts",
+    ]);
+  }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
+);
 
 // Creating symbolic links on Windows needs a privilege CI runners and most users lack.
 it.effect.skipIf(process.platform === "win32")(

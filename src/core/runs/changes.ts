@@ -3,7 +3,7 @@
  * counts, and unified diff text. Read-only git commands with --no-optional-locks; never
  * touches the index or refs. Runs on demand, never on a timer.
  */
-import { Effect, FileSystem, Stream } from "effect";
+import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner, CommandLine } from "effect/process";
 import { WorktreeInvalid } from "../../errors";
 import { commandResult, diagnosticTail } from "../process";
@@ -42,11 +42,11 @@ const output = Effect.fnUntraced(function* (command: ChildProcess.StandardComman
 
 const untrackedCounts = Effect.fnUntraced(function* (
   worktree: string,
-  path: string,
+  relative: string,
   countLines: boolean,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const file = `${worktree}/${path}`;
+  const file = (yield* Path.Path).join(worktree, relative);
   return yield* Effect.gen(function* () {
     const info = yield* fs.lstat(file);
     if (!countLines || info.type !== "File" || info.size >= 1_000_000n)
@@ -141,7 +141,7 @@ export const readChanges = (
 ): Effect.Effect<
   readonly ChangedFile[],
   WorktreeInvalid,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
     const counts = parseCounts(

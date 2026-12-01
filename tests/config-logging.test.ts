@@ -1,13 +1,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { Effect, Schema } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { AppConfig } from "../src/config";
-import { platformFor } from "../src/platform";
+import { makeLogAppender } from "../src/logging";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Output } from "../src/services/output";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
-import { systemEnvironment } from "./helpers/platform";
+import { busyRenameOnce, systemEnvironment } from "./helpers/platform";
 
 async function configFile(content: string) {
   const home = await tempDir();
@@ -67,6 +69,75 @@ describe("real config and emitted logging", () => {
       expect.objectContaining({ msg: "command" }),
     );
   });
+
+  it("retries Windows log rotation when a reader briefly holds the backup", async () => {
+    const home = await tempDir();
+    const file = join(home, "daemon.jsonl");
+    const backup = `${file}.1`;
+    const previous = "x".repeat(5_000_000);
+    await writeFile(file, previous);
+    await writeFile(backup, "older");
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const append = yield* makeLogAppender(file).pipe(
+          Effect.provideService(FileSystem.FileSystem, busyRenameOnce(fs, backup)),
+        );
+        yield* append("new\n");
+      }).pipe(
+        Effect.provide(NodeServices.layer),
+        Effect.provideService(CurrentPlatform, platformFor("win32")),
+      ),
+    );
+    expect(await readFile(file, "utf8")).toBe("new\n");
+    expect(await readFile(backup, "utf8")).toBe(previous);
+  });
+
+  it.each(["darwin", "win32"])(
+    "reads settings and preserves inherited key spellings on %s",
+    async (os) => {
+      const home = await tempDir();
+      const env = {
+        Foreman_Home: join(home, "preferred"),
+        foreman_home: join(home, "other"),
+        CODEX_BIN: undefined,
+        Codex_Bin: "mixed-case-codex",
+        Agy_Delegate: "1",
+        Log_Level: "none",
+      };
+      const result = await runCli(["--json"], {
+        home,
+        env,
+        os: platformFor(os),
+        program: Effect.gen(function* () {
+          const config = yield* AppConfig;
+          const path = yield* Path.Path;
+          yield* (yield* Output).result(
+            {
+              home: config.home,
+              defaultHome: path.join(home, ".foreman"),
+              codexBin: config.codexBin,
+              inDelegate: config.inDelegate,
+              level: (yield* config.logging).level,
+              inherited: Object.fromEntries(
+                Object.keys(env).map((key) => [key, config.inheritedEnvironment[key]]),
+              ),
+            },
+            "settings",
+          );
+        }),
+      });
+      expect(result).toMatchObject({ status: 0, stderr: "" });
+      expect(JSON.parse(result.stdout)).toEqual({
+        home: os === "win32" ? env.Foreman_Home : join(home, ".foreman"),
+        defaultHome: join(home, ".foreman"),
+        codexBin: os === "win32" ? env.Codex_Bin : "codex",
+        inDelegate: os === "win32",
+        level: os === "win32" ? "None" : "Warn",
+        inherited: JSON.parse(JSON.stringify(env)),
+      });
+    },
+  );
   it.each([undefined, "", " ", "absolute", "relative"])(
     "uses FOREMAN_HOME=%s for configuration and state, ignoring legacy paths",
     async (setting) => {
@@ -391,7 +462,7 @@ describe("real config and emitted logging", () => {
     expect(ndjson(first.stderr)).toHaveLength(2);
     expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: resolve("/missing/first-codex") });
     expect(second).toMatchObject({ status: 0, stderr: "" });
-    expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: "/missing/second-codex" });
+    expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: resolve("/missing/second-codex") });
   });
 
   it("keeps valid file logging when an unrelated application setting is invalid", async () => {

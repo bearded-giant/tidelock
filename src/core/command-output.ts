@@ -39,20 +39,23 @@ export const foremanExecutable = Effect.fn("output.foremanExecutable")(function*
   const running = yield* fs.realPath(executable[0] ?? "").pipe(Effect.result);
   const candidate = yield* platform.findExecutable("foreman", config.inheritedEnvironment);
   const resolved =
-    candidate === undefined ? undefined : yield* fs.realPath(candidate).pipe(Effect.result);
-  const shim = candidate === undefined ? undefined : platform.shimTarget(candidate);
+    candidate === undefined ? undefined : yield* fs.realPath(candidate).pipe(Effect.option);
+  const hit = resolved?._tag === "Some" ? resolved.value : undefined;
+  const shim = hit === undefined ? undefined : platform.shimTarget(hit);
+  const target = shim === undefined ? undefined : yield* fs.realPath(shim).pipe(Effect.option);
+  const samePath = (left: string, right: string) =>
+    platform.pathKey(left) === platform.pathKey(right);
   const onPath =
     executable.length === 1 &&
     running._tag === "Success" &&
-    ((resolved?._tag === "Success" && resolved.success === running.success) ||
-      (shim !== undefined && platform.pathKey(shim) === platform.pathKey(running.success)));
+    ((hit !== undefined && samePath(hit, running.success)) ||
+      (target?._tag === "Some" && samePath(target.value, running.success)));
   const command = onPath ? "foreman" : executable.map(shellQuote).join(" ");
   return {
     onPath,
-    command:
-      config.home === config.defaultHome
-        ? command
-        : `FOREMAN_HOME=${shellQuote(config.home)} ${command}`,
+    command: samePath(config.home, config.defaultHome)
+      ? command
+      : `FOREMAN_HOME=${shellQuote(config.home)} ${command}`,
   };
 });
 

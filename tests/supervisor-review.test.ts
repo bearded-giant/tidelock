@@ -4,6 +4,7 @@ import { diskOverview } from "../src/core/runs/disk-overview";
 import * as Store from "../src/core/runs/store";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import { eventsFixture, eventsPlatform as platform } from "./helpers/events";
+import { testPlatform } from "./helpers/platform";
 
 const fixture = Effect.fnUntraced(function* (running = false) {
   const f = yield* eventsFixture({
@@ -38,7 +39,12 @@ it.live(
       expect(live.runs[0]?.reviewedAt).toEqual(record.reviewedAt);
       expect(yield* fs.readFileString(`${f.dir}/events.jsonl`)).toBe(before);
       yield* f.request({ _tag: "Shutdown" });
-      while (yield* fs.exists(`${f.env.FOREMAN_HOME}/foreman.sock`)) yield* Effect.yieldNow;
+      while (
+        testPlatform.endpointIsFile
+          ? yield* fs.exists(`${f.env.FOREMAN_HOME}/foreman.sock`)
+          : (yield* f.request({ _tag: "Ping" }).pipe(Effect.result))._tag === "Success"
+      )
+        yield* Effect.sleep("10 millis");
       expect((yield* diskOverview(f.env.FOREMAN_HOME)).runs[0]?.reviewedAt).toEqual(
         record.reviewedAt,
       );

@@ -9,10 +9,12 @@ import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-nod
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { ChildProcess } from "effect/process";
+import { vi } from "vitest";
 import { AppConfig } from "../src/config";
 import { doctor } from "../src/core/doctor";
 import { commandResult } from "../src/core/process";
 import { DaemonSockets } from "../src/daemon/sockets";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { Host } from "../src/services/host";
 import { runCli, tempDir } from "./helpers/cli";
 import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
@@ -186,6 +188,25 @@ describe("doctor: agy", () => {
       expect(result.agy.hookTrust).toBe("accepted");
       expect(result.agy.findings).toEqual([]);
     }),
+  );
+
+  it.live("uses the inherited Git directory when resolving the worktree for agy hooks", () =>
+    Effect.gen(function* () {
+      const fixture = yield* Effect.promise(() => agyFixture());
+      const repo = yield* repoWithHooks(fixture.root, [".codex/hooks.json", ".agents/hooks.json"]);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          vi.stubEnv("GIT_DIR", join(repo, ".git"));
+          vi.stubEnv("GIT_WORK_TREE", repo);
+        }),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      const result = yield* doctorWith(fixture.env, fixture.root);
+      expect({ trust: result.agy.hookTrust, findings: result.agy.findings }).toEqual({
+        trust: "accepted",
+        findings: [],
+      });
+    }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
   );
 
   it.live("does not call agy signed out when `agy models` fails for another reason", () =>

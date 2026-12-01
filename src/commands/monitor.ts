@@ -10,6 +10,7 @@ import { monitorFeed } from "../core/monitor/feed";
 import { readChanges, readDiff } from "../core/runs/changes";
 import { readHistory } from "../core/runs/history";
 import { Usage } from "../errors";
+import { CurrentPlatform } from "../platform";
 import { defaultModel } from "../providers/codex/catalog";
 import { RunName } from "../schemas/daemon";
 import { Host } from "../services/host";
@@ -87,7 +88,7 @@ export const makeMonitorCommand = (source: typeof monitorFeed = monitorFeed) =>
         },
         source(config.home),
         (name) => detailFeed(config.home, name),
-        config.inheritedEnvironment.NO_COLOR !== undefined,
+        (yield* CurrentPlatform).envValue(config.inheritedEnvironment, "NO_COLOR") !== undefined,
         () => openActing(config.home),
         undefined,
         yield* makeEditorRunner(config.inheritedEnvironment),

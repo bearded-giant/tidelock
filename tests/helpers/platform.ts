@@ -3,14 +3,49 @@ import { symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
-import { Effect } from "effect";
+import { Effect, type FileSystem, PlatformError } from "effect";
 import { platformFor } from "../../src/platform";
 
 export const testPlatform = platformFor(process.platform);
 
-export const daemonEndpoint = (home: string) => testPlatform.daemonEndpoint(home);
+export const daemonEndpoint = (home: string) =>
+  testPlatform
+    .daemonEndpoint(home)
+    .pipe(
+      Effect.flatMap((address) =>
+        address === null
+          ? Effect.die(new Error(`No daemon endpoint in ${home}`))
+          : Effect.succeed(address),
+      ),
+    );
 export const daemonEndpointPath = (home: string) =>
   Effect.runPromise(daemonEndpoint(home).pipe(Effect.provide(NodeFileSystem.layer)));
+
+// Raw server fixtures publish an endpoint themselves. Real daemons claim it under their lock.
+export const claimFixtureEndpoint = (home: string) => testPlatform.claimDaemonEndpoint(home);
+export const claimFixtureEndpointPath = (home: string) =>
+  Effect.runPromise(claimFixtureEndpoint(home).pipe(Effect.provide(NodeFileSystem.layer)));
+
+/** Simulates one sharing violation at the filesystem boundary. */
+export function busyRenameOnce(fs: FileSystem.FileSystem, target: string): FileSystem.FileSystem {
+  let busy = true;
+  return {
+    ...fs,
+    rename: (from, to) =>
+      Effect.suspend(() => {
+        if (to !== target || !busy) return fs.rename(from, to);
+        busy = false;
+        return Effect.fail(
+          PlatformError.systemError({
+            _tag: "Busy",
+            module: "FileSystem",
+            method: "rename",
+            pathOrDescriptor: to,
+          }),
+        );
+      }),
+  };
+}
 
 // macOS's per-user temp directory can exceed the socket path limit.
 export const testTempRoot = (os: string = process.platform) => (os === "win32" ? tmpdir() : "/tmp");

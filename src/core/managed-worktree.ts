@@ -59,6 +59,7 @@ export const removeCreatedWorktree = Effect.fn("worktrees.rollback")(function* (
   created: CreatedWorktree,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const retained = (reason: string) =>
     new WorktreeInvalid({
       detail: `Rollback retained ${created.worktree} (${created.managed.branch}): ${reason}; inspect it before cleanup.`,
@@ -80,7 +81,7 @@ export const removeCreatedWorktree = Effect.fn("worktrees.rollback")(function* (
   const identity = created.identity;
   if (
     !sameFile(identity.directory, yield* fs.stat(created.worktree)) ||
-    !sameFile(identity.gitFile, yield* fs.stat(`${created.worktree}/.git`)) ||
+    !sameFile(identity.gitFile, yield* fs.stat(path.join(created.worktree, ".git"))) ||
     (yield* git(created.worktree, ["rev-parse", "--absolute-git-dir"])) !== identity.gitDirectory ||
     !sameFile(identity.administration, yield* fs.stat(identity.gitDirectory))
   )
@@ -182,7 +183,7 @@ export const createWorktree = Effect.fn("worktrees.create")(function* (
               managed,
               identity: {
                 directory,
-                gitFile: yield* fs.stat(`${worktree}/.git`),
+                gitFile: yield* fs.stat(path.join(worktree, ".git")),
                 gitDirectory,
                 administration: yield* fs.stat(gitDirectory),
               },
@@ -323,7 +324,8 @@ export const orphanWorktrees = Effect.fn("worktrees.orphans")(function* (
   const orphans: (typeof OrphanWorktree.Type)[] = [];
   for (const entry of listing.split("\0\0")) {
     const fields = entry.split("\0");
-    const worktree = fields.find((field) => field.startsWith("worktree "))?.slice(9);
+    const listed = fields.find((field) => field.startsWith("worktree "))?.slice(9);
+    const worktree = listed ? path.normalize(listed) : undefined;
     const branch = fields
       .find((field) => field.startsWith("branch refs/heads/foreman/"))
       ?.slice(18);

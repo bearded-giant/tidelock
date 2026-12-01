@@ -26,6 +26,10 @@ export const levels = {
 const Level = Schema.Literals(["trace", "debug", "info", "warn", "error", "fatal", "none"]);
 const CodexBin = Schema.String.check(Schema.isPattern(/\S/));
 const DefaultModel = Schema.String.check(Schema.isPattern(/\S/));
+
+/** A snapshot of the environment inherited by a process started by this invocation. */
+export const processEnvironment = () => ({ ...process.env });
+
 const ConfigFile = Schema.Struct({
   codexBin: Schema.optionalKey(CodexBin),
   agyBin: Schema.optionalKey(CodexBin),
@@ -83,10 +87,15 @@ export class AppConfig extends Context.Service<
         const executablePath = (value: string) =>
           value.includes("/") || value.includes(path.sep) ? absolute(value) : value;
         const host = yield* Host;
+        const platform = yield* CurrentPlatform;
         const prefix = host.name.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+        const keys = new Set(Object.keys(env).map(platform.envKey));
         const provider = ConfigProvider.fromEnvRecord(
           Object.fromEntries(
-            Object.entries(env).map(([key, value]) => [key, value?.trim() ? value : undefined]),
+            [...keys].map((key) => {
+              const value = platform.envValue(env, key);
+              return [key, value?.trim() ? value : undefined];
+            }),
           ),
         );
         const read = <A>(config: Config.Config<A>) =>
@@ -94,7 +103,7 @@ export class AppConfig extends Context.Service<
         const text = (key: string, fallback = "") =>
           read(Config.String(key).pipe(Config.withDefault(fallback))).pipe(Effect.orDie);
         let homeSetting = "";
-        for (const variable of (yield* CurrentPlatform).homeVariables)
+        for (const variable of platform.homeVariables)
           if (homeSetting === "") homeSetting = yield* text(variable);
         const userHome = homeSetting === "" ? null : absolute(homeSetting);
         const defaultHome = absolute(path.join(userHome ?? ".", ".foreman"));

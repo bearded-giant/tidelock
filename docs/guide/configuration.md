@@ -52,14 +52,14 @@ Everything foreman keeps lives under one directory, created with mode `0700` on 
 | --- | --- |
 | `config.json` | The optional config file |
 | `foreman.sock` | The daemon's socket (macOS and Linux) |
-| `daemon.pipe` | The name of the daemon's named pipe (Windows) |
+| `daemon.pipe` | The random token the Windows daemon uses to name its pipe |
 | `daemon.guard.sqlite`, `daemon.lock` | Daemon ownership: an advisory lock and the owner's PID. Don't delete them |
 | `runs/<name>/` | One directory per run; see [How it works](how-it-works.md#storage) |
 | `runs/.archive/` | Archived runs |
 | `providers/agy/models.json` | agy's cached model catalog |
 | `logs/` | Logs, below |
 
-Put it on a local filesystem with working advisory locks, and on macOS and Linux keep the path short enough that the socket path fits in 104 bytes. On Windows the daemon uses a named pipe with a random name kept in `daemon.pipe`, so there is no length limit. Two homes mean two independent daemons: run names are global within a home, not across homes.
+Put it on a local filesystem with working advisory locks, and on macOS and Linux keep the path short enough that the socket path fits in 104 bytes. On Windows the daemon uses a named pipe and stores its random token in `daemon.pipe`. Keep the token file while the daemon runs so clients can find the pipe. Two homes mean two independent daemons: run names are global within a home, not across homes.
 
 ## Logs
 

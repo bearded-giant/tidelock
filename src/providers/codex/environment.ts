@@ -1,3 +1,4 @@
+import type { Platform } from "../../platform";
 import { providerEnvironment, type SshProbe } from "../environment";
 
 const CODEX_CREDENTIALS: ReadonlySet<string> = new Set([
@@ -10,6 +11,7 @@ const CODEX_CREDENTIALS: ReadonlySet<string> = new Set([
 export function appServerEnvironment(
   inherited: Readonly<Record<string, string | undefined>>,
   ssh: SshProbe,
+  platform: Platform,
 ): Record<string, string> {
-  return providerEnvironment(inherited, ssh, CODEX_CREDENTIALS, { CODEX_DELEGATE: "1" });
+  return providerEnvironment(inherited, ssh, CODEX_CREDENTIALS, { CODEX_DELEGATE: "1" }, platform);
 }

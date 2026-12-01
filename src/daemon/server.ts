@@ -55,12 +55,13 @@ export const daemon = Effect.fn("daemon")(
     const host = yield* Host;
     const sockets = yield* DaemonSockets;
     const platform = yield* CurrentPlatform;
-    const socketPath = yield* platform.daemonEndpoint(options.dataDir);
     // A named pipe has no file to remove when stale, and no sun_path length limit.
-    const socketFile = platform.endpointIsFile ? socketPath : null;
+    const socketFile = platform.endpointIsFile
+      ? yield* platform.daemonEndpoint(options.dataDir)
+      : null;
     if (socketFile !== null && new TextEncoder().encode(socketFile).length > 104) {
       return yield* new DaemonUnavailable({
-        detail: `Socket path exceeds 104 bytes: ${socketPath}. Set FOREMAN_HOME to a shorter absolute path.`,
+        detail: `Socket path exceeds 104 bytes: ${socketFile}. Set FOREMAN_HOME to a shorter absolute path.`,
       });
     }
     yield* fs.makeDirectory(options.dataDir, { recursive: true, mode: 0o700 });
@@ -68,6 +69,7 @@ export const daemon = Effect.fn("daemon")(
     if (!(yield* takeLock(options.dataDir))) return;
     yield* Effect.addFinalizer(() => releaseLock(options.dataDir, socketFile).pipe(Effect.orDie));
     yield* Effect.addFinalizer(() => options.shutdown ?? Effect.void);
+    const socketPath = yield* platform.claimDaemonEndpoint(options.dataDir);
     yield* recordOwner(options.dataDir);
     if (socketFile !== null) yield* fs.remove(socketFile, { force: true });
     const activity = yield* Ref.make({ connections: 0, last: yield* Clock.currentTimeMillis });

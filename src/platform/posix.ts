@@ -1,14 +1,19 @@
 import { posix as posixPath } from "node:path";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Result } from "effect";
+import { CommandLine } from "effect/process";
 import type { Platform } from "./index";
+
+const daemonEndpoint = (dataDir: string) => Effect.succeed(posixPath.join(dataDir, "foreman.sock"));
 
 // macOS and Linux. Each method keeps the behaviour foreman had before Windows support.
 export const posix: Platform = {
   name: "posix",
-  daemonEndpoint: (dataDir) => Effect.succeed(posixPath.join(dataDir, "foreman.sock")),
+  daemonEndpoint,
+  claimDaemonEndpoint: daemonEndpoint,
   endpointIsFile: true,
   homeVariables: ["HOME"],
   envValue: (env, key) => env[key],
+  envKey: (name) => name,
   findExecutable: (command, env) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -42,6 +47,11 @@ export const posix: Platform = {
   shimTarget: () => undefined,
   resolveCommand: (command, args) => Effect.succeed({ command, args, shell: false }),
   shellCommand: (line) => ({ command: "/bin/sh", args: ["-c", line], shell: false }),
+  splitCommand: (line) =>
+    CommandLine.template(Object.assign([line], { raw: [line] })).pipe(
+      // A template without interpolations contains only plain-string words.
+      Result.map((words) => words.filter((word) => typeof word === "string")),
+    ),
   pathKey: (path) => path,
   enforcesModes: true,
   transientRenameFailures: [],

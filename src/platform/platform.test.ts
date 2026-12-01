@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import { Effect, FileSystem, Layer, Path, PlatformError, Result } from "effect";
 import { CurrentPlatform, platformFor, renameReplacing } from "./index";
 
 const windows = platformFor("win32");
@@ -9,6 +9,7 @@ const posix = platformFor("darwin");
 const filesystemWith = (files: ReadonlyArray<string>) =>
   Layer.mergeAll(
     FileSystem.layerNoop({
+      exists: (file) => Effect.succeed(files.includes(file)),
       stat: (file) =>
         files.includes(file)
           ? Effect.succeed({ type: "File", mode: 0o755 } as FileSystem.File.Info)
@@ -33,126 +34,19 @@ describe("platformFor", () => {
 });
 
 describe("daemon endpoint", () => {
-  // Files in memory: enough of a filesystem for the Windows pipe token.
-  // beforeLink stands in for another process acting between this one's read and its link.
-  const memoryFilesystem = (files: Map<string, string>, beforeLink = () => {}) =>
-    FileSystem.layerNoop({
-      makeDirectory: () => Effect.void,
-      readFileString: (file) =>
-        Effect.suspend(() => {
-          const text = files.get(file);
-          return text === undefined
-            ? Effect.fail(
-                PlatformError.systemError({
-                  _tag: "NotFound",
-                  module: "FileSystem",
-                  method: "readFileString",
-                  pathOrDescriptor: file,
-                }),
-              )
-            : Effect.succeed(text);
-        }),
-      writeFileString: (file, text, options) =>
-        Effect.suspend(() => {
-          if (options?.flag === "wx" && files.has(file))
-            return Effect.fail(
-              PlatformError.systemError({
-                _tag: "AlreadyExists",
-                module: "FileSystem",
-                method: "writeFileString",
-                pathOrDescriptor: file,
-              }),
-            );
-          files.set(file, text);
-          return Effect.void;
-        }),
-      link: (from, to) =>
-        Effect.suspend(() => {
-          beforeLink();
-          if (files.has(to))
-            return Effect.fail(
-              PlatformError.systemError({
-                _tag: "AlreadyExists",
-                module: "FileSystem",
-                method: "link",
-                pathOrDescriptor: to,
-              }),
-            );
-          files.set(to, files.get(from) ?? "");
-          return Effect.void;
-        }),
-      rename: (from, to) =>
-        Effect.sync(() => {
-          files.set(to, files.get(from) ?? "");
-          files.delete(from);
-        }),
-      remove: (file) => Effect.sync(() => void files.delete(file)),
-    });
-
-  it.effect("is foreman.sock inside the home on POSIX", () =>
+  it.effect("uses the same socket path for POSIX reads and claims", () =>
     Effect.gen(function* () {
+      const platform = yield* CurrentPlatform;
       assert.strictEqual(
-        yield* posix.daemonEndpoint("/home/me/.foreman"),
+        yield* platform.daemonEndpoint("/home/me/.foreman"),
         "/home/me/.foreman/foreman.sock",
       );
       assert.strictEqual(
-        yield* posix.daemonEndpoint("/home/me/.foreman/"),
+        yield* platform.claimDaemonEndpoint("/home/me/.foreman/"),
         "/home/me/.foreman/foreman.sock",
       );
-      assert.isTrue(posix.endpointIsFile);
-    }).pipe(Effect.provide(memoryFilesystem(new Map()))),
-  );
-
-  it.effect("is a named pipe on Windows named after a private random token in the home", () =>
-    Effect.gen(function* () {
-      const files = new Map<string, string>();
-      const pipe = yield* windows
-        .daemonEndpoint("C:\\Users\\Me\\.foreman")
-        .pipe(Effect.provide(memoryFilesystem(files)));
-      assert.match(pipe, /^\\\\\.\\pipe\\foreman-[0-9a-f]{32}$/);
-      const token = files.get("C:\\Users\\Me\\.foreman\\daemon.pipe");
-      assert.strictEqual(pipe, `\\\\.\\pipe\\foreman-${token}`);
-      // Every later call, whatever spelling reaches the file, reads the same token.
-      assert.strictEqual(
-        yield* windows
-          .daemonEndpoint("C:\\Users\\Me\\.foreman")
-          .pipe(Effect.provide(memoryFilesystem(files))),
-        pipe,
-      );
-      // Another home gets its own token, so its own pipe.
-      const other = yield* windows
-        .daemonEndpoint("C:\\Users\\Other\\.foreman")
-        .pipe(Effect.provide(memoryFilesystem(files)));
-      assert.notStrictEqual(other, pipe);
-      // Only the two token files remain; the temporary names are gone.
-      assert.strictEqual(files.size, 2);
-      assert.isFalse(windows.endpointIsFile);
-    }),
-  );
-
-  it.effect("replaces an unreadable token", () =>
-    Effect.gen(function* () {
-      const file = "C:\\h\\daemon.pipe";
-      const garbled = new Map([[file, "not a token"]]);
-      const replaced = yield* windows
-        .daemonEndpoint("C:\\h")
-        .pipe(Effect.provide(memoryFilesystem(garbled)));
-      assert.strictEqual(replaced, `\\\\.\\pipe\\foreman-${garbled.get(file)}`);
-      assert.match(garbled.get(file) ?? "", /^[0-9a-f]{32}$/);
-      assert.strictEqual(garbled.size, 1);
-    }),
-  );
-
-  it.effect("uses the token of a process that created the file first", () =>
-    Effect.gen(function* () {
-      const file = "C:\\h\\daemon.pipe";
-      const winner = "0123456789abcdef0123456789abcdef";
-      const files = new Map<string, string>();
-      const racing = memoryFilesystem(files, () => files.set(file, winner));
-      const pipe = yield* windows.daemonEndpoint("C:\\h").pipe(Effect.provide(racing));
-      assert.strictEqual(pipe, `\\\\.\\pipe\\foreman-${winner}`);
-      assert.deepStrictEqual([...files], [[file, winner]]);
-    }),
+      assert.isTrue(platform.endpointIsFile);
+    }).pipe(Effect.provide(filesystemWith([])), Effect.provideService(CurrentPlatform, posix)),
   );
 });
 
@@ -224,6 +118,25 @@ describe("findExecutable", () => {
   );
 });
 
+it.effect("detects explicit Windows paths and uses default extensions for blank PATHEXT", () =>
+  Effect.gen(function* () {
+    const platform = yield* CurrentPlatform;
+    const executable = "C:\\tools\\agy.exe";
+    const explicit = "C:/tools/agy-without-extension";
+    assert.isTrue(yield* platform.commandExists(explicit, "C:\\absent"));
+    assert.isFalse(yield* platform.commandExists("C:/tools/absent", "C:\\tools"));
+    for (const PathExt of ["", " \t "]) {
+      assert.strictEqual(
+        yield* platform.findExecutable("agy", { Path: "C:\\tools", PathExt }),
+        executable,
+      );
+    }
+  }).pipe(
+    Effect.provide(filesystemWith(["C:\\tools\\agy.exe", "C:/tools/agy-without-extension"])),
+    Effect.provideService(CurrentPlatform, windows),
+  ),
+);
+
 describe("resolveCommand", () => {
   it.effect("leaves POSIX commands for the spawner to resolve", () =>
     Effect.gen(function* () {
@@ -284,6 +197,23 @@ describe("resolveCommand", () => {
 });
 
 describe("shell and guidance", () => {
+  it.effect("groups double quotes and preserves backslashes in Windows commands", () =>
+    Effect.gen(function* () {
+      const platform = yield* CurrentPlatform;
+      assert.deepStrictEqual(
+        platform.splitCommand(String.raw`C:\tools\nvim.exe -f`),
+        Result.succeed([String.raw`C:\tools\nvim.exe`, "-f"]),
+      );
+      assert.deepStrictEqual(
+        platform.splitCommand(String.raw`"C:\Program Files\Vim\gvim.exe" -f ""`),
+        Result.succeed([String.raw`C:\Program Files\Vim\gvim.exe`, "-f", ""]),
+      );
+      assert.strictEqual(platform.splitCommand('"unterminated')._tag, "Failure");
+      assert.strictEqual(platform.splitCommand("tool\0")._tag, "Failure");
+      assert.strictEqual(platform.splitCommand('"" -f')._tag, "Failure");
+    }).pipe(Effect.provideService(CurrentPlatform, windows)),
+  );
+
   it("runs setup lines with /bin/sh on POSIX and the shell on Windows", () => {
     assert.deepStrictEqual(posix.shellCommand("bun install"), {
       command: "/bin/sh",

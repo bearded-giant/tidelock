@@ -8,6 +8,7 @@ import { expect } from "vitest";
 import { initialState } from "../src/core/monitor/model";
 import type { Message } from "../src/core/monitor/model-types";
 import { WorktreeInvalid } from "../src/errors";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { type InspectRequests, runInspect } from "../src/tui/inspect-executor";
 import { makePagerRunner, runPagers } from "../src/tui/pager";
 import { runMonitor } from "../src/tui/run";
@@ -270,13 +271,39 @@ require("node:fs").writeFileSync(process.argv.at(-1), process.argv.slice(2).join
       const runner = yield* makePagerRunner({
         ...systemEnvironment(),
         PATH: dir,
-        ...(configured ? { PAGER: "pager 'two words'" } : {}),
+        ...(configured
+          ? { PAGER: process.platform === "win32" ? 'pager "two words"' : "pager 'two words'" }
+          : {}),
       });
       expect(yield* runner(file)).toBe(0);
       const defaultFlags = process.platform === "win32" ? [] : ["-R"];
       const flags = configured ? ["two words"] : defaultFlags;
       expect(yield* fs.readFileString(file)).toBe([...flags, file, ""].join("\n"));
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("passes the Windows pager its quoted path and literal backslashes", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const file = `${dir}/diff`;
+    const script = `${dir}/pager script.cjs`;
+    yield* fs.writeFileString(
+      script,
+      'require("node:fs").writeFileSync(process.argv[3], process.argv[2]);',
+    );
+    const flag = String.raw`C:\tools\pager options`;
+    const runner = yield* makePagerRunner({
+      ...systemEnvironment(),
+      Pager: `"${process.execPath}" "${script}" "${flag}"`,
+    });
+    expect(yield* runner(file)).toBe(0);
+    expect(yield* fs.readFileString(file)).toBe(flag);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+    Effect.provideService(CurrentPlatform, platformFor("win32")),
+  ),
 );
 
 it.effect.each(["missing", "read", "limit"] as const)(

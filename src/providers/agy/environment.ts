@@ -2,6 +2,7 @@
  * agy's environment: the shared filter plus Gemini and Google credentials, so agy signs in
  * with its own keyring login and never bills an API key. Adds `AGY_DELEGATE=1`.
  */
+import type { Platform } from "../../platform";
 import { providerEnvironment, type SshProbe } from "../environment";
 
 const AGY_CREDENTIALS: ReadonlySet<string> = new Set([
@@ -17,6 +18,7 @@ const AGY_CREDENTIALS: ReadonlySet<string> = new Set([
 export function agyEnvironment(
   inherited: Readonly<Record<string, string | undefined>>,
   ssh: SshProbe,
+  platform: Platform,
 ): Record<string, string> {
-  return providerEnvironment(inherited, ssh, AGY_CREDENTIALS, { AGY_DELEGATE: "1" });
+  return providerEnvironment(inherited, ssh, AGY_CREDENTIALS, { AGY_DELEGATE: "1" }, platform);
 }

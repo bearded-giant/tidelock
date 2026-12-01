@@ -4,6 +4,7 @@ import { AppConfig } from "../config";
 import type { MonitorFeed } from "../core/monitor/feed";
 import { lineSegments } from "../core/monitor/line";
 import { BrokenPipe, PermissionDenied } from "../errors";
+import { CurrentPlatform } from "../platform";
 import { Output } from "../services/output";
 import { Terminal } from "../services/terminal";
 import { theme } from "../tui/theme";
@@ -22,7 +23,7 @@ export const runMonitorLine = Effect.fn("monitor.line")(function* <R>(
   const config = yield* AppConfig;
   const colors = theme(
     terminal.stdoutIsTTY ? 3 : 0,
-    config.inheritedEnvironment.NO_COLOR !== undefined,
+    (yield* CurrentPlatform).envValue(config.inheritedEnvironment, "NO_COLOR") !== undefined,
   );
   const lines = feed.pipe(
     Stream.mapEffect((value) =>

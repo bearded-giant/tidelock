@@ -9,7 +9,7 @@ import {
   RepoHooksUntrusted,
   WorktreeInvalid,
 } from "../errors";
-import { CurrentPlatform, makeCommand } from "../platform";
+import { CurrentPlatform, makeCommand, overrideEnvironment } from "../platform";
 import { checkProtocol, codexVersion } from "../providers/codex/check";
 import { openConnection } from "../providers/codex/client";
 import { appServerEnvironment } from "../providers/codex/environment";
@@ -194,6 +194,7 @@ const repoHookTrust = Effect.fnUntraced(function* (
 export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
   const config = yield* AppConfig;
   const host = yield* Host;
+  const platform = yield* CurrentPlatform;
   const settings = yield* config.load.pipe(
     Effect.as({ configError: null }),
     Effect.catch((error) => Effect.succeed({ configError: errorText(error) })),
@@ -201,8 +202,9 @@ export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
   yield* Effect.logDebug("configuration checked");
   if (settings.configError) yield* Effect.logWarning("configuration unavailable");
   const env = appServerEnvironment(
-    { ...config.inheritedEnvironment, CODEX_HOME: config.codexHome },
+    overrideEnvironment(platform, config.inheritedEnvironment, { CODEX_HOME: config.codexHome }),
     { alive: true, launchdSocket: undefined },
+    platform,
   );
   const version = yield* Effect.scoped(codexVersion(config.codexBin, env)).pipe(
     Effect.timeout(probeTimeout),

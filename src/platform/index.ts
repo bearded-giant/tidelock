@@ -1,4 +1,12 @@
-import { Context, Effect, FileSystem, Path, type PlatformError, Schedule } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  type Result,
+  Schedule,
+} from "effect";
 import { ChildProcess } from "effect/process";
 import { posix } from "./posix";
 import { windows } from "./windows";
@@ -19,11 +27,14 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export interface Platform {
   readonly name: "posix" | "windows";
   /**
-   * The daemon's listening address: a socket file on POSIX, a named pipe on Windows. A pipe
-   * name is machine-global, so Windows names it after a random token kept in the home, which
-   * other users can't read; this creates the home and the token when they are missing.
+   * The daemon's listening address: a socket path on POSIX, or the named pipe recorded in
+   * the home on Windows. Reading never changes the home.
    */
   readonly daemonEndpoint: (
+    dataDir: string,
+  ) => Effect.Effect<string | null, PlatformError.PlatformError, FileSystem.FileSystem>;
+  /** Claims the daemon address under the ownership lock, creating a pipe token if needed. */
+  readonly claimDaemonEndpoint: (
     dataDir: string,
   ) => Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem>;
   /** Whether the daemon endpoint is a file to length-check, remove when stale and probe. */
@@ -32,6 +43,8 @@ export interface Platform {
   readonly homeVariables: ReadonlyArray<string>;
   /** Reads an environment variable the way the OS does (case-insensitively on Windows). */
   readonly envValue: (env: Environment, key: string) => string | undefined;
+  /** A key for comparing environment names. */
+  readonly envKey: (name: string) => string;
   /** The full path of the executable a command name runs, searching PATH, or undefined. */
   readonly findExecutable: (
     command: string,
@@ -58,6 +71,8 @@ export interface Platform {
   ) => Effect.Effect<SpawnCommand, never, FileSystem.FileSystem | Path.Path>;
   /** How to run a user-supplied shell command line. */
   readonly shellCommand: (line: string) => SpawnCommand;
+  /** Parses an editor or pager command and arguments without evaluating a shell. */
+  readonly splitCommand: (line: string) => Result.Result<ReadonlyArray<string>, Error>;
   /** A key for comparing paths from different sources, such as git output and realpath. */
   readonly pathKey: (path: string) => string;
   /** Whether file modes (0o600, 0o700) restrict access on this OS. */
@@ -87,6 +102,21 @@ export const platformFor = (name: string): Platform => (name === "win32" ? windo
 export const CurrentPlatform = Context.Reference<Platform>("app/Platform", {
   defaultValue: () => platformFor(process.platform),
 });
+
+/** Applies environment overrides without leaving a second spelling of an overridden key. */
+export function overrideEnvironment(
+  platform: Platform,
+  inherited: Environment,
+  overrides: Readonly<Record<string, string>>,
+): Environment {
+  const keys = new Set(Object.keys(overrides).map(platform.envKey));
+  return {
+    ...Object.fromEntries(
+      Object.entries(inherited).filter(([name]) => !keys.has(platform.envKey(name))),
+    ),
+    ...overrides,
+  };
+}
 
 /** How to spawn an executable chosen by the user or an installer on the current platform. */
 export const resolveSpawn = Effect.fnUntraced(function* (

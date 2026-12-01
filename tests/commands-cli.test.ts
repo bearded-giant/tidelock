@@ -719,19 +719,20 @@ describe("command requests through the real parser and daemon", () => {
             ];
       const result = await f.run([...args, "--json"], { LOG_LEVEL: "none" });
       const code = input === "worktree" ? 9 : 2;
+      const displayed = input === "worktree" ? missing : JSON.stringify(missing);
       expect(result.status).toBe(code);
       expect(result.stdout).toBe("");
       expect(JSON.parse(result.stderr)).toMatchObject({
         error: {
           tag: input === "worktree" ? "WorktreeInvalid" : "InputError",
-          detail: expect.stringContaining(missing),
+          detail: expect.stringContaining(displayed),
           retryable: false,
         },
       });
       const human = await f.run(args, { LOG_LEVEL: "none" });
       expect(human.status).toBe(code);
       expect(human.stdout).toBe("");
-      expect(human.stderr).toContain(missing);
+      expect(human.stderr).toContain(displayed);
       expect(human.stderr).toContain(
         input === "worktree" ? "Input not found:" : "Input file not found:",
       );

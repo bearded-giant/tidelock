@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/cli";
 import { askOrchestratorTool } from "../src/schemas/codex";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
-import { daemonEndpointPath } from "./helpers/platform";
+import { claimFixtureEndpointPath } from "./helpers/platform";
 
 type DaemonBody = { readonly _tag: string } & Record<string, unknown>;
 type DaemonReply = { result: unknown } | { error: { tag: string; detail?: string } };
@@ -54,7 +54,7 @@ async function fakeDaemon(
     });
   });
   servers.push(server);
-  const address = await daemonEndpointPath(home);
+  const address = await claimFixtureEndpointPath(home);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(address, resolve);
