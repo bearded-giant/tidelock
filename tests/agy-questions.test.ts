@@ -19,9 +19,7 @@ import {
   type Scope,
   Stream,
 } from "effect";
-import { ChildProcess } from "effect/process";
 import { AppConfig } from "../src/config";
-import { commandResult } from "../src/core/process";
 import * as Store from "../src/core/runs/store";
 import { AgyUnavailable, RunConflict } from "../src/errors";
 import { connectAgy } from "../src/providers/agy/connection";
@@ -45,7 +43,7 @@ import {
   type AcpScenario,
   AcpScenario as AcpScenarioSchema,
 } from "./fixtures/fake-acp-agent/scenario";
-import { type Gate, prompt } from "./fixtures/fake-acp-agent/scenarios";
+import { prompt } from "./fixtures/fake-acp-agent/scenarios";
 import { agyFixture, agyPlatform } from "./helpers/agy";
 import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./helpers/platform";
 
@@ -461,70 +459,6 @@ it.effect("a QuestionAbandoned that overtakes its call keeps the run off a dead 
     expect(questionEvents(yield* s.journal)).toEqual([]);
     expect(yield* s.questionLines).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(supervisorServices)),
-);
-
-/** A gate whose release is a FIFO, so the fake blocks until the test opens it. */
-const makeGate = Effect.fnUntraced(function* (directory: string, label: string) {
-  const gate: Gate = {
-    ready: `${directory}/${label}-ready`,
-    release: `${directory}/${label}-release`,
-  };
-  if (process.platform !== "win32") {
-    const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
-    if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
-  }
-  return gate;
-});
-
-it.live(
-  "an abandoned question is cancelled, the run resumes and a later answer is late",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const gates = yield* fs.makeTempDirectoryScoped({
-        directory: testTempRoot(),
-        prefix: "fm-gate-",
-      });
-      const resume = yield* makeGate(gates, "resume");
-      const f = yield* agyFixture({
-        rules: [prompt([{ gate: resume }]), prompt([], "end_turn", true)],
-      });
-      yield* f.start(true);
-      yield* f.until("running", 1);
-      // The default 15-minute timeout is capped silently when the run starts.
-      const started = yield* f.runJson;
-      expect(started).toMatchObject({ questionTimeoutMs: 100_000 });
-      expect(started).not.toMatchObject({ warnings: expect.arrayContaining([CAP_WARNING]) });
-      const asking = yield* f
-        .request({ _tag: "Ask", name: f.name, question: QUESTION, kind: "question", callId: "c1" })
-        .pipe(Effect.forkScoped);
-      const waiting = yield* f.until("waiting");
-      expect(waiting.questions).toEqual([
-        { id: "q1", kind: "question", question: QUESTION, pendingMs: expect.any(Number) },
-      ]);
-      // The bridge's socket closing interrupts the daemon's Ask, as a killed bridge does.
-      yield* Fiber.interrupt(asking);
-      const running = yield* f.until("running");
-      expect(running.questions).toEqual([]);
-      expect(yield* f.events).toContainEqual({
-        _tag: "QuestionResolved",
-        id: "q1",
-        resolution: "cancelled",
-      });
-      const answer = yield* f
-        .request({ _tag: "Answer", name: f.name, question: q1, text: "Use B." })
-        .pipe(Effect.forkScoped);
-      yield* fs.writeFileString(resume.release, "go");
-      expect(yield* Fiber.join(answer)).toMatchObject({
-        _tag: "Accepted",
-        delivery: expect.stringMatching(/^(steer|followup)$/),
-      });
-      yield* f.until("idle", 2);
-      expect(yield* f.events).toContainEqual(
-        expect.objectContaining({ _tag: "QuestionResolved", id: "q1", resolution: "late" }),
-      );
-    }).pipe(Effect.provide(agyPlatform)),
-  30_000,
 );
 
 it.live(

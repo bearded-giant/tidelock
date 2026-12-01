@@ -77,6 +77,11 @@ export const systemEnvironment = (): Record<string, string> => {
   );
 };
 
+// Windows reads the home from USERPROFILE, and libuv copies the parent's into any child env that
+// lacks one, so a test home must set both.
+export const homeEnvironment = (home: string): Record<string, string> =>
+  process.platform === "win32" ? { HOME: home, USERPROFILE: home } : { HOME: home };
+
 export const testPath = (posix: string, ...prepend: string[]) =>
   process.platform === "win32"
     ? [...prepend, testPlatform.envValue(process.env, "PATH") ?? ""].join(";")
