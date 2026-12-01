@@ -144,13 +144,28 @@ export const agyFixture = Effect.fnUntraced(function* (
       ...options,
     });
   /** Waits until run `unit` reaches `state` (and `turn`, when given), returning its digest. */
+  /** Polls until the run reaches `state` (and `turn`), failing with the last digest seen. */
   const until = Effect.fnUntraced(function* (state: D.RunState, turn?: number) {
-    while (true) {
-      const result = yield* request({ _tag: "Status", name, cwd: repo });
-      const digest = result._tag === "Digests" ? result.digests[0] : undefined;
-      if (digest?.state === state && (turn === undefined || digest.turn === turn)) return digest;
-      yield* Effect.yieldNow;
-    }
+    let last: unknown;
+    return yield* Effect.gen(function* () {
+      while (true) {
+        const result = yield* request({ _tag: "Status", name, cwd: repo });
+        const digest = result._tag === "Digests" ? result.digests[0] : undefined;
+        last = digest;
+        if (digest?.state === state && (turn === undefined || digest.turn === turn)) return digest;
+        yield* Effect.yieldNow;
+      }
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: "20 seconds",
+        orElse: () =>
+          Effect.die(
+            new Error(
+              `Run ${name} never reached ${state}${turn === undefined ? "" : ` in turn ${turn}`}; last digest: ${JSON.stringify(last)}`,
+            ),
+          ),
+      }),
+    );
   });
   const events = request({ _tag: "Events", name, limit: 1000 }).pipe(
     Effect.map((page) => (page._tag === "Events" ? page.events.map(({ event }) => event) : [])),

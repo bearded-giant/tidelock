@@ -271,8 +271,9 @@ describe("daemon ownership regressions", () => {
       yield* Deferred.await(entered).pipe(Effect.timeout("3 seconds"));
       yield* daemon(options(dataDir)).pipe(Effect.timeout("1 second"));
       assert.isTrue(yield* fs.exists(join(dataDir, "daemon.lock")));
+      // Ownership is still held while the supervisor's child scope closes. Whether the child is
+      // still alive here is up to it: the channel closes its stdin first, and the fake exits on EOF.
       assert.strictEqual(children.length, 1);
-      for (const child of children) assert.isTrue(yield* child.isRunning);
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(stopping);
       for (const child of children) assert.isFalse(yield* child.isRunning);
