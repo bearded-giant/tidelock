@@ -3,9 +3,9 @@
  * under foreman's home for a day and refreshed when agy's version changes.
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
-import { ChildProcess } from "effect/process";
 import { commandResult } from "../../core/process";
 import { AgyUnavailable, type PermissionDenied, type WorktreeInvalid } from "../../errors";
+import { CurrentPlatform, makeCommand } from "../../platform";
 import { outputTail } from "../output-tail";
 
 /** One model `agy models` lists. */
@@ -90,7 +90,7 @@ const spawnFailureReason = (error: PermissionDenied | WorktreeInvalid) =>
 const runAgy = Effect.fnUntraced(function* (options: ReadAgyCatalogOptions, args: string[]) {
   const command = `agy ${args.join(" ")}`;
   const result = yield* commandResult(
-    ChildProcess.make(options.agyBin, args, { env: options.env, extendEnv: false }),
+    yield* makeCommand(options.agyBin, args, { env: options.env, extendEnv: false }),
   ).pipe(
     Effect.timeoutOrElse({
       duration: AGY_COMMAND_TIMEOUT,
@@ -220,22 +220,18 @@ export type AgyCatalogRead =
   | { readonly _tag: "Read"; readonly catalog: AgyCatalog }
   | { readonly _tag: "NotInstalled"; readonly reason: string };
 
-// foreman runs on macOS and Linux only.
-const PATH_DELIMITER = ":";
-
 /**
  * Why agy isn't installed, or null when its executable exists: the configured path, or a file
  * of that name in a PATH directory. Checked first because a failed spawn doesn't say whether
  * agy was missing.
  */
 const missingReason = Effect.fnUntraced(function* (agyBin: string, searchPath: string) {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
-  if (agyBin.includes(path.sep)) return (yield* exists(agyBin)) ? null : `${agyBin} not found`;
-  for (const directory of searchPath.split(PATH_DELIMITER))
-    if (directory !== "" && (yield* exists(path.join(directory, agyBin)))) return null;
-  return `${agyBin} not found on PATH`;
+  const found = yield* (yield* CurrentPlatform).findExecutable(agyBin, { PATH: searchPath });
+  if (found !== undefined) return null;
+  return /[\\/]/.test(agyBin) || agyBin.includes(path.sep)
+    ? `${agyBin} not found`
+    : `${agyBin} not found on PATH`;
 });
 
 /**

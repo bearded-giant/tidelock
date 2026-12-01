@@ -3,9 +3,10 @@
  * Ctrl-C in cooked-mode editors such as ed also interrupts the monitor through its SIGINT handler.
  */
 import { Effect, FileSystem, Path, Result, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner, CommandLine } from "effect/process";
+import { ChildProcessSpawner, CommandLine } from "effect/process";
 import type { SuspendTerminal } from "ink";
 import type { ActMessage, ActState } from "../core/monitor/act";
+import { commandMaker } from "../platform";
 
 /** Runs an editor on a prepared private draft file and returns its exit code.
  * @throws {Error} When the editor cannot be started or observed.
@@ -19,6 +20,7 @@ export const makeEditorRunner = Effect.fn("tui.makeEditorRunner")(function* (
   environment: Readonly<Record<string, string | undefined>>,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const makeCommand = yield* commandMaker;
   const editor = environment.VISUAL?.trim() || environment.EDITOR?.trim() || "vi";
   const runner: EditorRunner = (file) =>
     Effect.scoped(
@@ -26,11 +28,13 @@ export const makeEditorRunner = Effect.fn("tui.makeEditorRunner")(function* (
         // $EDITOR may carry arguments ("code --wait"); the template parser splits them with shell quoting.
         const parsed = CommandLine.template(Object.assign([editor], { raw: [editor] }));
         if (Result.isFailure(parsed)) return yield* Effect.fail(parsed.failure);
-        const [program, ...args] = parsed.success;
-        if (typeof program !== "string")
+        const words = parsed.success;
+        // A template parsed from a plain string yields only plain-string words.
+        const [program, ...args] = words.filter((word) => typeof word === "string");
+        if (program === undefined || args.length !== words.length - 1)
           return yield* Effect.fail(new Error("Editor command must name an executable."));
         return yield* spawner.exitCode(
-          ChildProcess.make(program, [...args, file], {
+          yield* makeCommand(program, [...args, file], {
             env: environment,
             stdin: "inherit",
             stdout: "inherit",

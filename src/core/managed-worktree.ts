@@ -1,6 +1,7 @@
 import { Cause, Effect, Exit, FileSystem, Option, Path } from "effect";
 import { ChildProcess, CommandLine } from "effect/process";
 import { errorText, failure, RunConflict, WorktreeInvalid } from "../errors";
+import { CurrentPlatform, shellProcess } from "../platform";
 import type { ManagedWorktree, OrphanWorktree, RunName, RunRecord } from "../schemas/daemon";
 import { mainCheckout } from "./main-checkout";
 import { commandResult, diagnosticTail } from "./process";
@@ -62,10 +63,18 @@ export const removeCreatedWorktree = Effect.fn("worktrees.rollback")(function* (
     new WorktreeInvalid({
       detail: `Rollback retained ${created.worktree} (${created.managed.branch}): ${reason}; inspect it before cleanup.`,
     });
+  const { pathKey } = yield* CurrentPlatform;
   const listing = yield* git(created.main, ["worktree", "list", "--porcelain", "-z"]);
   const entry = listing
     .split("\0\0")
-    .find((entry) => entry.split("\0").includes(`worktree ${created.worktree}`));
+    .find((entry) =>
+      entry
+        .split("\0")
+        .some(
+          (field) =>
+            field.startsWith("worktree ") && pathKey(field.slice(9)) === pathKey(created.worktree),
+        ),
+    );
   if (!entry?.split("\0").includes(`branch refs/heads/${created.managed.branch}`))
     return yield* retained("worktree path or checked-out branch changed");
   const identity = created.identity;
@@ -199,7 +208,11 @@ export const setupWorktree = Effect.fn("worktrees.setup")(function* (
   timeoutMs = 600_000,
 ) {
   const result = yield* commandResult(
-    ChildProcess.make("/bin/sh", ["-c", command], { cwd: worktree, env, extendEnv: false }),
+    shellProcess((yield* CurrentPlatform).shellCommand(command), {
+      cwd: worktree,
+      env,
+      extendEnv: false,
+    }),
     { output: "tail", maxOutputBytes: 4096 },
   ).pipe(
     Effect.timeoutOrElse({
@@ -305,6 +318,7 @@ export const orphanWorktrees = Effect.fn("worktrees.orphans")(function* (
   const main = yield* mainCheckout(cwd);
   if (main === null) return [];
   const path = yield* Path.Path;
+  const { pathKey } = yield* CurrentPlatform;
   const listing = yield* git(main, ["worktree", "list", "--porcelain", "-z"]);
   const orphans: (typeof OrphanWorktree.Type)[] = [];
   for (const entry of listing.split("\0\0")) {
@@ -313,7 +327,12 @@ export const orphanWorktrees = Effect.fn("worktrees.orphans")(function* (
     const branch = fields
       .find((field) => field.startsWith("branch refs/heads/foreman/"))
       ?.slice(18);
-    if (!worktree || !branch || records.some((record) => record.worktree === worktree)) continue;
+    if (
+      !worktree ||
+      !branch ||
+      records.some((record) => pathKey(record.worktree) === pathKey(worktree))
+    )
+      continue;
     const relative = path.relative(path.join(main, ".claude/worktrees"), worktree);
     if (
       relative === "" ||

@@ -12,6 +12,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Socket } from "effect/socket";
 import { type AppError, DaemonUnavailable, PermissionDenied } from "../errors";
+import { CurrentPlatform } from "../platform";
 import type { DaemonRequestBody, DaemonResult, RunName } from "../schemas/daemon";
 import { Host } from "../services/host";
 import { takeLock } from "./lock";
@@ -82,6 +83,8 @@ const spawn = Effect.fn("daemon.spawn")(
               },
               extendEnv: true,
               detached: true,
+              // Effect shows a console window for detached children on Windows by default.
+              windowsHide: true,
               stdin: "ignore",
               stdout: "ignore",
               stderr: "ignore",
@@ -128,6 +131,14 @@ const validateSocketPath = (socketPath: string) =>
       )
     : Effect.void;
 
+// The daemon's address for this home, checked when it is a socket file.
+const endpoint = Effect.fnUntraced(function* (dataDir: string) {
+  const platform = yield* CurrentPlatform;
+  const address = platform.daemonEndpoint(dataDir);
+  if (platform.endpointIsFile) yield* validateSocketPath(address);
+  return address;
+});
+
 const connect = Effect.fn("daemon.connect")(
   function* (socketPath: string, options: CallOptions) {
     const initial = yield* Effect.result(open(socketPath));
@@ -167,9 +178,7 @@ const closedRequest = (body: DaemonRequestBody) =>
 
 // Diagnostics never launch or replace a daemon; only a missing/refused socket is absence.
 export const probe = Effect.fn("daemon.probe")(function* (dataDir: string, passive?: true) {
-  const path = yield* Path.Path;
-  const socketPath = path.join(dataDir, "foreman.sock");
-  yield* validateSocketPath(socketPath);
+  const socketPath = yield* endpoint(dataDir);
   const opened = yield* open(socketPath).pipe(Effect.result);
   if (opened._tag === "Failure") {
     if (absent(opened.failure)) return null;
@@ -250,9 +259,7 @@ const requestNotUnderstood = (error: { readonly tag: string; readonly detail?: s
 export const OVERVIEW_REQUEST_TIMEOUT_MS = 20_000; // Default 15 s long-poll plus transport headroom.
 export const passiveOverview = Effect.fn("daemon.passiveOverview")(
   function* (dataDir: string, after?: number) {
-    const path = yield* Path.Path;
-    const socketPath = path.join(dataDir, "foreman.sock");
-    yield* validateSocketPath(socketPath);
+    const socketPath = yield* endpoint(dataDir);
     const { socket, reader } = yield* open(socketPath).pipe(
       Effect.mapError((error) => socketFailure(socketPath, error)),
     );
@@ -300,9 +307,7 @@ export const passiveOverview = Effect.fn("daemon.passiveOverview")(
 
 const passiveRead = Effect.fn("daemon.passiveRead")(
   function* (dataDir: string, body: DaemonRequestBody, timeoutMs: number) {
-    const path = yield* Path.Path;
-    const socketPath = path.join(dataDir, "foreman.sock");
-    yield* validateSocketPath(socketPath);
+    const socketPath = yield* endpoint(dataDir);
     const { socket, reader } = yield* open(socketPath).pipe(
       Effect.mapError((error) => socketFailure(socketPath, error)),
     );
@@ -452,10 +457,8 @@ const actingRequirement =
   "Acting needs a running foreman daemon of this build; foreman status <name> starts supervision.";
 
 const activeConnection = Effect.fn("daemon.activeConnection")(function* (home: string) {
-  const path = yield* Path.Path;
   const host = yield* Host;
-  const socketPath = path.join(home, "foreman.sock");
-  yield* validateSocketPath(socketPath);
+  const socketPath = yield* endpoint(home);
   const connection = yield* open(socketPath).pipe(
     Effect.mapError(
       (error) =>
@@ -504,10 +507,8 @@ export const call = Effect.fn("daemon.call")(function* (
   body: DaemonRequestBody,
   options: CallOptions,
 ) {
-  const path = yield* Path.Path;
   const host = yield* Host;
-  const socketPath = path.join(options.dataDir, "foreman.sock");
-  yield* validateSocketPath(socketPath);
+  const socketPath = yield* endpoint(options.dataDir);
   let connection = yield* connect(socketPath, options);
   const check = Effect.gen(function* () {
     const pong = yield* exchange({ _tag: "Ping" }, connection.socket, connection.reader);
@@ -564,6 +565,8 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
   function* (dataDir: string, socket: Socket.Socket, reader: Socket.Reader) {
     const path = yield* Path.Path;
     const fs = yield* FileSystem.FileSystem;
+    const platform = yield* CurrentPlatform;
+    const socketPath = platform.daemonEndpoint(dataDir);
     const lock = path.join(dataDir, "daemon.lock");
     const original = yield* fs
       .stat(lock)
@@ -571,7 +574,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
     const result = yield* exchange({ _tag: "Shutdown" }, socket, reader);
     if (result._tag !== "Ok")
       return yield* new DaemonUnavailable({
-        detail: `Daemon returned ${result._tag} to Shutdown at ${path.join(dataDir, "foreman.sock")}; shutdown may have been accepted. Run foreman doctor and inspect the daemon log before retrying.`,
+        detail: `Daemon returned ${result._tag} to Shutdown at ${socketPath}; shutdown may have been accepted. Run foreman doctor and inspect the daemon log before retrying.`,
       });
     yield* Effect.gen(function* () {
       while (true) {
@@ -580,7 +583,8 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
           .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
         if (
           current === null &&
-          !(yield* fs.exists(path.join(dataDir, "foreman.sock"))) &&
+          // A named pipe disappears with its server; only a socket file can linger.
+          !(platform.endpointIsFile && (yield* fs.exists(socketPath))) &&
           (yield* Effect.scoped(takeLock(dataDir)))
         )
           return;
@@ -623,21 +627,21 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
 // Only a missing/refused socket means there is no daemon. Other failures remain visible.
 export const shutdown = Effect.fn("daemon.shutdown")(function* (dataDir: string) {
   const path = yield* Path.Path;
-  yield* validateSocketPath(path.join(dataDir, "foreman.sock"));
-  const opened = yield* Effect.result(open(path.join(dataDir, "foreman.sock"))).pipe(
+  const socketPath = yield* endpoint(dataDir);
+  const opened = yield* Effect.result(open(socketPath)).pipe(
     Effect.timeoutOrElse({
       duration: "10 seconds",
       orElse: () =>
         Effect.fail(
           new DaemonUnavailable({
-            detail: `Could not connect to daemon within 10 seconds: ${path.join(dataDir, "foreman.sock")}. Inspect the daemon process and ${path.join(dataDir, "logs/daemon.jsonl")}; no Shutdown request was sent.`,
+            detail: `Could not connect to daemon within 10 seconds: ${socketPath}. Inspect the daemon process and ${path.join(dataDir, "logs/daemon.jsonl")}; no Shutdown request was sent.`,
           }),
         ),
     }),
   );
   if (opened._tag === "Failure") {
     if (absent(opened.failure)) return false;
-    return yield* socketFailure(path.join(dataDir, "foreman.sock"), opened.failure);
+    return yield* socketFailure(socketPath, opened.failure);
   }
   return yield* stopConnected(dataDir, opened.success.socket, opened.success.reader);
 }, Effect.scoped);

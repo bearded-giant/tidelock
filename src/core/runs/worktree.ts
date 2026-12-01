@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Glob, Path, type PlatformError } from "effect";
+import { Effect, FileSystem, Glob, Option, Path, type PlatformError } from "effect";
 import { ChildProcess, type ChildProcessSpawner, CommandLine } from "effect/process";
 import { type PermissionDenied, WorktreeInvalid } from "../../errors";
 import type { Digest } from "../../schemas/daemon";
@@ -55,6 +55,41 @@ const prunedNames = [
   "build",
 ];
 
+const pruned = prunedNames.map((name) => Glob.make(name, { dot: true }));
+
+/**
+ * Regular files under `worktree` modified after `mark`, as "/"-separated relative paths. Skips
+ * the pruned names at any depth and doesn't follow symbolic links, like
+ * `find . -name <pruned> -prune -o -type f -newer <mark> -print`, on every platform.
+ */
+const filesNewerThan = Effect.fnUntraced(function* (worktree: string, mark: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const markTime = (yield* fs.stat(mark)).mtime;
+  if (Option.isNone(markTime))
+    return yield* new WorktreeInvalid({
+      detail: `The filesystem reports no modification time for ${mark}, so changed files can't be listed. Move FOREMAN_HOME to a local filesystem and retry.`,
+    });
+  const since = markTime.value.getTime();
+  const found: string[] = [];
+  const pending = [""];
+  for (let relative = pending.pop(); relative !== undefined; relative = pending.pop()) {
+    const directory = relative === "" ? worktree : path.join(worktree, relative);
+    for (const name of yield* fs.readDirectory(directory)) {
+      if (pruned.some((pattern) => Glob.match(pattern, name))) continue;
+      const child = relative === "" ? name : `${relative}/${name}`;
+      const info = yield* fs.lstat(path.join(worktree, child));
+      if (info.type === "Directory") pending.push(child);
+      else if (
+        info.type === "File" &&
+        Option.exists(info.mtime, (mtime) => mtime.getTime() > since)
+      )
+        found.push(child);
+    }
+  }
+  return found;
+});
+
 export function allowedPaths(contract: string): readonly string[] {
   const section: string[] = [];
   let inside = false;
@@ -89,30 +124,9 @@ export const computeWorktreeFields = Effect.fn("runs.computeWorktreeFields")(fun
     sortedLines(yield* fs.readFileString(path.join(runDir, "baseline.txt"))),
   );
   const allowed = allowedPaths(yield* fs.readFileString(path.join(runDir, "contract.md")));
-  const pruneArgs = prunedNames.flatMap((name, index) =>
-    index === 0 ? ["-name", name] : ["-o", "-name", name],
-  );
-  const touched = yield* commandOutput(
-    ChildProcess.make(
-      "find",
-      [
-        ".",
-        "(",
-        ...pruneArgs,
-        ")",
-        "-prune",
-        "-o",
-        "-type",
-        "f",
-        "-newer",
-        path.join(runDir, "start-mark"),
-        "-print",
-      ],
-      { cwd: worktree },
-    ),
-  );
+  const touched = yield* filesNewerThan(worktree, path.join(runDir, "start-mark"));
   return {
-    filesWritten: sortedLines(touched).map((file) => file.replace(/^\.\//, "")),
+    filesWritten: touched.sort(),
     newInGitStatus: status.filter((line) => !baseline.has(line)),
     outsideMayChange:
       allowed.length === 0

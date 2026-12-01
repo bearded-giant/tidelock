@@ -9,9 +9,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../src/config";
-import { doctor } from "../src/core/doctor";
+import { doctor, homePermissions } from "../src/core/doctor";
 import { commandResult } from "../src/core/process";
 import { DaemonSockets } from "../src/daemon/sockets";
+import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunName, RunRecord } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
@@ -883,4 +884,25 @@ it.each([false, true])("reports no repo hooks outside git, json=%s", async (json
   } finally {
     process.chdir(previous);
   }
+});
+
+describe("doctor home permissions on Windows", () => {
+  it.effect("reports modes as not checked instead of judging POSIX bits", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      // World-readable: POSIX would call this unsafe.
+      yield* fs.chmod(home, 0o755);
+      expect(yield* homePermissions(home)).toEqual({
+        state: "unknown",
+        path: home,
+        detail:
+          "Ownership and access modes are not checked on Windows; the home inherits its folder's permissions.",
+      });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(NodeServices.layer),
+      Effect.provideService(CurrentPlatform, platformFor("win32")),
+    ),
+  );
 });

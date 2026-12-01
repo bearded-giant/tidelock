@@ -1,6 +1,7 @@
 import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import { ChildProcess } from "effect/process";
 import { PermissionDenied, WorktreeInvalid } from "../../errors";
+import { CurrentPlatform } from "../../platform";
 import { mainCheckout } from "../main-checkout";
 import { commandResult, diagnosticTail } from "../process";
 
@@ -51,7 +52,10 @@ export const validateWorktree = Effect.fn("preflight.validateWorktree")(function
     .realPath(input)
     .pipe(Effect.mapError((error) => inspectionError(1, input, error)));
   const top = (yield* git(worktree, 1, ["rev-parse", "--show-toplevel"])).replace(/\n$/, "");
-  if (top !== worktree) return yield* invalid(1, worktree, `not the git worktree root (${top})`);
+  // Git for Windows prints C:/x while realpath gives C:\x.
+  const { pathKey } = yield* CurrentPlatform;
+  if (pathKey(top) !== pathKey(worktree))
+    return yield* invalid(1, worktree, `not the git worktree root (${top})`);
   const main = yield* mainCheckout(worktree).pipe(
     Effect.mapError((error) =>
       error instanceof WorktreeInvalid || error instanceof PermissionDenied

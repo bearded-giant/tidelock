@@ -2,8 +2,9 @@
  * Starting `agy acp`: its directories under foreman's home, the ordered channel, the
  * initialize handshake with its protocol check, and agy's wording for every way that fails.
  */
-import { type Duration, Effect, FileSystem, type Schema } from "effect";
+import { type Duration, Effect, FileSystem, Path, type Schema } from "effect";
 import { AgyUnavailable } from "../../errors";
+import { resolveSpawn } from "../../platform";
 import * as Acp from "../../schemas/acp";
 import { type ChannelEnd, openChannel, type RpcError } from "../jsonrpc";
 import type { AgyChannel } from "./live";
@@ -91,8 +92,9 @@ const initialize = Effect.fnUntraced(function* (channel: AgyChannel, version: st
  */
 export const startAgy = Effect.fn("agy.start")(function* (options: AgyLaunchOptions) {
   const fs = yield* FileSystem.FileSystem;
-  const cwd = `${options.home}/providers/agy/cwd`;
-  const logs = `${options.home}/logs`;
+  const path = yield* Path.Path;
+  const cwd = path.join(options.home, "providers", "agy", "cwd");
+  const logs = path.join(options.home, "logs");
   yield* Effect.forEach([cwd, logs], (directory) =>
     fs
       .makeDirectory(directory, { recursive: true })
@@ -103,9 +105,13 @@ export const startAgy = Effect.fn("agy.start")(function* (options: AgyLaunchOpti
         ),
       ),
   );
+  const spawn = yield* resolveSpawn(
+    options.agyBin,
+    ["acp", "--disable-telemetry", "--log-file", path.join(logs, "agy-acp.log")],
+    options.env,
+  );
   const channel: AgyChannel = yield* openChannel({
-    command: options.agyBin,
-    args: ["acp", "--disable-telemetry", "--log-file", `${logs}/agy-acp.log`],
+    ...spawn,
     cwd,
     env: options.env,
     stderr: options.stderr,

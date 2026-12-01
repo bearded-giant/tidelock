@@ -9,6 +9,7 @@ import {
   RepoHooksUntrusted,
   WorktreeInvalid,
 } from "../errors";
+import { CurrentPlatform, makeCommand } from "../platform";
 import { checkProtocol, codexVersion } from "../providers/codex/check";
 import { openConnection } from "../providers/codex/client";
 import { appServerEnvironment } from "../providers/codex/environment";
@@ -50,11 +51,12 @@ const daemonState = Effect.fnUntraced(
   }),
 );
 
-const homePermissions = Effect.fnUntraced(
+export const homePermissions = Effect.fnUntraced(
   function* (home: string) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const platform = yield* CurrentPlatform;
     let target = home;
     let info = yield* fs
       .stat(target)
@@ -75,9 +77,12 @@ const homePermissions = Effect.fnUntraced(
         `Home or parent is not a directory: ${target}. Choose a directory for FOREMAN_HOME.`,
       );
     const access = yield* fs.access(target, { readable: true, writable: true }).pipe(Effect.result);
-    const searchable = yield* spawner.exitCode(
-      ChildProcess.make("/bin/test", ["-x", target], { stdout: "ignore", stderr: "ignore" }),
-    );
+    // Windows has no search bit or mode bits; its ACLs are inherited from the parent folder.
+    const searchable = platform.enforcesModes
+      ? yield* spawner.exitCode(
+          ChildProcess.make("/bin/test", ["-x", target], { stdout: "ignore", stderr: "ignore" }),
+        )
+      : 0;
     if (access._tag === "Failure" || searchable !== 0)
       return result(
         "unusable",
@@ -87,6 +92,11 @@ const homePermissions = Effect.fnUntraced(
       return result(
         "missing",
         `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${target} is writable.`,
+      );
+    if (!platform.enforcesModes)
+      return result(
+        "unknown",
+        "Ownership and access modes are not checked on Windows; the home inherits its folder's permissions.",
       );
     const uid = yield* spawner
       .string(ChildProcess.make("/usr/bin/id", ["-u"]))
@@ -206,7 +216,7 @@ export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const loggedIn = yield* spawner
     .exitCode(
-      ChildProcess.make(config.codexBin, ["login", "status"], {
+      yield* makeCommand(config.codexBin, ["login", "status"], {
         env,
         extendEnv: false,
         stdout: "ignore",

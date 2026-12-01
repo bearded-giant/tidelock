@@ -1,5 +1,5 @@
 import { NodeRuntime, NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
-import { Effect, Fiber, FileSystem, Layer } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { daemon } from "../../../src/daemon/server";
 import { DaemonSockets } from "../../../src/daemon/sockets";
@@ -21,6 +21,7 @@ if (mode === "legacy") {
       if (mode === "environment")
         yield* fs.writeFileString(`${dataDir}/log-file`, process.env.FOREMAN_TEST_LOG_FILE ?? "");
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const path = yield* Path.Path;
       const busy = Effect.gen(function* () {
         return (mode === "busy" || mode === "codex-busy") && !(yield* fs.exists(`${dataDir}/idle`));
       }).pipe(Effect.orDie);
@@ -49,6 +50,8 @@ if (mode === "legacy") {
               return { _tag: "Ok" } as const;
             }).pipe(
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, path),
               Effect.mapError((error) =>
                 error instanceof RunConflict
                   ? error

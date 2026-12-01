@@ -1,5 +1,6 @@
 import { DateTime, Effect, FileSystem, Path } from "effect";
 import { AppConfig } from "../config";
+import { CurrentPlatform } from "../platform";
 import type { DaemonResult, Handoff, OrphanWorktree, RunEventBody } from "../schemas/daemon";
 import { Host } from "../services/host";
 import { renderOverview } from "./monitor/status-all";
@@ -7,9 +8,6 @@ import { renderDigest, renderStatus } from "./runs/digest";
 
 // Keep multiline event payloads on one line without losing their boundaries.
 const oneLine = (text: string) => text.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-
-const shellQuote = (text: string) =>
-  /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
 export const renderEventLines = (
   result: Extract<DaemonResult, { _tag: "Events" }>,
@@ -29,37 +27,27 @@ export const foremanExecutable = Effect.fn("output.foremanExecutable")(function*
   const config = yield* AppConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const platform = yield* CurrentPlatform;
   const executable =
     config.launcher === null
       ? host.executable.map((part) => path.resolve(part))
       : [config.launcher];
   const running = yield* fs.realPath(executable[0] ?? "").pipe(Effect.result);
-  let onPath = false;
-  for (const directory of config.inheritedEnvironment.PATH?.split(path.sep === "\\" ? ";" : ":") ??
-    []) {
-    const candidate = path.resolve(directory, "foreman");
-    const info = yield* fs.stat(candidate).pipe(Effect.result);
-    if (
-      info._tag === "Failure" ||
-      info.success.type !== "File" ||
-      (info.success.mode & 0o111) === 0
-    )
-      continue;
-    const resolved = yield* fs.realPath(candidate).pipe(Effect.result);
-    onPath =
-      executable.length === 1 &&
-      running._tag === "Success" &&
-      resolved._tag === "Success" &&
-      resolved.success === running.success;
-    break;
-  }
-  const command = onPath ? "foreman" : executable.map(shellQuote).join(" ");
+  const candidate = yield* platform.findExecutable("foreman", config.inheritedEnvironment);
+  const resolved =
+    candidate === undefined ? undefined : yield* fs.realPath(candidate).pipe(Effect.result);
+  const onPath =
+    executable.length === 1 &&
+    running._tag === "Success" &&
+    resolved?._tag === "Success" &&
+    resolved.success === running.success;
+  const argv = onPath ? ["foreman"] : executable;
   return {
     onPath,
     command:
       config.home === config.defaultHome
-        ? command
-        : `FOREMAN_HOME=${shellQuote(config.home)} ${command}`,
+        ? platform.renderInvocation(argv)
+        : platform.renderInvocation(argv, { name: "FOREMAN_HOME", value: config.home }),
   };
 });
 

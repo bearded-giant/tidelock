@@ -8,6 +8,7 @@ import { Clock, Effect, FileSystem } from "effect";
 import { ChildProcess } from "effect/process";
 import type { AppConfig } from "../config";
 import { errorText, WorktreeInvalid } from "../errors";
+import { makeCommand } from "../platform";
 import { readAgyCatalog } from "../providers/agy/catalog";
 import { agyEnvironment } from "../providers/agy/environment";
 import { agyHookTrust } from "../providers/agy/hooks";
@@ -69,7 +70,7 @@ function agyUnresponsive(agyBin: string): typeof AgyDoctor.Type {
  */
 const probeExecutable = Effect.fnUntraced(function* (agyBin: string, env: AgyEnvironment) {
   return yield* commandResult(
-    ChildProcess.make(agyBin, ["--version"], { env, extendEnv: false }),
+    yield* makeCommand(agyBin, ["--version"], { env, extendEnv: false }),
   ).pipe(
     Effect.timeout(AGY_PROBE_TIMEOUT),
     Effect.map((result) => ({

@@ -8,6 +8,7 @@ import { Context, Effect, FileSystem, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { probeSsh } from "../../core/preflight/ssh";
 import { AgyUnavailable } from "../../errors";
+import { CurrentPlatform } from "../../platform";
 import type { Provider } from "../contract";
 import { connectAgy } from "./connection";
 import { checkAgyEffort } from "./effort";
@@ -60,6 +61,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     Path.Path,
     ChildProcessSpawner.ChildProcessSpawner,
   )(yield* Effect.context<AgyRequirements>());
+  const platform = yield* CurrentPlatform;
   const environment = yield* Effect.cached(
     probeSsh(options.inheritedEnvironment).pipe(
       Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh)),
@@ -87,7 +89,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
       checkAgyEffort(
         {
           agyBin: options.agyBin,
-          searchPath: options.inheritedEnvironment.PATH ?? "",
+          searchPath: platform.envValue(options.inheritedEnvironment, "PATH") ?? "",
           home: options.home,
           environment,
         },

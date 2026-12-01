@@ -6,6 +6,7 @@ import { Clock, Effect, type FileSystem, Path, type Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { AppConfig } from "../config";
 import type { AgyUnavailable } from "../errors";
+import { CurrentPlatform } from "../platform";
 import {
   type AgyCatalogRead,
   readAgyCatalogIfInstalled,
@@ -38,7 +39,7 @@ export const modelCatalogs = Effect.fnUntraced(function* () {
       );
       return yield* readAgyCatalogIfInstalled({
         agyBin: config.agyBin,
-        searchPath: config.inheritedEnvironment.PATH ?? "",
+        searchPath: (yield* CurrentPlatform).envValue(config.inheritedEnvironment, "PATH") ?? "",
         env,
         home: config.home,
         now: yield* Clock.currentTimeMillis,

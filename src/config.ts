@@ -11,6 +11,7 @@ import {
 } from "effect";
 import { InvalidConfig, PermissionDenied } from "./errors";
 import { redactDiagnosticText } from "./logging";
+import { CurrentPlatform } from "./platform";
 import { Host } from "./services/host";
 
 export const levels = {
@@ -92,7 +93,9 @@ export class AppConfig extends Context.Service<
           config.pipe(Effect.provide(ConfigProvider.layer(provider)));
         const text = (key: string, fallback = "") =>
           read(Config.String(key).pipe(Config.withDefault(fallback))).pipe(Effect.orDie);
-        const homeSetting = yield* text("HOME");
+        let homeSetting = "";
+        for (const variable of (yield* CurrentPlatform).homeVariables)
+          if (homeSetting === "") homeSetting = yield* text(variable);
         const userHome = homeSetting === "" ? null : absolute(homeSetting);
         const defaultHome = absolute(path.join(userHome ?? ".", ".foreman"));
         const home = absolute(yield* text("FOREMAN_HOME", defaultHome));

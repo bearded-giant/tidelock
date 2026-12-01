@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { AppConfig } from "../src/config";
+import { platformFor } from "../src/platform";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Output } from "../src/services/output";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
@@ -182,6 +183,29 @@ describe("real config and emitted logging", () => {
         EMPTY: "",
       });
     }
+  });
+  it.each([
+    { os: "win32", env: { HOME: undefined, USERPROFILE: "/profile" }, home: "/profile" },
+    { os: "win32", env: { HOME: "/msys-home", USERPROFILE: "/profile" }, home: "/profile" },
+    { os: "win32", env: { HOME: "/msys-home", USERPROFILE: " " }, home: "/msys-home" },
+    { os: "darwin", env: { HOME: "/home/me", USERPROFILE: "/profile" }, home: "/home/me" },
+  ])("on $os takes the user home from $env", async ({ os, env, home }) => {
+    const result = await runCli(["--json"], {
+      env: { FOREMAN_HOME: undefined, CODEX_HOME: undefined, ...env },
+      os: platformFor(os),
+      program: Effect.gen(function* () {
+        const config = yield* AppConfig;
+        yield* (yield* Output).result(
+          { home: config.home, codexHome: config.codexHome },
+          "home settings",
+        );
+      }),
+    });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      home: join(home, ".foreman"),
+      codexHome: join(home, ".codex"),
+    });
   });
   it.each([
     { env: {}, bin: "codex", home: undefined },

@@ -4,6 +4,7 @@
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { PermissionDenied, RepoHooksUntrusted } from "../../errors";
+import { CurrentPlatform } from "../../platform";
 import * as Codex from "../../schemas/codex";
 
 /** Anything that can send a Codex request; the app-server client in production and tests. */
@@ -56,7 +57,9 @@ export const inspectHookTrust = Effect.fn("preflight.inspectHookTrust")(function
 ) {
   const params = yield* Schema.encodeEffect(Codex.HooksListParams)({ cwds: [worktree] });
   const response = yield* client.request(Codex.Method.hooksList, params, Codex.HooksListResponse);
-  const entries = response.data.filter((entry) => entry.cwd === worktree);
+  // Codex may report the cwd with other separators or case on Windows.
+  const { pathKey } = yield* CurrentPlatform;
+  const entries = response.data.filter((entry) => pathKey(entry.cwd) === pathKey(worktree));
   const hooks = entries.flatMap((entry) => entry.hooks).filter((hook) => hook.source === "project");
   const failures = hooks
     .filter((hook) => hook.trustStatus !== "trusted" && hook.trustStatus !== "managed")

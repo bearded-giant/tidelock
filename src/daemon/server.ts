@@ -6,7 +6,6 @@ import {
   Fiber,
   FiberSet,
   FileSystem,
-  Path,
   PlatformError,
   Ref,
   Schema,
@@ -15,6 +14,7 @@ import {
 } from "effect";
 import { Socket } from "effect/socket";
 import { type AppError, DaemonUnavailable } from "../errors";
+import { CurrentPlatform } from "../platform";
 import type { DaemonRequestBody, DaemonResult } from "../schemas/daemon";
 import { Host } from "../services/host";
 import { recordOwner, releaseLock, takeLock } from "./lock";
@@ -52,11 +52,13 @@ const awaitIdle = Effect.fn("daemon.awaitIdle")(function* (
 export const daemon = Effect.fn("daemon")(
   function* (options: DaemonOptions) {
     const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const host = yield* Host;
     const sockets = yield* DaemonSockets;
-    const socketPath = path.join(options.dataDir, "foreman.sock");
-    if (new TextEncoder().encode(socketPath).length > 104) {
+    const platform = yield* CurrentPlatform;
+    const socketPath = platform.daemonEndpoint(options.dataDir);
+    // A named pipe has no file to remove when stale, and no sun_path length limit.
+    const socketFile = platform.endpointIsFile ? socketPath : null;
+    if (socketFile !== null && new TextEncoder().encode(socketFile).length > 104) {
       return yield* new DaemonUnavailable({
         detail: `Socket path exceeds 104 bytes: ${socketPath}. Set FOREMAN_HOME to a shorter absolute path.`,
       });
@@ -64,10 +66,10 @@ export const daemon = Effect.fn("daemon")(
     yield* fs.makeDirectory(options.dataDir, { recursive: true, mode: 0o700 });
     yield* fs.chmod(options.dataDir, 0o700);
     if (!(yield* takeLock(options.dataDir))) return;
-    yield* Effect.addFinalizer(() => releaseLock(options.dataDir, socketPath).pipe(Effect.orDie));
+    yield* Effect.addFinalizer(() => releaseLock(options.dataDir, socketFile).pipe(Effect.orDie));
     yield* Effect.addFinalizer(() => options.shutdown ?? Effect.void);
     yield* recordOwner(options.dataDir);
-    yield* fs.remove(socketPath, { force: true });
+    if (socketFile !== null) yield* fs.remove(socketFile, { force: true });
     const activity = yield* Ref.make({ connections: 0, last: yield* Clock.currentTimeMillis });
     yield* Effect.scoped(
       Effect.gen(function* () {

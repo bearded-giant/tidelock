@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect";
 import { onTestFinished } from "vitest";
 import { DaemonSockets } from "../../src/daemon/sockets";
 import { jsonRequested, main } from "../../src/main";
+import { CurrentPlatform, type Platform, platformFor } from "../../src/platform";
 import { AppLayer, runInvocation } from "../../src/runtime";
 import { Host } from "../../src/services/host";
 import type { Writer } from "../../src/services/output";
@@ -41,6 +42,8 @@ export async function runCli(
     stderr?: Writer;
     executable?: readonly string[];
     signal?: AbortSignal;
+    /** Runs the CLI with another OS's conventions, such as platformFor("win32"). */
+    os?: Platform;
   } = {},
 ) {
   const home = options.home ?? (await tempDir());
@@ -80,7 +83,12 @@ export async function runCli(
     }),
   );
   const status = await runInvocation(
-    main(args, options.program).pipe(Effect.provide(app), Effect.provide(platform), Effect.scoped),
+    main(args, options.program).pipe(
+      Effect.provide(app),
+      Effect.provide(platform),
+      Effect.scoped,
+      Effect.provideService(CurrentPlatform, options.os ?? platformFor(process.platform)),
+    ),
     options.signal,
   );
   return { status, stdout, stderr };

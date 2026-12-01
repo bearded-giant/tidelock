@@ -89,6 +89,8 @@ export type RpcMessage =
 export interface ChannelOptions<E> {
   readonly command: string;
   readonly args: readonly string[];
+  /** Runs `command` as a whole command line through the shell (a Windows .cmd shim). */
+  readonly shell?: boolean;
   /**
    * Delivers notifications and server requests on `messages`, together with the replies to
    * `requestOrdered`, so one consumer sees them in wire order. `notifications` and
@@ -350,6 +352,7 @@ const spawnChild = <E>(options: ChannelOptions<E>) =>
     return yield* spawner
       .spawn(
         ChildProcess.make(options.command, [...options.args], {
+          ...(options.shell ? { shell: true } : {}),
           cwd: options.cwd,
           env: options.env,
           extendEnv: false,
