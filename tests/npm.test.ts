@@ -36,7 +36,9 @@ let env: NodeJS.ProcessEnv;
 // Windows runs npm's .cmd shims only through cmd.exe; quote each argument the way cmd expects.
 function commandLine(command: string, args: string[]): [string, string[], boolean] {
   if (!windows || command.endsWith(".exe")) return [command, args, false];
-  const line = [command, ...args].map((part) => `"${part}"`).join(" ");
+  // A quoted bare name breaks %~dp0 inside the .cmd, so quote the command only when it needs it.
+  const name = command.includes(" ") ? `"${command}"` : command;
+  const line = [name, ...args.map((part) => `"${part}"`)].join(" ");
   return [process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true];
 }
 
