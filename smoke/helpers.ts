@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Schema } from "effect";
 import { binaryPath } from "../e2e/binary-path";
 import { activeStates, DaemonResult, RunRecord } from "../src/schemas/daemon";
@@ -10,13 +10,6 @@ import { DoctorResult } from "../src/schemas/doctor";
 import { cleanupFixture } from "./cleanup";
 
 const binary = binaryPath();
-const proxy = resolve(import.meta.dir, "codex-proxy.ts");
-const Rpc = Schema.Struct({
-  id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number])),
-  method: Schema.optionalKey(Schema.String),
-  params: Schema.optionalKey(Schema.Unknown),
-  result: Schema.optionalKey(Schema.Unknown),
-});
 
 export function nextCommand(text: string, executable: string) {
   const lines = text.trimEnd().split("\n");
@@ -54,17 +47,10 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
   const env = Object.fromEntries(
     Object.entries(inherited).filter(
       (entry): entry is [string, string] =>
-        entry[1] !== undefined &&
-        !/^(FOREMAN_|GIT_|LOG_LEVEL$|OPENAI_API_KEY$|OPENAI_API_BASE$|CODEX_API_KEY$)/.test(
-          entry[0],
-        ),
+        entry[1] !== undefined && !/^(FOREMAN_|GIT_|LOG_LEVEL$)/.test(entry[0]),
     ),
   );
-  const realCodex = inherited.CODEX_BIN ?? "codex";
   Object.assign(env, {
-    CODEX_BIN: proxy,
-    SMOKE_CODEX_BIN: realCodex,
-    SMOKE_WIRE: join(root, "wire"),
     FOREMAN_HOME: data,
     LOG_LEVEL: "none",
     NO_COLOR: "1",
@@ -151,12 +137,6 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
     Schema.decodeUnknownSync(RunRecord)(
       JSON.parse(await readFile(join(data, "runs/smoke/run.json"), "utf8")),
     );
-  const wire = async (direction: "in" | "out") =>
-    (await readFile(`${env.SMOKE_WIRE}.${direction}`, "utf8"))
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => Schema.decodeUnknownSync(Rpc)(JSON.parse(line)));
   const stop = async () => {
     if (daemonPid === undefined) {
       await ok(["daemon", "stop"]);
@@ -200,12 +180,7 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
     }
   };
   const diagnostics = async () => {
-    const paths = [
-      "logs/daemon.jsonl",
-      "logs/app-server.log",
-      "logs/agy-acp.log",
-      "logs/agy-stderr.log",
-    ];
+    const paths = ["logs/daemon.jsonl", "logs/agy-acp.log", "logs/agy-stderr.log"];
     const logs = await Promise.allSettled(paths.map((path) => readFile(join(data, path), "utf8")));
     for (const [index, log] of logs.entries()) {
       if (log.status === "fulfilled") console.error(`${paths[index]}:\n${log.value}`);
@@ -243,7 +218,6 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
       result,
       events,
       record,
-      wire,
       diagnostics,
       cleanup,
     };
