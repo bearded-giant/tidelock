@@ -139,13 +139,13 @@ describe("agy environment", () => {
     });
   });
 
-  it("drops foreman and Claude variables and does not mark the run as Codex", () => {
+  it("drops foreman and Claude variables and keeps the rest", () => {
     const env = agyEnvironment(
-      { FOREMAN_HOME: "/h", CLAUDE_CODE_X: "1", LOG_LEVEL: "debug", CODEX_DELEGATE: "1" },
+      { FOREMAN_HOME: "/h", CLAUDE_CODE_X: "1", LOG_LEVEL: "debug", EDITOR: "vi" },
       ssh,
       platform,
     );
-    expect(env).toEqual({ CODEX_DELEGATE: "1", AGY_DELEGATE: "1", STACKS_DELEGATE: "1" });
+    expect(env).toEqual({ EDITOR: "vi", AGY_DELEGATE: "1", STACKS_DELEGATE: "1" });
   });
 
   it("matches child environment names exactly", () => {

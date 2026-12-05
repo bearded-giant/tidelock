@@ -120,11 +120,11 @@ describe("actionable CLI diagnostics", () => {
   it.each([
     { content: '{"unknown":"PRIVATE_CONFIG_CONTENT"}', diagnosis: "unknown" },
     { content: '{"logLevel":"PRIVATE_CONFIG_CONTENT"}', diagnosis: "logLevel" },
-    { content: '{"codexBin":7}', diagnosis: "codexBin" },
-    { content: '{"codexBin":" "}', diagnosis: "codexBin" },
+    { content: '{"agyBin":7}', diagnosis: "agyBin" },
+    { content: '{"agyBin":" "}', diagnosis: "agyBin" },
     { content: '{"apiKey":"PRIVATE_CONFIG_CONTENT"}', diagnosis: "apiKey" },
     { content: '{"sk-private-config-key":"PRIVATE_CONFIG_CONTENT"}', diagnosis: "[redacted]" },
-    { content: '{"codexBin":"PRIVATE_CONFIG_CONTENT"', diagnosis: "JSON" },
+    { content: '{"agyBin":"PRIVATE_CONFIG_CONTENT"', diagnosis: "JSON" },
     { content: '"PRIVATE_CONFIG_CONTENT"', diagnosis: "object" },
   ])("names the invalid config location safely: $diagnosis", async ({ content, diagnosis }) => {
     const home = await tempDir();

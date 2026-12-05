@@ -17,7 +17,7 @@ export interface SshProbe {
 /**
  * Filters the inherited environment for a provider child.
  * @param drop Exact variable names this provider must not see (its API keys, for example).
- * @param markers Variables to set, such as `CODEX_DELEGATE=1`.
+ * @param markers Variables to set, such as `AGY_DELEGATE=1`.
  */
 export function providerEnvironment(
   inherited: Readonly<Record<string, string | undefined>>,
