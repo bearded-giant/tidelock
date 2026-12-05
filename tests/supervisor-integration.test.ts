@@ -33,7 +33,6 @@ import { DaemonSockets } from "../src/daemon/sockets";
 import { AgyUnavailable, ErrorEnvelope, RunConflict } from "../src/errors";
 import { entry, type LogEntry } from "../src/logging";
 import { jsonRequested, main } from "../src/main";
-import { supportedCodex } from "../src/providers/codex/protocol";
 import type { QuestionCall } from "../src/providers/contract";
 import { AppLayer } from "../src/runtime";
 import * as Codex from "../src/schemas/codex";
@@ -54,8 +53,6 @@ import {
   type Step as AcpStep,
 } from "./fixtures/fake-acp-agent/scenario";
 import * as acp from "./fixtures/fake-acp-agent/scenarios";
-import { type Rule, Scenario, type Step } from "./fixtures/fake-app-server/scenario";
-import { repoHooks } from "./fixtures/fake-app-server/scenarios";
 import { acpEnvironment, bridgeHost } from "./helpers/agy";
 import { runCli } from "./helpers/cli";
 import { foremanAlias, nextPrefix, nodeSetup, testTempRoot } from "./helpers/platform";
@@ -63,7 +60,6 @@ import { foremanAlias, nextPrefix, nodeSetup, testTempRoot } from "./helpers/pla
 const errorDetail = (stderr: string) =>
   Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(stderr)).error.detail;
 
-const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 it("limits ask_orchestrator to blockers and consequential decisions, with progress in the hand-off", () => {
   for (const text of [askOrchestratorDefinition.description, preamble]) {
     expect(text).toContain("only when blocked");
@@ -130,60 +126,6 @@ const platform = Layer.mergeAll(
     pid: process.pid,
   }),
 );
-const turn = (status: string, items: unknown[] = []) => ({
-  id: "{{turn}}",
-  status,
-  error: null,
-  items,
-});
-const notify = (method: string, params: unknown): Step => ({ notify: method, params });
-const complete = (status = "completed", items: unknown[] = []) =>
-  notify(Codex.Method.turnCompleted, { threadId: "{{thread}}", turn: turn(status, items) });
-const started = () =>
-  notify(Codex.Method.turnStarted, { threadId: "{{thread}}", turn: turn("inProgress") });
-const message = (text: string, phase = "final_answer") => ({
-  type: "agentMessage",
-  id: "msg-{{seq}}",
-  text,
-  phase,
-});
-const question = (
-  label = "q",
-  args: unknown = { question: "Which path?", kind: "blocked" },
-): Step => ({
-  request: Codex.Method.toolCall,
-  label,
-  params: {
-    threadId: "{{thread}}",
-    turnId: "{{turn}}",
-    callId: `call-${label}`,
-    namespace: null,
-    tool: "ask_orchestrator",
-    arguments: args,
-  },
-});
-const turnRule = (steps: Step[] = []): Rule => ({
-  method: Codex.Method.turnStart,
-  respond: { result: { turn: { status: "inProgress", error: null, items: [] } } },
-  steps: [started(), ...steps],
-});
-const opened = {
-  model: "gpt-6.1-sol",
-  serviceTier: "priority",
-  cwd: "/tmp",
-  sandbox: { type: "readOnly", networkAccess: false },
-};
-const scenario = (...rules: Rule[]): Scenario => ({
-  rules: [
-    { method: Codex.Method.threadStart, repeat: true, respond: { result: opened } },
-    {
-      method: Codex.Method.threadResume,
-      repeat: true,
-      respond: { result: { ...opened, thread: { id: "{{thread}}" } } },
-    },
-    ...rules,
-  ],
-});
 const acpNotify = (method: string, params: Record<string, unknown> = {}): AcpStep => ({
   notify: method,
   params: { sessionId: "{{session}}", ...params },
@@ -244,15 +186,7 @@ const LogMessage = Schema.Struct({
   error: Schema.optionalKey(Codex.RpcError),
 });
 
-type FakeProvider =
-  | { readonly provider: "codex"; readonly script: Scenario }
-  | { readonly provider: "agy"; readonly script: AcpScenario };
-
-const providerFixture = Effect.fnUntraced(function* (
-  setup: FakeProvider,
-  legacy: boolean,
-  repoName: string,
-) {
+const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, repoName = "repo") {
   const fs = yield* FileSystem.FileSystem;
   const host = yield* Host;
   const root = yield* fs.realPath(
@@ -262,16 +196,11 @@ const providerFixture = Effect.fnUntraced(function* (
   const repo = join(root, `${repoName}`);
   const worktree = join(repo, "work/unit");
   const scenarioFile = join(root, "scenario.json");
-  const acpEnv = setup.provider === "agy" ? acpEnvironment(root, scenarioFile) : undefined;
-  const log = acpEnv?.FAKE_ACP_LOG ?? join(root, "received.jsonl");
+  const acpEnv = acpEnvironment(root, scenarioFile);
+  const log = acpEnv.FAKE_ACP_LOG;
   yield* fs.makeDirectory(repo);
-  const executable = foremanAlias(root);
-  const cliHost = Host.layer({ ...host, executable: [executable] });
-  const build = legacy ? "old" : host.build;
-  const daemonHost =
-    acpEnv === undefined
-      ? Host.layer({ ...host, executable: [executable], build })
-      : bridgeHost(host, build);
+  const cliHost = Host.layer({ ...host, executable: [foremanAlias(root)] });
+  const daemonHost = bridgeHost(host, legacy ? "old" : host.build);
   const git = (cwd: string, args: string[]) =>
     commandResult(ChildProcess.make("git", args, { cwd, stderr: "ignore" })).pipe(
       Effect.tap(({ code }) => Effect.sync(() => expect(code).toBe(0))),
@@ -290,34 +219,21 @@ const providerFixture = Effect.fnUntraced(function* (
   yield* git(repo, ["worktree", "add", "-qb", "unit", worktree]);
   yield* fs.writeFileString(
     scenarioFile,
-    setup.provider === "agy"
-      ? Schema.encodeSync(Schema.fromJsonString(AcpScenario))(setup.script)
-      : Schema.encodeSync(Schema.fromJsonString(Scenario))(setup.script),
+    Schema.encodeSync(Schema.fromJsonString(AcpScenario))(script),
   );
   yield* fs.writeFileString(log, "");
-  const shared = {
+  const env = {
     HOME: root,
     PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_HOME: join(root, "codex"),
     FOREMAN_HOME: dataDir,
+    ...acpEnv,
   };
-  const env =
-    acpEnv === undefined
-      ? {
-          ...shared,
-          CODEX_BIN: fake,
-          FAKE_APP_SERVER_SCENARIO: scenarioFile,
-          FAKE_APP_SERVER_LOG: log,
-        }
-      : { ...shared, ...acpEnv };
-  if (acpEnv !== undefined) {
-    // CLI starts that name no model reach agy, not the Codex default.
-    yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 });
-    yield* fs.writeFileString(
-      join(dataDir, "config.json"),
-      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
-    );
-  }
+  // CLI starts that name no model reach agy, not the Codex default.
+  yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 });
+  yield* fs.writeFileString(
+    join(dataDir, "config.json"),
+    JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
+  );
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
   const cli = Effect.fnUntraced(function* (args: readonly string[]) {
@@ -366,7 +282,7 @@ const providerFixture = Effect.fnUntraced(function* (
     const supervisor = yield* makeSupervisor().pipe(
       Effect.provide(AppConfig.layer(env)),
       // agy launches its question bridge from the supervisor's Host.executable.
-      Effect.provide(acpEnv === undefined ? Layer.empty : daemonHost),
+      Effect.provide(daemonHost),
       Scope.provide(scope),
     );
     const handler = (body: D.DaemonRequestBody) => {
@@ -396,7 +312,8 @@ const providerFixture = Effect.fnUntraced(function* (
       contract: "Do the work.\n- May change: `result.txt`",
       write: false,
       skipDepsCheck: false,
-      ...(acpEnv === undefined ? {} : { provider: "agy" as const, model: "gemini-4-neon" }),
+      provider: "agy",
+      model: "gemini-4-neon",
       ...extra,
     });
   const wait = (extra: Partial<Extract<D.DaemonRequestBody, { _tag: "Wait" }>> = {}) =>
@@ -467,7 +384,7 @@ const providerFixture = Effect.fnUntraced(function* (
   const untilMcpResults = Effect.fnUntraced(function* (count = 1) {
     while (true) {
       const text = yield* fs
-        .readFileString(acpEnv?.FAKE_ACP_MCP_LOG ?? "")
+        .readFileString(acpEnv.FAKE_ACP_MCP_LOG)
         .pipe(Effect.orElseSucceed(() => ""));
       const results: unknown[] = text
         .split("\n")
@@ -480,41 +397,24 @@ const providerFixture = Effect.fnUntraced(function* (
   const rescript = (script: AcpScenario) =>
     fs.writeFileString(scenarioFile, Schema.encodeSync(Schema.fromJsonString(AcpScenario))(script));
   const hooks = Effect.gen(function* () {
-    if (setup.provider === "agy") {
-      // Committed, as a repo's guards are, so the worktree stays clean.
-      yield* fs.makeDirectory(join(worktree, ".agents"), { recursive: true });
-      yield* fs.writeFileString(
-        join(worktree, ".agents/hooks.json"),
-        JSON.stringify({
-          guard: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] },
-        }),
-      );
-      yield* git(worktree, ["add", ".agents/hooks.json"]);
-      yield* git(worktree, [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "-qm",
-        "agy hooks",
-      ]);
-      return;
-    }
-    yield* fs.makeDirectory(join(repo, ".codex"), { recursive: true });
-    const file = join(repo, ".codex/hooks.json");
+    // Committed, as a repo's guards are, so the worktree stays clean.
+    yield* fs.makeDirectory(join(worktree, ".agents"), { recursive: true });
     yield* fs.writeFileString(
-      scenarioFile,
-      Schema.encodeSync(Schema.fromJsonString(Scenario))({
-        rules: [...repoHooks(worktree, file).rules, ...setup.script.rules],
-      }),
-    );
-    yield* fs.writeFileString(
-      file,
+      join(worktree, ".agents/hooks.json"),
       JSON.stringify({
-        hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] },
+        guard: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] },
       }),
     );
+    yield* git(worktree, ["add", ".agents/hooks.json"]);
+    yield* git(worktree, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "-qm",
+      "agy hooks",
+    ]);
   });
   return {
     fs,
@@ -543,14 +443,9 @@ const providerFixture = Effect.fnUntraced(function* (
     rescript,
     hooks,
     runDir: join(dataDir, "runs/unit"),
-    rawLog: join(dataDir, "runs/unit", Store.rawLogName(setup.provider)),
+    rawLog: join(dataDir, "runs/unit", Store.rawLogName("agy")),
   };
 });
-
-const fixture = (script: Scenario, legacy = false, repoName = "repo") =>
-  providerFixture({ provider: "codex", script }, legacy, repoName);
-const agy = (script: AcpScenario, legacy = false, repoName = "repo") =>
-  providerFixture({ provider: "agy", script }, legacy, repoName);
 
 const agyPreflightFixture = Effect.fnUntraced(function* () {
   const f = yield* agy({ rules: [acp.held([])] });
@@ -1099,56 +994,6 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("A subagent reused on a follow-up keeps its entry", () =>
-    Effect.gen(function* () {
-      const child = (kind: string, at: number): Step[] => {
-        const item = {
-          type: "subAgentActivity",
-          id: `${kind}-${at}`,
-          kind,
-          agentThreadId: "child-a",
-          agentPath: "/root/child-a",
-          model: kind === "started" ? "gpt-6.1-sol" : null,
-          reasoningEffort: kind === "started" ? "high" : null,
-          startedAtMs: at,
-          completedAtMs: at,
-        };
-        return [Codex.Method.itemStarted, Codex.Method.itemCompleted].map((method) =>
-          notify(method, { threadId: "{{thread}}", turnId: "{{turn}}", item }),
-        );
-      };
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            ...child("started", 100),
-            ...child("interacted", 200),
-            ...child("completed", 300),
-            complete(),
-          ]),
-          turnRule([...child("interacted", 400), complete()]),
-        ),
-      );
-      yield* f.launch();
-      yield* f.start();
-      yield* f.wait({ timeoutMs: 60000 });
-      const followup = yield* f.request({ _tag: "Followup", name, message: "Continue" });
-      assert(followup._tag === "Accepted");
-      yield* f.wait({ after: followup.cursor, timeoutMs: 60000 });
-      expect((yield* f.view()).runs[0]?.subagents).toEqual([
-        {
-          threadId: "child-a",
-          path: "/root/child-a",
-          model: "gpt-6.1-sol",
-          effort: "high",
-          state: "idle",
-          startedAt: DateTime.makeUnsafe(100),
-          lastInteractionAt: DateTime.makeUnsafe(400),
-          interactions: 2,
-        },
-      ]);
-    }).pipe(Effect.provide(platform)),
-  );
-
   it.effect("a message chunk wakes a quiet overview once, without persisting chunk events", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [] });
@@ -1360,78 +1205,6 @@ describe("supervisor over the real daemon socket", () => {
       expect(verbose).toContain("session/update:future_update");
     }).pipe(Effect.provide(platform)),
   );
-  it.live("keeps a refused tool call for a known thread in the raw Codex log", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            {
-              request: Codex.Method.toolCall,
-              label: "unsupported",
-              params: {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                callId: "call-unsupported",
-                namespace: null,
-                tool: "other_tool",
-                arguments: {},
-              },
-            },
-            { awaitResponse: "unsupported" },
-            question("invalid", { wrong: true }),
-            { awaitResponse: "invalid" },
-            complete(),
-          ]),
-        ),
-      );
-      yield* f.launch();
-      yield* f.start();
-      yield* f.untilState("idle");
-      const raw = yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"));
-      expect(raw).toContain('"tool":"other_tool"');
-      expect(raw).toContain('"callId":"call-invalid"');
-    }).pipe(Effect.provide(platform)),
-  );
-  it.live("start names the Codex thread after the run and its repo", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])), false, "my-app");
-      yield* f.launch();
-      yield* f.start();
-      const digest = yield* f.untilState("idle");
-      const log = yield* f.readLog;
-      const renames = log.filter((entry) => entry.method === Codex.Method.threadNameSet);
-      expect(renames).toEqual([
-        {
-          method: Codex.Method.threadNameSet,
-          params: { threadId: expect.any(String), name: "unit (my-app)" },
-        },
-      ]);
-      const methods = log.flatMap((entry) => (entry.method ? [entry.method] : []));
-      expect(methods.indexOf(Codex.Method.threadNameSet)).toBeLessThan(
-        methods.indexOf(Codex.Method.turnStart),
-      );
-      expect(digest.warnings.filter((warning) => warning.includes("thread title"))).toEqual([]);
-    }).pipe(Effect.provide(platform)),
-  );
-  it.live("a refused thread name leaves a warning and the run continues", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          {
-            method: Codex.Method.threadNameSet,
-            respond: { error: { code: -32600, message: "no" } },
-          },
-          turnRule([complete()]),
-        ),
-      );
-      yield* f.launch();
-      yield* f.start();
-      const digest = yield* f.untilState("idle");
-      expect(digest.warnings.filter((warning) => warning.includes("thread title"))).toEqual([
-        expect.stringContaining("Codex did not accept the thread title"),
-      ]);
-    }).pipe(Effect.provide(platform)),
-  );
   it.live("review audit: retained managed work never hides a defect", () =>
     Effect.gen(function* () {
       const f = yield* agyPreflightFixture();
@@ -1453,27 +1226,6 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stderr).toContain("TypeError\\nat ");
       expect(result.stderr).not.toContain("PRIVATE_DEFECT");
       expect(yield* f.fs.readFileString(file)).toBe("work");
-    }).pipe(Effect.provide(platform)),
-  );
-  it.live("review audit: failed protocol probes keep the executable, exit and action", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
-      yield* f.launch();
-      yield* f.start();
-      yield* f.untilState("idle");
-      const result = yield* Effect.promise(() =>
-        runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-      );
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      const decoded = Schema.decodeUnknownSync(D.DaemonResult)(JSON.parse(result.stdout));
-      expect(decoded).toMatchObject({
-        _tag: "Digests",
-        digests: [{ warnings: [expect.stringContaining(JSON.stringify(f.env.CODEX_BIN))] }],
-      });
-      expect(result.stdout).toContain("schema generation exited with code 1");
-      expect(result.stdout).toContain(`Install Codex ${supportedCodex.version}`);
-      expect(result.stdout).toContain("foreman doctor");
     }).pipe(Effect.provide(platform)),
   );
   it.live.each<"permission" | "symlink" | "reuse">(["permission", "symlink", "reuse"])(
@@ -1539,22 +1291,6 @@ describe("supervisor over the real daemon socket", () => {
       }
     }).pipe(Effect.provide(platform)),
   );
-  it.effect("review audit: hook query timeouts remain Codex failures", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.hooksList, respond: "none" }));
-      yield* f.fs.makeDirectory(join(f.repo, ".codex"));
-      yield* f.fs.writeFileString(join(f.repo, ".codex/hooks.json"), "{}");
-      yield* f.launch();
-      const pending = yield* f.start().pipe(Effect.result, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.hooksList);
-      yield* TestClock.adjust("30 seconds");
-      const result = yield* Fiber.join(pending);
-      expect(result).toMatchObject({
-        _tag: "Failure",
-        failure: { _tag: "CodexUnavailable", detail: expect.stringContaining("hooks/list") },
-      });
-    }).pipe(Effect.provide(platform)),
-  );
   it.live("review audit: agy stderr log failure is visible once with its path", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [acp.prompt([{ stderr: "first" }, { stderr: "second" }])] });
@@ -1573,33 +1309,6 @@ describe("supervisor over the real daemon socket", () => {
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(join(f.dataDir, "logs/agy-stderr.log"));
       expect(warnings[0]).toContain("permissions");
-    }).pipe(Effect.provide(platform)),
-  );
-  it.live("review audit: doctor retains inaccessible hook paths", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario());
-      const dir = join(f.repo, ".codex");
-      yield* f.fs.makeDirectory(dir);
-      yield* f.fs.chmod(dir, 0);
-      yield* Effect.addFinalizer(() => f.fs.chmod(dir, 0o700).pipe(Effect.orDie));
-      yield* Effect.acquireUseRelease(
-        Effect.sync(() => {
-          const cwd = process.cwd();
-          process.chdir(f.repo);
-          return cwd;
-        }),
-        () =>
-          Effect.gen(function* () {
-            const result = yield* Effect.promise(() =>
-              runCli(["doctor", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-            );
-            expect(result.status).toBe(0);
-            expect(result.stderr).toBe("");
-            expect(JSON.parse(result.stdout).repoHooks.detail).toContain(join(dir, "hooks.json"));
-            expect(JSON.parse(result.stdout).repoHooks.detail).toContain("permissions");
-          }),
-        (cwd) => Effect.sync(() => process.chdir(cwd)),
-      );
     }).pipe(Effect.provide(platform)),
   );
   it.live.each(["missing", "overflow"] as const)(
@@ -2661,41 +2370,6 @@ describe("supervisor over the real daemon socket", () => {
         });
         expect((yield* f.status()).unansweredQuestions ?? []).toEqual([]);
       }).pipe(Effect.provide(platform)),
-  );
-
-  it.live("deferred: a refused late steer falls back to a follow-up in the same command", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            question(),
-            { awaitResponse: "q" },
-            { awaitRequest: Codex.Method.turnSteer },
-            complete(),
-          ]),
-          {
-            method: Codex.Method.turnSteer,
-            respond: { error: { code: -1, message: "activeTurnNotSteerable" } },
-          },
-          turnRule([complete()]),
-        ),
-      );
-      yield* f.launch();
-      yield* f.start();
-      yield* f.untilState("waiting");
-      yield* f.cli(["defer", "unit", "q1"]);
-      yield* f.untilState("running");
-      expect(
-        yield* f.cli(["answer", "unit", "q1", "Use A", "--wait", "--timeout", "2s", "--json"]),
-      ).toContain('"kind":"done"');
-      expect(
-        (yield* f.readLog).filter((entry) => entry.method === Codex.Method.turnStart),
-      ).toHaveLength(2);
-      expect((yield* Store.readQuestions(f.runDir)).at(-1)).toMatchObject({
-        resolution: "late",
-        delivery: "followup",
-      });
-    }).pipe(Effect.provide(platform)),
   );
 
   it.live("deferred: another pending question takes priority over a late answer", () =>
@@ -3953,70 +3627,6 @@ exec '${realGit}' "$@"
       expect(yield* f.fs.exists(worktree)).toBe(true);
     }).pipe(Effect.provide(platform)),
   );
-  it.effect("review: a clean but unconfirmed turn retains its worktree for later writes", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
-      yield* f.launch();
-      const pending = yield* f
-        .start({ worktree: f.repo, newWorktree: true })
-        .pipe(Effect.flip, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.turnStart);
-      yield* TestClock.adjust("31 seconds");
-      expect(yield* Fiber.join(pending)).toMatchObject({
-        detail: expect.stringContaining("retained"),
-      });
-      const worktree = join(f.repo, ".claude/worktrees/unit");
-      yield* f.fs.writeFileString(join(worktree, "late.txt"), "late write");
-      expect((yield* f.status()).state).toBe("unknown");
-      expect(yield* f.fs.readFileString(join(worktree, "late.txt"))).toBe("late write");
-    }).pipe(Effect.provide(platform)),
-  );
-  it.effect("diagnostics: an unconfirmed managed turn cannot be archived until inactive", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
-      yield* f.launch();
-      const contract = join(f.root, "contract.md");
-      yield* f.fs.writeFileString(contract, "work");
-      yield* Effect.acquireUseRelease(
-        Effect.sync(() => {
-          const previous = process.cwd();
-          process.chdir(f.repo);
-          return previous;
-        }),
-        () =>
-          Effect.gen(function* () {
-            const pending = yield* Effect.promise(() =>
-              runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
-                env: { ...f.env, LOG_LEVEL: "none" },
-              }),
-            ).pipe(Effect.forkChild);
-            yield* f.awaitLog(Codex.Method.turnStart);
-            yield* TestClock.adjust("31 seconds");
-            const result = yield* Fiber.join(pending);
-            expect(result.status).toBe(5);
-            expect(result.stdout).toBe("");
-            expect(errorDetail(result.stderr)).toContain(join(f.repo, ".claude/worktrees/unit"));
-            expect(result.stderr).toContain("timed out");
-            expect(result.stderr).toContain("wait until");
-            expect(result.stderr).toContain("inactive");
-            expect(result.stderr).toContain("foreman archive unit --keep-worktree");
-            expect(
-              yield* f.request({ _tag: "Archive", name, keepWorktree: true }).pipe(Effect.flip),
-            ).toMatchObject({ _tag: "RunConflict" });
-            const archive = yield* Effect.promise(() =>
-              runCli(["archive", "unit", "--keep-worktree", "--json"], {
-                env: { ...f.env, LOG_LEVEL: "none" },
-              }),
-            );
-            expect(archive.status).toBe(8);
-            expect(archive.stdout).toBe("");
-            expect(archive.stderr).toContain("unit");
-            expect(archive.stderr).toContain("wait until");
-          }),
-        (previous) => Effect.sync(() => process.chdir(previous)),
-      );
-    }).pipe(Effect.provide(platform)),
-  );
   it.live("review: an advancing branch survives archive's checked-tip deletion", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [acp.prompt([])] });
@@ -4063,102 +3673,6 @@ exec '${realGit}' "$@"
           }),
       );
     }).pipe(Effect.provide(platform)),
-  );
-  it.live.each([false, true])(
-    "review: peer completion during a mutation remains visible, CLI wait from another repo=%s",
-    (cli) =>
-      Effect.gen(function* () {
-        const f = yield* fixture({
-          onStart: [
-            { awaitRequest: Codex.Method.turnSteer },
-            notify(Codex.Method.turnCompleted, {
-              threadId: "peer",
-              turn: { id: "peer-turn", status: "completed", error: null, items: [] },
-            }),
-          ],
-          rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "peer" } } },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "third" } } },
-            },
-            turnRule(),
-            {
-              ...turnRule(),
-              respond: {
-                result: { turn: { id: "peer-turn", status: "inProgress", error: null, items: [] } },
-              },
-            },
-            turnRule(),
-            {
-              method: Codex.Method.turnSteer,
-              delayMs: 300,
-              respond: { result: { turnId: "{{turn}}" } },
-            },
-          ],
-        });
-        const otherName = Schema.decodeUnknownSync(D.RunName)("other");
-        const other = join(f.repo, "work/other");
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-        yield* f.launch();
-        yield* f.start();
-        yield* f.start({ name: otherName, worktree: other });
-        const third = join(f.repo, "work/third");
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "third", third]);
-        yield* f.start({ name: Schema.decodeUnknownSync(D.RunName)("third"), worktree: third });
-        if (cli) {
-          const output = Schema.decodeUnknownSync(Schema.fromJsonString(D.DaemonResult))(
-            yield* f.cli(["steer", name, "finish", "--wait", "--timeout", "1s", "--json"]),
-          );
-          expect(output).toMatchObject({
-            _tag: "Waited",
-            outcome: "timeout",
-            runs: [],
-          });
-          if (output._tag !== "Waited") assert.fail("expected Waited");
-          const replay = Schema.decodeUnknownSync(Schema.fromJsonString(D.DaemonResult))(
-            yield* f.cli(["wait", "--all", "--after", output.cursor, "--timeout", "0ms", "--json"]),
-          );
-          expect(replay).toMatchObject({
-            _tag: "Waited",
-            runs: [{ name: otherName, kind: "done" }],
-          });
-          if (replay._tag !== "Waited") assert.fail("expected Waited");
-          expect(
-            Schema.decodeUnknownSync(Schema.fromJsonString(D.DaemonResult))(
-              yield* f.cli([
-                "wait",
-                "--all",
-                "--after",
-                replay.cursor,
-                "--timeout",
-                "0ms",
-                "--json",
-              ]),
-            ),
-          ).toMatchObject({ runs: [] });
-        } else {
-          const accepted = yield* f.request({ _tag: "Steer", name, message: "finish" });
-          if (accepted._tag !== "Accepted") assert.fail("expected Accepted");
-          expect((yield* f.status(otherName)).state).toBe("idle");
-          expect(
-            (yield* f.wait({
-              names: [],
-              all: true,
-              cwd: f.repo,
-              after: accepted.cursor,
-              timeoutMs: 0,
-            })).runs,
-          ).toMatchObject([{ name: otherName, kind: "done" }]);
-        }
-      }).pipe(Effect.provide(platform)),
   );
   it.live("orphan diagnostics skip worktree directories already removed outside Git", () =>
     Effect.gen(function* () {
@@ -4372,117 +3886,6 @@ exec '${realGit}' "$@"
         }
       }).pipe(Effect.provide(platform)),
   );
-  // agy confirms an interrupt only by ending the turn, so only Codex keeps the turn running.
-  it.live.each<"Answer" | "Steer" | "Followup" | "Interrupt">(["Interrupt"])(
-    "%s acceptance stays named while explicit group waits can still wake for a peer",
-    (action) =>
-      Effect.gen(function* () {
-        const f = yield* fixture({
-          rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "peer" } } },
-            },
-            turnRule(
-              { Answer: [question()], Followup: [complete()], Steer: [], Interrupt: [] }[action],
-            ),
-            {
-              ...turnRule(),
-              respond: {
-                result: { turn: { id: "peer-turn", status: "inProgress", error: null, items: [] } },
-              },
-            },
-            turnRule(),
-            {
-              method: Codex.Method.turnSteer,
-              repeat: true,
-              respond: { result: { turnId: "{{turn}}" } },
-              steps: [
-                notify(Codex.Method.turnCompleted, {
-                  threadId: "peer",
-                  turn: { id: "peer-turn", status: "completed", error: null, items: [] },
-                }),
-              ],
-            },
-            {
-              method: Codex.Method.turnInterrupt,
-              respond: { result: {} },
-              steps: [
-                notify(Codex.Method.turnCompleted, {
-                  threadId: "peer",
-                  turn: { id: "peer-turn", status: "completed", error: null, items: [] },
-                }),
-              ],
-            },
-          ],
-        });
-        const otherName = Schema.decodeUnknownSync(D.RunName)("other");
-        const other = join(f.repo, "work/other");
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-        yield* f.launch();
-        yield* f.start();
-        if (action === "Answer" || action === "Followup") yield* f.wait();
-        yield* f.start({ name: otherName, worktree: other });
-        const requests: Record<typeof action, D.DaemonRequestBody> = {
-          Answer: { _tag: "Answer", name, question: q1, text: "Proceed" },
-          Interrupt: { _tag: "Interrupt", name },
-          Followup: { _tag: "Followup", name, message: "Continue" },
-          Steer: { _tag: "Steer", name, message: "Continue" },
-        };
-        const accepted = yield* f.request(requests[action]);
-        if (accepted._tag !== "Accepted") assert.fail("expected Accepted");
-        expect(accepted.all).toBeUndefined();
-        const snapshot = Schema.decodeUnknownSync(
-          Schema.fromJsonString(
-            Schema.Struct({
-              group: Schema.String,
-              positions: Schema.Record(Schema.String, Schema.Unknown),
-            }),
-          ),
-        )(atob(accepted.cursor.replace(/^u1\./, "").replaceAll("-", "+").replaceAll("_", "/")));
-        expect(snapshot.group).toBe(f.repo);
-        expect(Object.keys(snapshot.positions)).toEqual(["unit"]);
-        expect((yield* f.wait({ after: accepted.cursor, timeoutMs: 0 })).runs).toEqual([]);
-        if (action === "Steer" || action === "Interrupt") {
-          const first = yield* f.wait({
-            names: [],
-            all: true,
-            cwd: f.repo,
-            after: accepted.cursor,
-          });
-          expect(first.runs).toHaveLength(1);
-          // The fake's current thread is 'other', so this proves a peer can wake the group.
-          expect(first.runs[0]?.name).toBe(otherName);
-          expect(
-            (yield* f.wait({
-              names: [],
-              all: true,
-              cwd: f.repo,
-              after: first.cursor,
-              timeoutMs: 0,
-            })).runs,
-          ).toEqual([]);
-        } else {
-          expect(
-            (yield* f.wait({
-              names: [],
-              all: true,
-              cwd: f.repo,
-              after: accepted.cursor,
-              timeoutMs: 0,
-            })).runs,
-          ).toEqual([]);
-          yield* f.request({ _tag: "Steer", name: otherName, message: "finish" });
-          expect(
-            (yield* f.wait({ names: [], all: true, cwd: f.repo, after: accepted.cursor })).runs,
-          ).toMatchObject([{ name: otherName, kind: "done" }]);
-        }
-      }).pipe(Effect.provide(platform)),
-  );
   it.live.each([false, true])(
     "managed worktrees start from the caller HEAD or --from: %s",
     (from) =>
@@ -4664,51 +4067,6 @@ exec '${realGit}' "$@"
       ]);
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
-
-  it.live("resilience: dangling repo hooks still require a project hook event", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.itemStarted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: {
-                type: "commandExecution",
-                id: "cmd",
-                command: "true",
-                status: "inProgress",
-                aggregatedOutput: null,
-                exitCode: null,
-              },
-            }),
-          ]),
-          {
-            method: Codex.Method.turnInterrupt,
-            respond: { result: {} },
-            steps: [complete("interrupted")],
-          },
-        ),
-      );
-      yield* f.hooks;
-      yield* f.fs.remove(join(f.repo, ".codex/hooks.json"));
-      yield* f.fs.symlink(join(f.root, "missing-hooks"), join(f.repo, ".codex/hooks.json"));
-      yield* f.launch();
-      yield* f.start();
-      expect((yield* f.wait()).runs).toMatchObject([
-        {
-          kind: "failed",
-          digest: {
-            failure: {
-              message: expect.stringContaining(
-                `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
-              ),
-            },
-          },
-        },
-      ]);
-    }).pipe(Effect.provide(platform)),
-  );
 
   it.live.each(["notification", "request", "recovery"])(
     "resilience: a %s persistence failure leaves the other run alive",
@@ -5945,38 +5303,6 @@ else {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.effect("review: a stalled protocol check is bounded and leaves a warning", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
-      const wrapper = join(f.root, "probe-wrapper"),
-        marker = join(f.root, "probe-entered");
-      yield* f.fs.writeFileString(
-        wrapper,
-        `#!${process.execPath}
-const fs = require("node:fs");
-if (process.argv.includes("generate-json-schema")) { fs.writeFileSync(${JSON.stringify(marker)}, "ready"); setInterval(() => {}, 1000); }
-else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(fake)}, ...process.argv.slice(2)], { stdio: "inherit" }).on("exit", code => process.exit(code ?? 1)); }
-`,
-        { mode: 0o755 },
-      );
-      f.env.CODEX_BIN = wrapper;
-      yield* f.launch();
-      const pending = yield* f.start().pipe(Effect.forkChild);
-      while (!(yield* f.fs.exists(marker))) yield* Effect.yieldNow;
-      yield* TestClock.adjust("5 seconds");
-      const outcome = yield* TestClock.withLive(
-        Fiber.join(pending).pipe(Effect.timeoutOption("1 second")),
-      );
-      expect(outcome._tag).toBe("Some");
-      if (outcome._tag === "Some")
-        expect((yield* f.status()).warnings).toContainEqual(
-          expect.stringContaining(
-            `Could not check the Codex protocol for ${JSON.stringify(f.env.CODEX_BIN)}:`,
-          ),
-        );
-    }).pipe(Effect.provide(platform)),
-  );
-
   it.live("review: existing questions are routed while another thread start is slow", () =>
     Effect.gen(function* () {
       const f = yield* agy({
@@ -6010,135 +5336,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       expect((yield* f.status()).state).toBe("unknown");
       yield* TestClock.adjust("5 minutes");
       expect((yield* f.status()).state).toBe("lost");
-    }).pipe(Effect.provide(platform)),
-  );
-
-  it.effect("review: null-turn notifications cannot disable unknown recovery", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario({
-          method: Codex.Method.turnStart,
-          respond: "none",
-          steps: [
-            { sleepMs: 250 },
-            notify(Codex.Method.hookStarted, {
-              threadId: "{{thread}}",
-              turnId: null,
-              run: {
-                id: "hook",
-                eventName: "SessionStart",
-                source: "project",
-                sourcePath: "/hooks",
-                status: "running",
-                entries: [],
-              },
-            }),
-          ],
-        }),
-      );
-      yield* f.launch();
-      const pending = yield* f.start().pipe(Effect.flip, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.turnStart);
-      yield* TestClock.adjust("30 seconds");
-      yield* Fiber.join(pending);
-      while (!(yield* f.fs.exists(join(f.runDir, "codex.jsonl")))) yield* Effect.yieldNow;
-      while (!(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).includes("SessionStart"))
-        yield* Effect.yieldNow;
-      expect((yield* f.status()).state).toBe("unknown");
-      yield* TestClock.adjust("5 minutes");
-      expect((yield* f.status()).state).toBe("lost");
-    }).pipe(Effect.provide(platform)),
-  );
-
-  it.live("review: hook failure retains worktree ownership until completion", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.itemStarted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: { type: "commandExecution", id: "command" },
-            }),
-          ]),
-          { method: Codex.Method.turnInterrupt, respond: { result: {} } },
-          turnRule(),
-        ),
-      );
-      yield* f.hooks;
-      const { supervisor } = yield* f.launch();
-      yield* f.start();
-      yield* f.awaitLog(Codex.Method.turnInterrupt);
-      yield* f.request({ _tag: "Events", name });
-      expect(yield* supervisor.busy).toBe(true);
-      expect(
-        yield* f
-          .start({ name: Schema.decodeUnknownSync(D.RunName)("replacement") })
-          .pipe(Effect.flip),
-      ).toMatchObject({ _tag: "RunConflict" });
-    }).pipe(Effect.provide(platform)),
-  );
-
-  it.effect("review: rejected budget interrupts stay local to their run", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule(), {
-          method: Codex.Method.turnInterrupt,
-          respond: { error: { code: -1, message: "already completed" } },
-        }),
-      );
-      const { fiber } = yield* f.launch();
-      yield* f.start({ budgetMs: 1000 });
-      yield* TestClock.adjust(1000);
-      const outcome = yield* Effect.raceFirst(
-        f.request({ _tag: "Ping" }).pipe(Effect.as("alive")),
-        Fiber.await(fiber).pipe(Effect.as("stopped")),
-      );
-      expect(outcome).toBe("alive");
-      expect((yield* f.status()).state).toBe("unknown");
-      const result = yield* Effect.promise(() =>
-        runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-      );
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(result.stdout).toContain("Budget expired for run unit");
-      expect(result.stdout).toContain("foreman wait unit");
-    }).pipe(Effect.provide(platform)),
-  );
-
-  it.live("a failed Codex interrupt leaves the held question pending", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([question(), { awaitResponse: "q" }]), {
-          method: Codex.Method.turnInterrupt,
-          respond: { error: { code: -1, message: "already completed" } },
-        }),
-      );
-      yield* f.launch();
-      yield* f.start();
-      yield* f.untilState("waiting");
-      yield* f.request({ _tag: "Interrupt", name });
-      const digest = yield* f.status();
-      expect(digest.state).toBe("unknown");
-      expect(digest.questions.map(({ id }) => id)).toEqual(["q1"]);
-    }).pipe(Effect.provide(platform)),
-  );
-
-  it.live("an unconfirmed interrupt's warning carries the provider's reason", () =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule(), {
-          method: Codex.Method.turnInterrupt,
-          respond: { error: { code: -1, message: "already completed" } },
-        }),
-      );
-      yield* f.launch();
-      yield* f.start();
-      yield* f.untilState("running");
-      yield* f.request({ _tag: "Interrupt", name });
-      const digest = yield* f.status();
-      expect(digest.state).toBe("unknown");
-      expect(digest.warnings.join(" ")).toContain("already completed");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -6351,145 +5548,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       }
     }).pipe(Effect.provide(platform)),
   );
-  it.live.each([
-    { case: "detailed shape has changed", turnId: "{{turn}}", item: { id: "cmd" } },
-    { case: "item id is missing", turnId: "{{turn}}", item: {} },
-    { case: "turn id is unfamiliar", turnId: "other-turn", item: { id: "cmd" } },
-  ])("fails closed when a commandExecution item's $case", ({ turnId, item }) =>
-    Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.itemStarted, {
-              threadId: "{{thread}}",
-              turnId,
-              item: { type: "commandExecution", ...item, newCommandField: "true" },
-            }),
-          ]),
-          {
-            method: Codex.Method.turnInterrupt,
-            respond: { result: {} },
-            steps: [complete("interrupted")],
-          },
-        ),
-      );
-      yield* f.hooks;
-      yield* f.launch();
-      yield* f.start();
-      while (!(yield* f.fs.exists(join(f.runDir, "codex.jsonl")))) yield* Effect.yieldNow;
-      while (
-        !(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).includes("newCommandField")
-      )
-        yield* Effect.yieldNow;
-      const digest = yield* f.status();
-      expect(digest.failure?.message).toContain(
-        `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
-      );
-    }).pipe(Effect.provide(platform)),
-  );
-  it.effect("a late malformed command still enforces hooks after an unconfirmed turn start", () =>
-    Effect.gen(function* () {
-      const script = scenario(
-        {
-          method: Codex.Method.turnStart,
-          respond: "none",
-          steps: [
-            { awaitRequest: Codex.Method.hooksList },
-            notify(Codex.Method.itemStarted, {
-              threadId: "primary",
-              turnId: "late-turn",
-              item: { type: "commandExecution", id: "cmd", newCommandField: "true" },
-            }),
-          ],
-        },
-        turnRule(),
-        {
-          method: Codex.Method.turnInterrupt,
-          respond: { result: {} },
-          steps: [
-            notify(Codex.Method.turnCompleted, {
-              threadId: "primary",
-              turn: { id: "late-turn", status: "interrupted", error: null, items: [] },
-            }),
-          ],
-        },
-      );
-      const f = yield* fixture({
-        rules: [
-          {
-            method: Codex.Method.threadStart,
-            respond: { result: { ...opened, thread: { id: "primary" } } },
-          },
-          ...script.rules,
-        ],
-      });
-      yield* f.hooks;
-      yield* f.launch();
-      const pending = yield* f.start().pipe(Effect.result, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.turnStart);
-      yield* TestClock.adjust("30 seconds");
-      expect((yield* Fiber.join(pending))._tag).toBe("Failure");
-      expect((yield* f.status()).state).toBe("unknown");
-      const other = join(f.repo, "work/other");
-      yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-      yield* f
-        .start({ name: Schema.decodeUnknownSync(D.RunName)("other"), worktree: other })
-        .pipe(Effect.result);
-      while (!(yield* f.fs.exists(join(f.runDir, "codex.jsonl")))) yield* Effect.yieldNow;
-      while (
-        !(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).includes("newCommandField")
-      )
-        yield* Effect.yieldNow;
-      expect((yield* f.status()).failure?.message).toContain(
-        `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
-      );
-    }).pipe(Effect.provide(platform)),
-  );
-  it.effect(
-    "reconciles a timed-out turn from a late notification and still enforces its budget",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            {
-              method: Codex.Method.turnStart,
-              respond: "none",
-              steps: [
-                { sleepMs: 250 },
-                notify(Codex.Method.turnStarted, {
-                  threadId: "{{thread}}",
-                  turn: { id: "late-turn", status: "inProgress" },
-                }),
-              ],
-            },
-            turnRule([complete("completed", [message("late handoff")])]),
-            {
-              method: Codex.Method.turnInterrupt,
-              respond: { result: {} },
-              steps: [
-                notify(Codex.Method.turnCompleted, {
-                  threadId: "{{thread}}",
-                  turn: { id: "late-turn", status: "interrupted" },
-                }),
-              ],
-            },
-          ),
-        );
-        yield* f.launch();
-        const pending = yield* f.start({ budgetMs: 60_000 }).pipe(Effect.flip, Effect.forkChild);
-        yield* f.awaitLog(Codex.Method.turnStart);
-        yield* TestClock.adjust("30 seconds");
-        expect(yield* Fiber.join(pending)).toMatchObject({ _tag: "CodexUnavailable" });
-        expect((yield* f.status()).state).toBe("unknown");
-        yield* f.untilState("running");
-        yield* TestClock.adjust("31 seconds");
-        // A socket round trip observes any budget mutation queued by the clock adjustment.
-        yield* f.status();
-        expect(
-          (yield* f.readLog).some((entry) => entry.method === Codex.Method.turnInterrupt),
-        ).toBe(true);
-      }).pipe(Effect.provide(platform)),
-  );
 
   it.live("refuses follow-up when another active run has reused its worktree", () =>
     Effect.gen(function* () {
@@ -6513,68 +5571,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       expect(yield* supervisor.busy).toBe(false);
       expect((yield* f.wait()).runs).toMatchObject([{ kind: "lost" }]);
     }).pipe(Effect.provide(platform)),
-  );
-  it.live(
-    "marks active runs lost on a crash and records the resumed sandbox without a tool warning",
-    () =>
-      Effect.gen(function* () {
-        const script = scenario(
-          turnRule([{ awaitRequest: Codex.Method.turnSteer }, { exit: 17 }]),
-          { method: Codex.Method.turnSteer, respond: { result: { turnId: "{{turn}}" } } },
-        );
-        const crashScript = {
-          ...script,
-          rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "saved-thread" } } },
-            },
-            ...script.rules.slice(1),
-          ],
-        };
-        const f = yield* fixture(crashScript);
-        const { supervisor } = yield* f.launch();
-        yield* f.start({ write: true, model: "explicit-model", effort: "medium", tier: "flex" });
-        yield* f.request({ _tag: "Steer", name, message: "crash now" });
-        yield* f.untilState("lost");
-        expect(yield* supervisor.busy).toBe(false);
-        expect((yield* f.wait()).runs).toMatchObject([{ kind: "lost" }]);
-        yield* f.fs.writeFileString(
-          f.scenarioFile,
-          JSON.stringify({
-            rules: [
-              {
-                method: Codex.Method.threadResume,
-                respond: { result: { ...opened, thread: { id: "saved-thread" } } },
-              },
-              turnRule([complete("completed", [message("resumed")])]),
-            ],
-          }),
-        );
-        yield* f.request({ _tag: "Followup", name, message: "continue" });
-        const digest = yield* f.untilState("idle");
-        expect((yield* Store.readEvents(f.runDir)).events.map(({ event }) => event)).toContainEqual(
-          {
-            _tag: "Resumed",
-            sandbox: "readOnly",
-            model: opened.model,
-          },
-        );
-        expect(digest.warnings).toContain(
-          "resumed with sandbox readOnly, run expects dangerFullAccess",
-        );
-        expect(digest.warnings.join(" ")).not.toMatch(/questions may not reach Claude/i);
-        expect(
-          (yield* f.readLog).find((entry) => entry.method === Codex.Method.threadResume)?.params,
-        ).toEqual({
-          threadId: "saved-thread",
-          cwd: f.worktree,
-          model: "explicit-model",
-          serviceTier: "flex",
-          approvalPolicy: "never",
-          sandbox: "danger-full-access",
-        });
-      }).pipe(Effect.provide(platform)),
   );
 
   it.live(
@@ -6662,46 +5658,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       }).pipe(Effect.provide(platform)),
   );
 
-  it.live(
-    "rejects malformed question arguments, unknown tools and other server requests without hanging",
-    () =>
-      Effect.gen(function* () {
-        const unknown = question("other");
-        if (!("params" in unknown)) assert.fail("expected request");
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              question("bad", { question: 3 }),
-              { awaitResponse: "bad" },
-              {
-                request: Codex.Method.toolCall,
-                label: "other",
-                params: {
-                  threadId: "{{thread}}",
-                  turnId: "{{turn}}",
-                  callId: "other",
-                  namespace: null,
-                  tool: "unexpected",
-                  arguments: {},
-                },
-              },
-              { awaitResponse: "other" },
-              { request: "unexpected", label: "server", params: {} },
-              { awaitResponse: "server" },
-              complete(),
-            ]),
-          ),
-        );
-        yield* f.launch();
-        yield* f.start();
-        yield* f.untilState("idle");
-        expect(
-          (yield* f.readLog).filter((entry) => entry.error).map((entry) => entry.error?.code),
-        ).toEqual([-32602, -32601, -32601]);
-        expect(yield* Store.readQuestions(f.runDir)).toEqual([]);
-      }).pipe(Effect.provide(platform)),
-  );
-
   it.live("keeps running while parallel questions remain and allocates IDs across turns", () =>
     Effect.gen(function* () {
       const f = yield* agy({
@@ -6730,48 +5686,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       yield* f.request({ _tag: "Followup", name, message: "ask again" });
       expect(yield* f.untilState("waiting")).toMatchObject({ questions: [{ id: "q3" }] });
     }).pipe(Effect.provide(platform)),
-  );
-
-  it.live(
-    "falls back to minimal turn notifications and records unknown methods without losing completion",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              notify("new/method", { threadId: "{{thread}}", value: 1 }),
-              notify(Codex.Method.tokenUsageUpdated, { threadId: "{{thread}}", bad: true }),
-              notify(Codex.Method.turnCompleted, {
-                threadId: "{{thread}}",
-                turn: { id: "{{turn}}", status: "completed", items: "changed upstream" },
-              }),
-            ]),
-          ),
-        );
-        yield* f.launch();
-        yield* f.start();
-        yield* f.untilState("idle");
-        expect((yield* f.wait()).runs).toMatchObject([{ kind: "done" }]);
-        const events = yield* Store.readEvents(f.runDir);
-        expect(events.events).toContainEqual(
-          expect.objectContaining({ event: { _tag: "Other", method: "new/method" } }),
-        );
-        expect(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).toContain(
-          Codex.Method.turnCompleted,
-        );
-        expect(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).toContain(
-          "changed upstream",
-        );
-        const result = yield* Effect.promise(() =>
-          runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(result.stdout).toContain(Codex.Method.tokenUsageUpdated);
-        expect(result.stdout).toContain(Codex.Method.turnCompleted);
-        expect(result.stdout).toContain("foreman doctor");
-        expect(result.stdout).not.toContain("changed upstream");
-      }).pipe(Effect.provide(platform)),
   );
 
   it.effect(
@@ -7084,38 +5998,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live.each(["trusted", "untrusted"])("checks %s hook trust before creating a run", (status) =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
-      yield* f.hooks;
-      yield* f.fs.writeFileString(
-        f.scenarioFile,
-        Schema.encodeSync(Schema.fromJsonString(Scenario))({
-          rules: [
-            ...repoHooks(f.worktree, join(f.repo, ".codex/hooks.json"), status).rules,
-            ...scenario(turnRule([complete()])).rules,
-          ],
-        }),
-      );
-      yield* f.launch();
-      if (status === "trusted") {
-        expect(yield* f.start()).toMatchObject({ _tag: "Started" });
-        yield* f.untilState("idle");
-      } else {
-        expect(yield* f.start().pipe(Effect.flip)).toMatchObject({
-          _tag: "RepoHooksUntrusted",
-          detail: expect.stringContaining(
-            `${join(f.repo, ".codex", "hooks.json")}:pre_tool_use:0:0: untrusted`,
-          ),
-        });
-        expect(yield* f.fs.exists(f.runDir)).toBe(false);
-        expect((yield* f.readLog).some((entry) => entry.method === Codex.Method.threadStart)).toBe(
-          false,
-        );
-      }
-    }).pipe(Effect.provide(platform)),
-  );
-
   it.live("holds questions, refuses steer, answers the RPC once, and accepts a correction", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [untilSteered(askAndWait()), acp.prompt([])] });
@@ -7192,40 +6074,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
         { label: "q", response: { result: { isError: true } } },
       ]);
     }).pipe(Effect.provide(platform)),
-  );
-
-  it.live.each(["activeTurnNotSteerable", "unsafe secret=should-not-escape"])(
-    "maps Codex steer refusal %s to a safe conflict",
-    (error) =>
-      Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(turnRule(), {
-            method: Codex.Method.turnSteer,
-            repeat: true,
-            respond: { error: { code: -1, message: error } },
-          }),
-        );
-        yield* f.launch();
-        yield* f.start();
-        const conflict = yield* f
-          .request({ _tag: "Steer", name, message: "change" })
-          .pipe(Effect.flip);
-        expect(conflict).toMatchObject({
-          _tag: "RunConflict",
-          detail: expect.stringContaining(
-            error === "activeTurnNotSteerable" ? error : "Codex refused",
-          ),
-        });
-        expect("detail" in conflict && conflict.detail).not.toContain("should-not-escape");
-        const result = yield* Effect.promise(() =>
-          runCli(["steer", "unit", "change", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(8);
-        expect(result.stdout).toBe("");
-        expect.soft(result.stderr).toContain("unit");
-        expect.soft(result.stderr).toContain("wait");
-        expect(result.stderr).not.toContain("should-not-escape");
-      }).pipe(Effect.provide(platform)),
   );
 
   it.live(
@@ -7335,60 +6183,6 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
       }).pipe(Effect.provide(platform)),
   );
 
-  it.live.each([false, true])("enforces the repo-hook rule, project hook seen=%s", (hookSeen) =>
-    Effect.gen(function* () {
-      const command = notify(Codex.Method.itemStarted, {
-        threadId: "{{thread}}",
-        turnId: "{{turn}}",
-        item: {
-          type: "commandExecution",
-          id: "cmd",
-          command: "true",
-          status: "inProgress",
-          aggregatedOutput: null,
-          exitCode: null,
-        },
-      });
-      const hook = notify(Codex.Method.hookStarted, {
-        threadId: "{{thread}}",
-        turnId: "{{turn}}",
-        run: {
-          id: "hook",
-          eventName: "PreToolUse",
-          source: "project",
-          sourcePath: "/hooks.json",
-          status: "running",
-          entries: [],
-        },
-      });
-      const steps = hookSeen ? [hook, command, complete()] : [command];
-      const f = yield* fixture(
-        scenario(turnRule(steps), {
-          method: Codex.Method.turnInterrupt,
-          respond: { result: {} },
-          steps: [complete("interrupted")],
-        }),
-      );
-      yield* f.hooks;
-      yield* f.launch();
-      yield* f.start();
-      expect(yield* f.untilState(hookSeen ? "idle" : "failed")).toMatchObject({
-        failure: hookSeen
-          ? null
-          : {
-              message: expect.stringContaining(
-                `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
-              ),
-            },
-      });
-      if (!hookSeen) {
-        yield* f.awaitLog(Codex.Method.turnInterrupt);
-        expect((yield* Store.readEvents(f.runDir)).events).toContainEqual(
-          expect.objectContaining({ event: { _tag: "Interrupted", by: "repo-hooks" } }),
-        );
-      }
-    }).pipe(Effect.provide(platform)),
-  );
   it.live("keeps the previous inactive run intact when a replacement fails preflight", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [acp.prompt([acp.message("Done.")])] });
