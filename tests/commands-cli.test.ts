@@ -1074,19 +1074,17 @@ describe("daemon result rendering", () => {
 });
 
 describe("doctor diagnostics", () => {
-  it("reports an absent daemon and missing Codex without starting anything", async () => {
+  it("reports an absent daemon and missing agy without starting anything", async () => {
     const home = await mkdtemp(join(testTempRoot(), "fm-doc-"));
     onTestFinished(() => rm(home, { recursive: true, force: true }));
     const result = await runCli(["doctor", "--json"], {
       home,
-      env: { FOREMAN_HOME: home, CODEX_BIN: join(home, "missing") },
+      env: { FOREMAN_HOME: home, AGY_BIN: join(home, "missing") },
     });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout))).toMatchObject({
-      codexVersion: null,
-      protocolMatches: null,
-      loggedIn: null,
+      agy: { installed: false, version: null, signedIn: null, protocolMatches: null },
       daemon: { state: "not running" },
     });
     await expect(readFile(join(home, "foreman.sock"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -1107,37 +1105,4 @@ describe("doctor diagnostics", () => {
     expect(human.stdout).toContain(`Daemon: running daemon-test (pid ${process.pid})`);
     expect(f.requests).toEqual([]);
   });
-
-  it.each([0, 1])(
-    "checks Codex version, protocol hash and login exit %s without printing login output",
-    async (code) => {
-      const f = await fixture();
-      const bin = join(f.dataDir, "codex");
-      await writeFile(
-        bin,
-        `#!${process.execPath}
-const fs = require("node:fs");
-if (process.argv[2] === "--version") console.log("codex-cli 0.166.0");
-if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
-if (process.argv[2] === "login") {
-  console.log("PRIVATE_LOGIN");
-  console.error("PRIVATE_LOGIN");
-  process.exit(${code});
-}
-`,
-        { mode: 0o755 },
-      );
-      const result = await f.run(["doctor", "--json"], {
-        CODEX_BIN: bin,
-      });
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        codexVersion: "0.166.0",
-        protocolMatches: false,
-        loggedIn: code === 0,
-      });
-      expect(result.stdout).not.toContain("PRIVATE_LOGIN");
-    },
-  );
 });

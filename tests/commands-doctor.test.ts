@@ -9,7 +9,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
@@ -24,8 +24,7 @@ import { DaemonSockets } from "../src/daemon/sockets";
 import { RunName, RunRecord } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
-import { Scenario } from "./fixtures/fake-app-server/scenario";
-import { repoHooks } from "./fixtures/fake-app-server/scenarios";
+import { acpEnvironment } from "./helpers/agy";
 import { runCli, tempDir } from "./helpers/cli";
 import {
   bunExecutable,
@@ -51,11 +50,11 @@ const platform = Layer.mergeAll(
   }),
 );
 
-const settings = (home: string, codexBin: string) =>
+const settings = (home: string, agyBin: string) =>
   AppConfig.layer({
     HOME: home,
     FOREMAN_HOME: home,
-    CODEX_BIN: codexBin,
+    AGY_BIN: agyBin,
   }).pipe(Layer.provideMerge(platform));
 
 const temp = Effect.fnUntraced(function* () {
@@ -220,40 +219,6 @@ describe("bounded doctor diagnostics", () => {
             expect(yield* fs.exists(join(home, file))).toBe(false);
       }).pipe(Effect.provide(platform)),
   );
-  it.live("never passes API credentials to doctor Codex probes", () =>
-    Effect.gen(function* () {
-      const home = yield* temp();
-      const fs = yield* FileSystem.FileSystem;
-      const bin = join(home, "codex");
-      yield* fs.writeFileString(
-        bin,
-        `#!${process.execPath}
-const fs = require("node:fs");
-if (["OPENAI_API_KEY", "OPENAI_API_BASE", "CODEX_API_KEY"].some(k => process.env[k])) process.exit(1);
-if (process.argv[2] === "--version") console.log("codex-cli 0.166.0");
-if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
-`,
-        { mode: 0o755 },
-      );
-      const result = yield* doctor(home).pipe(
-        Effect.provide(
-          AppConfig.layer({
-            HOME: home,
-            FOREMAN_HOME: home,
-            CODEX_BIN: bin,
-            OPENAI_API_KEY: "must-not-pass",
-            OPENAI_API_BASE: "must-not-pass",
-            CODEX_API_KEY: "must-not-pass",
-          }),
-        ),
-      );
-      expect(result).toMatchObject({
-        codexVersion: "0.166.0",
-        protocolMatches: false,
-        loggedIn: true,
-      });
-    }).pipe(Effect.provide(platform)),
-  );
   it.each(["same", "different", "absent"] as const)(
     "reports whether foreman on PATH is this executable: %s",
     async (target) => {
@@ -278,79 +243,6 @@ if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/s
       }
     },
   );
-  it.live("finds a bare Codex executable through the inherited PATH", () =>
-    Effect.gen(function* () {
-      const home = yield* temp();
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.writeFileString(
-        join(home, "fixture-codex"),
-        `#!${process.execPath}
-const fs = require("node:fs");
-if (process.argv[2] === "--version") console.log("codex-cli 0.166.0");
-if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
-if (process.env.CODEX_HOME !== ${JSON.stringify(join(home, "configured"))}) process.exit(1);
-`,
-        { mode: 0o755 },
-      );
-      const result = yield* doctor(home).pipe(
-        Effect.provide(
-          AppConfig.layer({
-            HOME: home,
-            FOREMAN_HOME: home,
-            CODEX_BIN: "fixture-codex",
-            CODEX_HOME: join(home, "configured"),
-            PATH: home,
-          }),
-        ),
-      );
-      expect(result).toMatchObject({
-        codexVersion: "0.166.0",
-        protocolMatches: false,
-        loggedIn: true,
-      });
-    }).pipe(Effect.provide(platform)),
-  );
-  it.effect.each(["version", "protocol", "login"] as const)(
-    "reports an unavailable %s check when Codex stalls",
-    (stalled) =>
-      Effect.gen(function* () {
-        const home = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        const bin = join(home, "codex");
-        const marker = join(home, "entered");
-        yield* fs.writeFileString(
-          bin,
-          `#!${process.execPath}
-const fs = require("node:fs");
-const probe = { "--version": "version", "app-server": "protocol", "login": "login" }[process.argv[2]];
-if (probe === ${JSON.stringify(stalled)}) {
-  fs.writeFileSync(${JSON.stringify(marker)}, "entered");
-  setInterval(() => {}, 1000);
-} else if (probe === "version") {
-  console.log("codex-cli 0.166.0");
-} else if (probe === "protocol") {
-  fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
-}
-`,
-          { mode: 0o755 },
-        );
-        const pending = yield* Effect.forkScoped(
-          doctor(home).pipe(Effect.provide(settings(home, bin))),
-        );
-        yield* entered(marker);
-        yield* TestClock.adjust("6 seconds");
-        const result = yield* TestClock.withLive(
-          Fiber.join(pending).pipe(Effect.timeout("2 seconds")),
-        );
-        expect(result).toMatchObject({
-          codexVersion: stalled === "version" ? null : "0.166.0",
-          protocolMatches: stalled === "protocol" ? null : false,
-          loggedIn: stalled === "login" ? null : true,
-          daemon: { state: "not running" },
-        });
-      }).pipe(Effect.provide(platform)),
-  );
-
   it.effect("reports an unavailable daemon when its socket accepts Ping but never replies", () =>
     Effect.gen(function* () {
       const home = yield* temp();
@@ -369,7 +261,7 @@ if (probe === ${JSON.stringify(stalled)}) {
         ),
       );
       const pending = yield* Effect.forkScoped(
-        doctor(home).pipe(Effect.provide(settings(home, join(home, "missing-codex")))),
+        doctor(home).pipe(Effect.provide(settings(home, join(home, "missing-agy")))),
       );
       yield* Deferred.await(received);
       yield* TestClock.adjust("6 seconds");
@@ -383,8 +275,6 @@ if (probe === ${JSON.stringify(stalled)}) {
     }).pipe(Effect.provide(platform)),
   );
 });
-
-const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 
 it("reports a writable home owned by another user", async () => {
   const root = await tempDir();
@@ -744,45 +634,68 @@ it.live("explains an uncertain request after the daemon connection closes", () =
   }).pipe(Effect.provide(platform)),
 );
 
-it.each(["trusted", "untrusted", "none", "unknown"] as const)(
-  "reports %s repo hooks through doctor text and JSON",
-  async (trust) => {
-    const expected = {
-      trusted: { state: "known", text: "foreman start will accept runs here" },
-      untrusted: { state: "known", text: "foreman start will refuse runs here" },
-      none: { state: "not applicable", text: "no repo hooks apply" },
-      unknown: { state: "unknown", text: "foreman start: unknown" },
-    }[trust];
-    const root = await tempDir();
+it.each(["accepted", "refused", "inaccessible", "not applicable", "unknown"] as const)(
+  "reports agy hook trust for %s hooks through doctor text and JSON",
+  async (mode) => {
+    const trust = mode === "inaccessible" ? "refused" : mode;
+    const root = await realpath(await tempDir());
+    const scenario = join(root, "scenario.json");
+    await writeFile(scenario, '{"rules":[]}');
     const repo = join(root, "repo");
-    await mkdir(join(repo, ".codex"), { recursive: true });
-    execFileSync("git", ["init", "-q", repo]);
-    execFileSync("git", [
-      "-C",
-      repo,
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "commit",
-      "--allow-empty",
-      "-qm",
-      "initial",
-    ]);
-    const cwd = join(repo, "work/unit");
-    execFileSync("git", ["-C", repo, "worktree", "add", "-qb", "unit", cwd]);
-    const realCwd = await realpath(cwd);
-    const main = await realpath(repo);
-    if (trust !== "none") await writeFile(join(repo, ".codex/hooks.json"), '{"hooks":{}}');
-    const scenario = repoHooks(
-      realCwd,
-      join(main, ".codex/hooks.json"),
-      trust === "untrusted" ? "untrusted" : "trusted",
-    );
-    await writeFile(
-      join(root, "scenario.json"),
-      Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario),
-    );
+    const linked = mode === "accepted" || mode === "refused" || mode === "inaccessible";
+    const cwd = linked ? join(repo, "work/unit") : repo;
+    const hooks = join(cwd, ".agents/hooks.json");
+    await mkdir(repo);
+    if (mode !== "not applicable") execFileSync("git", ["init", "-q", repo]);
+    if (linked) {
+      if (mode !== "inaccessible") {
+        await mkdir(join(repo, ".agents"));
+        await writeFile(
+          join(repo, ".agents/hooks.json"),
+          JSON.stringify({
+            guard: {
+              PreToolUse:
+                mode === "accepted"
+                  ? [{ matcher: "run_command", hooks: [{ command: "true" }] }]
+                  : 1,
+            },
+          }),
+        );
+        execFileSync("git", ["-C", repo, "add", ".agents/hooks.json"]);
+      }
+      execFileSync("git", [
+        "-C",
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "hooks",
+      ]);
+      execFileSync("git", ["-C", repo, "worktree", "add", "-qb", "unit", cwd]);
+    }
+    if (mode === "inaccessible") {
+      await mkdir(join(cwd, ".agents"));
+      await chmod(join(cwd, ".agents"), 0);
+    }
+    if (mode === "unknown") await writeFile(join(repo, ".git/config"), "[invalid");
+    const finding = {
+      accepted: null,
+      "not applicable": null,
+      refused: `agy can't load ${hooks}: it doesn't match agy's hooks schema`,
+      inaccessible: `Cannot inspect agy hooks at ${hooks} (`,
+      unknown: "git worktree list --porcelain -z exited",
+    }[mode];
+    const remedy = {
+      accepted: null,
+      "not applicable": null,
+      refused: "Fix the file, then run foreman doctor.",
+      inaccessible: "Fix the permissions, then run foreman doctor.",
+      unknown: "check Git and repository permissions",
+    }[mode];
     const previous = process.cwd();
     try {
       process.chdir(cwd);
@@ -790,130 +703,31 @@ it.each(["trusted", "untrusted", "none", "unknown"] as const)(
         const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
           home: root,
           env: {
-            CODEX_BIN: trust === "unknown" ? join(root, "missing-codex") : fake,
-            PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-            FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
+            ...acpEnvironment(root, scenario),
+            FOREMAN_HOME: join(root, "home"),
+            PATH: "/usr/bin:/bin",
+            LOG_LEVEL: "none",
           },
         });
-        expect(result.status).toBe(0);
+        expect(result).toMatchObject({ status: 0, stderr: "" });
         if (json) {
           const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(DoctorResult))(
             result.stdout,
           );
-          expect(decoded.repoHooks).toMatchObject({
-            state: expected.state,
-            mainCheckout: main,
-            acceptsStart: trust === "none" || trust === "unknown" ? null : trust === "trusted",
-          });
-          if (trust === "trusted" || trust === "untrusted")
-            expect(decoded.repoHooks.hooks).toEqual([
-              { key: join(main, ".codex/hooks.json:pre_tool_use:0:0"), status: trust },
-            ]);
+          expect(decoded.agy).toMatchObject({ installed: true, hookTrust: trust });
+          expect(decoded.agy.findings).toEqual(
+            finding === null ? [] : [expect.stringContaining(finding)],
+          );
+          if (remedy !== null) expect(decoded.agy.findings[0]).toContain(remedy);
         } else {
-          expect(result.stdout).toContain(expected.text);
-          if (trust === "trusted" || trust === "untrusted")
-            expect(result.stdout).toContain(
-              `Repo hooks:\n  pre_tool_use:0:0  ${trust}\n  ${expected.text}`,
-            );
-          if (trust === "unknown") {
-            expect(result.stdout).toContain("Repo hooks: unknown (");
-            expect(result.stdout).toContain(join(root, "missing-codex"));
-            expect(result.stdout).toContain("Install Codex or set CODEX_BIN");
-          }
-          if (trust === "untrusted") {
-            expect(result.stdout).toContain(
-              `${join(main, ".codex", "hooks.json")}:pre_tool_use:0:0: untrusted`,
-            );
-            expect(result.stdout).toContain("run /hooks and approve these hooks");
-          }
+          expect(result.stdout).toContain(`\n  Repo hooks: ${trust}\n`);
+          if (finding !== null) expect(result.stdout).toContain(`\n  ${finding}`);
+          if (remedy !== null) expect(result.stdout).toContain(remedy);
         }
       }
     } finally {
       process.chdir(previous);
+      if (mode === "inaccessible") await chmod(join(cwd, ".agents"), 0o700);
     }
   },
 );
-
-it.effect("bounds a stalled hooks/list probe and reports unknown", () =>
-  Effect.gen(function* () {
-    const home = yield* temp();
-    const fs = yield* FileSystem.FileSystem;
-    yield* commandResult(ChildProcess.make("git", ["init", "-q", home]));
-    yield* fs.makeDirectory(join(home, ".codex"));
-    yield* fs.writeFileString(join(home, ".codex/hooks.json"), '{"hooks":{}}');
-    yield* fs.writeFileString(
-      join(home, "scenario.json"),
-      Schema.encodeSync(Schema.fromJsonString(Scenario))({
-        rules: [{ method: "hooks/list", respond: "none" }],
-      }),
-    );
-    const log = join(home, "requests.jsonl");
-    yield* fs.writeFileString(log, "");
-    const pending = yield* Effect.forkScoped(
-      doctor(home).pipe(
-        Effect.provide(
-          AppConfig.layer({
-            HOME: home,
-            CODEX_BIN: fake,
-            FOREMAN_HOME: home,
-            PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-            FAKE_APP_SERVER_SCENARIO: join(home, "scenario.json"),
-            FAKE_APP_SERVER_LOG: log,
-          }),
-        ),
-      ),
-    );
-    while (!(yield* fs.readFileString(log)).includes('"hooks/list"')) yield* Effect.yieldNow;
-    yield* TestClock.adjust("6 seconds");
-    const result = yield* TestClock.withLive(Fiber.join(pending).pipe(Effect.timeout("2 seconds")));
-    expect(result.repoHooks).toMatchObject({ state: "unknown", acceptsStart: null });
-  }).pipe(Effect.provide(platform)),
-);
-
-it.each([false, true])("reports failed git discovery as unknown, json=%s", async (json) => {
-  const home = await tempDir();
-  execFileSync("git", ["init", "-q", home]);
-  await mkdir(join(home, ".codex"));
-  await writeFile(join(home, ".codex/hooks.json"), '{"hooks":{}}');
-  await writeFile(join(home, ".git/config"), "[invalid");
-  const previous = process.cwd();
-  try {
-    process.chdir(home);
-    const result = await runCli(["doctor", ...(json ? ["--json"] : [])], { home });
-    expect(result.status).toBe(0);
-    if (json) {
-      const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(DoctorResult))(result.stdout);
-      expect(decoded.repoHooks).toMatchObject({
-        state: "unknown",
-        acceptsStart: null,
-        detail: expect.stringContaining("git worktree list"),
-      });
-      expect(decoded.repoHooks.detail).toContain("exited");
-      expect(decoded.repoHooks.detail).toContain("check Git and repository permissions");
-    } else {
-      expect(result.stdout).toContain("foreman start: unknown");
-      expect(result.stdout).toContain("git worktree list");
-      expect(result.stdout).toContain("exited");
-      expect(result.stdout).toContain("check Git and repository permissions");
-      expect(result.stdout).not.toContain("no repo hooks apply");
-    }
-  } finally {
-    process.chdir(previous);
-  }
-});
-
-it.each([false, true])("reports no repo hooks outside git, json=%s", async (json) => {
-  const home = await tempDir();
-  const previous = process.cwd();
-  try {
-    process.chdir(home);
-    const result = await runCli(["doctor", ...(json ? ["--json"] : [])], { home });
-    expect(result.status).toBe(0);
-    if (json) {
-      const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(DoctorResult))(result.stdout);
-      expect(decoded.repoHooks).toMatchObject({ state: "not applicable", mainCheckout: null });
-    } else expect(result.stdout).toContain("no repo hooks apply");
-  } finally {
-    process.chdir(previous);
-  }
-});

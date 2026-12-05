@@ -218,15 +218,24 @@ describe("foreman models", () => {
 });
 
 describe("foreman doctor", () => {
-  it("reports codex and agy separately in --json", async () => {
+  it("reports agy as the only provider section in --json", async () => {
     const f = await setup();
     const result = await f.run(["doctor", "--json"]);
     expect(result.status).toBe(0);
     const report = JSON.parse(result.stdout) as Record<string, unknown>;
-    // Every Codex field stays where it was; agy gets its own object.
-    expect(report).toHaveProperty("codexVersion");
-    expect(report).toHaveProperty("loggedIn");
-    expect(report).toHaveProperty("agy");
+    expect(Object.keys(report).sort()).toEqual([
+      "agy",
+      "compiled",
+      "configError",
+      "configFile",
+      "daemon",
+      "foremanOnPath",
+      "home",
+      "homePermissions",
+      "name",
+      "platform",
+      "version",
+    ]);
     expect(typeof report.agy).toBe("object");
     expect(JSON.stringify(report.agy)).toContain(AGY_VERSION);
   });

@@ -725,9 +725,6 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       version: metadata.version ?? "dev",
       compiled: true,
       configError: null,
-      codexVersion: null,
-      protocolMatches: null,
-      loggedIn: null,
       agy: { installed: false, bin: join(home, "file-agy"), version: null },
       daemon: { state: "not running" },
     });
@@ -762,9 +759,6 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       expect(defaults).toMatchObject({ status: 0, stderr: "" });
       expect(JSON.parse(defaults.stdout)).toMatchObject({
         configError: null,
-        codexVersion: null,
-        protocolMatches: null,
-        loggedIn: null,
         agy: { installed: false, bin: "agy", version: null },
       });
     }

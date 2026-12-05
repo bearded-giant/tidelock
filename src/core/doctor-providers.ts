@@ -1,5 +1,5 @@
 /**
- * The agy half of `foreman doctor`: executable and version, sign-in, ACP protocol, hook trust
+ * agy's checks for `foreman doctor`: executable and version, sign-in, ACP protocol, hook trust
  * for the current repo and catalog size. Each check is a small program that turns a failure
  * into a finding (what happened, why, the next step) instead of failing doctor, and none of
  * them starts an agy session, so no conversation is created.
@@ -19,7 +19,7 @@ import { mainCheckout as discoverMainCheckout } from "./main-checkout";
 import { commandResult } from "./process";
 
 // agy's first start can take a few seconds (keyring, network), so its probes get longer than
-// the Codex ones.
+// doctor's local checks.
 const AGY_PROBE_TIMEOUT = "20 seconds";
 
 type AgyEnvironment = Record<string, string>;
@@ -47,7 +47,7 @@ export function agyNotInstalled(agyBin: string): typeof AgyDoctor.Type {
     hookTrust: "not applicable",
     catalogSize: null,
     findings: [
-      `Could not run ${JSON.stringify(agyBin)}. Install agy or set AGY_BIN to enable Gemini models; Codex runs are unaffected.`,
+      `Could not run ${JSON.stringify(agyBin)}. Install agy or set AGY_BIN to an agy executable; foreman starts no runs without it.`,
     ],
   };
 }
@@ -221,7 +221,7 @@ export const agyDoctor = Effect.fn("doctor.agy")(function* (
   foremanVersion: string,
   cwd: string,
 ) {
-  // agy models and acp initialize need no SSH agent, so skip the probe, as Codex doctor does.
+  // agy models and acp initialize need no SSH agent, so skip the probe.
   const env = agyEnvironment(
     settings.inheritedEnvironment,
     { alive: true, launchdSocket: undefined },

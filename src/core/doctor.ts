@@ -2,24 +2,11 @@ import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { ChildProcess, ChildProcessSpawner, CommandLine } from "effect/process";
 import { AppConfig } from "../config";
 import { probe } from "../daemon/client";
-import {
-  CodexUnavailable,
-  errorText,
-  PermissionDenied,
-  RepoHooksUntrusted,
-  WorktreeInvalid,
-} from "../errors";
-import { CurrentPlatform, makeCommand, overrideEnvironment } from "../platform";
-import { checkProtocol, codexVersion } from "../providers/codex/check";
-import { openConnection } from "../providers/codex/client";
-import { appServerEnvironment } from "../providers/codex/environment";
-import { hasRepoHooks, inspectHookTrust } from "../providers/codex/hooks";
-import type { DoctorResult, RepoHookTrust } from "../schemas/doctor";
+import { errorText } from "../errors";
+import type { DoctorResult } from "../schemas/doctor";
 import { Host } from "../services/host";
 import { foremanExecutable } from "./command-output";
-import { codexInstructions } from "./doctor-instructions";
 import { agyDoctor } from "./doctor-providers";
-import { mainCheckout as discoverMainCheckout } from "./main-checkout";
 import { orphanWorktrees } from "./managed-worktree";
 import { readAllRuns } from "./runs/store";
 
@@ -123,105 +110,15 @@ export const homePermissions = Effect.fnUntraced(
     ),
 );
 
-const repoHookTrust = Effect.fnUntraced(function* (
-  config: AppConfig["Service"],
-  env: Readonly<Record<string, string>>,
-  version: string,
-  cwd: string,
-) {
-  let mainCheckout: string | null = null;
-  return yield* Effect.gen(function* () {
-    mainCheckout = yield* discoverMainCheckout(cwd);
-    if (mainCheckout === null) {
-      return {
-        state: "not applicable",
-        mainCheckout,
-        hooks: [],
-        acceptsStart: null,
-        detail: null,
-      } satisfies typeof RepoHookTrust.Type;
-    }
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* hasRepoHooks(mainCheckout)))
-      return {
-        state: "not applicable",
-        mainCheckout,
-        hooks: [],
-        acceptsStart: null,
-        detail: null,
-      } satisfies typeof RepoHookTrust.Type;
-    const connection = yield* openConnection({
-      codexBin: config.codexBin,
-      env,
-      version,
-      stderr: () => Effect.void,
-    });
-    return {
-      state: "known",
-      mainCheckout,
-      ...(yield* inspectHookTrust(connection, mainCheckout, yield* fs.realPath(cwd))),
-    } satisfies typeof RepoHookTrust.Type;
-  }).pipe(
-    Effect.scoped,
-    Effect.timeout(probeTimeout),
-    Effect.catch((error) =>
-      Effect.succeed({
-        state: "unknown" as const,
-        mainCheckout,
-        hooks: [],
-        acceptsStart: null,
-        detail:
-          error instanceof WorktreeInvalid ||
-          error instanceof PermissionDenied ||
-          error instanceof RepoHooksUntrusted ||
-          error instanceof CodexUnavailable
-            ? (error.detail ?? errorText(error))
-            : `Could not query Codex hook trust for ${mainCheckout ?? cwd} using ${JSON.stringify(config.codexBin)} (${error._tag}). Check Codex availability and version, then retry foreman doctor.`,
-      }),
-    ),
-  );
-});
-
 export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
   const config = yield* AppConfig;
   const host = yield* Host;
-  const platform = yield* CurrentPlatform;
   const settings = yield* config.load.pipe(
     Effect.as({ configError: null }),
     Effect.catch((error) => Effect.succeed({ configError: errorText(error) })),
   );
   yield* Effect.logDebug("configuration checked");
   if (settings.configError) yield* Effect.logWarning("configuration unavailable");
-  const env = appServerEnvironment(
-    overrideEnvironment(platform, config.inheritedEnvironment, { CODEX_HOME: config.codexHome }),
-    { alive: true, launchdSocket: undefined },
-    platform,
-  );
-  const version = yield* Effect.scoped(codexVersion(config.codexBin, env)).pipe(
-    Effect.timeout(probeTimeout),
-    Effect.orElseSucceed(() => null),
-  );
-  const protocolMatches = yield* Effect.scoped(checkProtocol(config.codexBin, env)).pipe(
-    Effect.timeout(probeTimeout),
-    Effect.map((result) => result.matches),
-    Effect.orElseSucceed(() => null),
-  );
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const loggedIn = yield* spawner
-    .exitCode(
-      yield* makeCommand(config.codexBin, ["login", "status"], {
-        env,
-        extendEnv: false,
-        stdout: "ignore",
-        stderr: "ignore",
-        forceKillAfter: "2 seconds",
-      }),
-    )
-    .pipe(
-      Effect.timeout(probeTimeout),
-      Effect.map((code) => code === 0),
-      Effect.orElseSucceed(() => null),
-    );
   const worktrees = yield* Effect.gen(function* () {
     const records = yield* readAllRuns(config.home);
     return yield* orphanWorktrees(cwd, records.runs);
@@ -242,22 +139,7 @@ export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
     configFile: config.configFile,
     home: config.home,
     homePermissions: yield* homePermissions(config.home),
-    codexBin: config.codexBin,
-    codexVersion: version,
-    protocolMatches,
-    loggedIn,
     daemon: yield* daemonState(config.home),
-    repoHooks: yield* repoHookTrust(config, env, host.version, cwd),
-    instructions: yield* codexInstructions(cwd, config.codexHome).pipe(
-      Effect.timeout(probeTimeout),
-      Effect.orElseSucceed(() => ({
-        state: "unknown" as const,
-        files: [],
-        projectBytes: 0,
-        limitBytes: 0,
-        findings: ["Reading the AGENTS.md files Codex would load timed out after 5 seconds."],
-      })),
-    ),
     agy: yield* agyDoctor(config, host.version, cwd),
     ...settings,
   } satisfies typeof DoctorResult.Type;

@@ -715,9 +715,9 @@ describe("stdout and error contracts", () => {
         expect(result.stderr).toBe("");
         if (json)
           expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout))).toMatchObject({
-            codexBin: expect.stringContaining("missing-codex"),
+            agy: { installed: false, bin: "agy" },
           });
-        else expect(result.stdout).toContain("Codex executable:");
+        else expect(result.stdout).toContain("agy: not installed");
       } else {
         expect(result.stdout).toBe("");
         if (json) expect(JSON.parse(result.stderr)).toMatchObject({ error: { tag: "Usage" } });
@@ -769,12 +769,13 @@ describe("stdout and error contracts", () => {
     const human = await runCli(["doctor"], { env: { LOG_LEVEL: "none" } });
     expect(human.status).toBe(0);
     expect(human.stderr).toBe("");
-    expect(human.stdout).toContain("Codex executable:");
+    expect(human.stdout).toContain("Config: ok\n");
+    expect(human.stdout).toContain("agy: not installed");
     const json = await runCli(["doctor", "--json"], { env: { LOG_LEVEL: "none" } });
     expect(json.status).toBe(0);
     expect(json.stderr).toBe("");
     expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(json.stdout))).toMatchObject({
-      codexBin: expect.stringContaining("missing-codex"),
+      agy: { installed: false, bin: "agy" },
       configError: null,
     });
   });

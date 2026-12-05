@@ -1,4 +1,4 @@
-// `foreman doctor` reports agy beside Codex (RFC 0002 "The agent experience"): executable,
+// `foreman doctor` reports agy (RFC 0002 "The agent experience"): executable,
 // sign-in, protocol, hook trust and catalog size, without ever starting an agy session. The
 // agy here is a shell wrapper that answers `--version` and `models` itself and hands `acp` to
 // the fake ACP agent, which answers initialize.
@@ -47,7 +47,6 @@ interface AgyFixture {
 /** A home, a fake agy wrapper (`agy models` succeeds unless `modelsError` is set) and the env pointing at it. */
 async function agyFixture(options: { modelsError?: string; protocol?: number } = {}) {
   const root = await tempDir();
-  await mkdir(join(root, "codex"), { recursive: true });
   const scenario = join(root, "scenario.json");
   await writeFile(scenario, JSON.stringify({ rules: [] }));
   const listing = MODELS.map((id) => `${id}\t${id}`).join("\n");
@@ -73,8 +72,6 @@ else if (process.argv[2] === "models") {
   const env: Record<string, string> = {
     HOME: root,
     FOREMAN_HOME: join(root, "foreman"),
-    CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: join(root, "missing-codex"),
     AGY_BIN: agy,
     FAKE_ACP_SCENARIO: scenario,
     FAKE_ACP_LOG: log,

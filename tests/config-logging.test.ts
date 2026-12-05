@@ -103,14 +103,13 @@ describe("real config and emitted logging", () => {
       if (setting === "relative") override = relative(process.cwd(), join(home, "selected"));
       const expected = override?.trim() ? resolve(override) : join(home, ".foreman");
       await mkdir(expected, { recursive: true });
-      await writeFile(join(expected, "config.json"), '{"codexBin":"/missing/home-codex"}');
+      await writeFile(join(expected, "config.json"), '{"agyBin":"/missing/home-agy"}');
       const oldConfig = join(home, "old-config", "test-cli");
       await mkdir(oldConfig, { recursive: true });
       await writeFile(join(oldConfig, "config.json"), "broken");
       const result = await runCli(["doctor", "--json"], {
         home,
         env: {
-          CODEX_BIN: undefined,
           FOREMAN_HOME: override,
           FOREMAN_DATA_DIR: join(home, "old-data"),
           TEST_CLI_DATA_DIR: join(home, "old-test-data"),
@@ -123,7 +122,7 @@ describe("real config and emitted logging", () => {
         home: expected,
         configFile: join(expected, "config.json"),
         configError: null,
-        codexBin: resolve("/missing/home-codex"),
+        agy: { bin: resolve("/missing/home-agy") },
       });
     },
   );
@@ -270,11 +269,8 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout))).toMatchObject({
-      codexBin: "codex",
       configError: null,
-      codexVersion: null,
-      protocolMatches: null,
-      loggedIn: null,
+      agy: { installed: false, bin: "agy", version: null },
     });
     expect(result.stderr).toBe("");
   });
@@ -308,40 +304,40 @@ describe("real config and emitted logging", () => {
     ]);
   });
   it.each([
-    { file: "{}", env: {}, levels: [], codexBin: "codex" },
+    { file: "{}", env: {}, levels: [], agyBin: "agy" },
     {
-      file: '{"logLevel":"debug","codexBin":"/missing/file-codex"}',
+      file: '{"logLevel":"debug","agyBin":"/missing/file-agy"}',
       env: {},
       levels: ["debug", "debug"],
-      codexBin: "/missing/file-codex",
+      agyBin: "/missing/file-agy",
     },
-    { file: '{"logLevel":"info"}', env: {}, levels: [], codexBin: "codex" },
+    { file: '{"logLevel":"info"}', env: {}, levels: [], agyBin: "agy" },
     {
-      file: '{"logLevel":"debug","codexBin":"/missing/file-codex"}',
-      env: { LOG_LEVEL: "none", CODEX_BIN: "/missing/env-codex" },
+      file: '{"logLevel":"debug","agyBin":"/missing/file-agy"}',
+      env: { LOG_LEVEL: "none", AGY_BIN: "/missing/env-agy" },
       levels: [],
-      codexBin: "/missing/env-codex",
+      agyBin: "/missing/env-agy",
     },
     {
-      file: '{"logLevel":"info","codexBin":"/missing/file-codex"}',
-      env: { LOG_LEVEL: "", CODEX_BIN: " " },
+      file: '{"logLevel":"info","agyBin":"/missing/file-agy"}',
+      env: { LOG_LEVEL: "", AGY_BIN: " " },
       levels: [],
-      codexBin: "/missing/file-codex",
+      agyBin: "/missing/file-agy",
     },
     {
       file: '{"logLevel":"debug"}',
       env: { LOG_LEVEL: "INFO" },
       levels: [],
-      codexBin: "codex",
+      agyBin: "agy",
     },
-  ])("resolves file and env while emitting $levels", async ({ file, env, levels, codexBin }) => {
+  ])("resolves file and env while emitting $levels", async ({ file, env, levels, agyBin }) => {
     const home = await configFile(file);
     const emptyPath = await tempDir();
     const log = join(home, "logs", "cli.jsonl");
     const result = await runCli(["doctor", "--json"], {
       home,
       env: {
-        CODEX_BIN: undefined,
+        AGY_BIN: undefined,
         PATH: emptyPath,
         ...env,
         TEST_CLI_LOG_FILE: log,
@@ -351,7 +347,7 @@ describe("real config and emitted logging", () => {
     expect(result.status).toBe(0);
     const document = Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout));
     expect(document).toMatchObject({
-      codexBin: codexBin.startsWith("/") ? resolve(codexBin) : codexBin,
+      agy: { bin: agyBin.startsWith("/") ? resolve(agyBin) : agyBin },
       configError: null,
       compiled: false,
     });
@@ -401,18 +397,20 @@ describe("real config and emitted logging", () => {
 
   it("keeps invocation state isolated", async () => {
     const first = await runCli(["doctor", "--json"], {
-      home: await configFile('{"logLevel":"debug","codexBin":"/missing/first-codex"}'),
-      env: { CODEX_BIN: undefined },
+      home: await configFile('{"logLevel":"debug","agyBin":"/missing/first-agy"}'),
     });
     const second = await runCli(["doctor", "--json"], {
-      home: await configFile('{"logLevel":"none","codexBin":"/missing/second-codex"}'),
-      env: { CODEX_BIN: undefined },
+      home: await configFile('{"logLevel":"none","agyBin":"/missing/second-agy"}'),
     });
     expect(first.status).toBe(0);
     expect(ndjson(first.stderr)).toHaveLength(2);
-    expect(JSON.parse(first.stdout)).toMatchObject({ codexBin: resolve("/missing/first-codex") });
+    expect(JSON.parse(first.stdout)).toMatchObject({
+      agy: { bin: resolve("/missing/first-agy") },
+    });
     expect(second).toMatchObject({ status: 0, stderr: "" });
-    expect(JSON.parse(second.stdout)).toMatchObject({ codexBin: resolve("/missing/second-codex") });
+    expect(JSON.parse(second.stdout)).toMatchObject({
+      agy: { bin: resolve("/missing/second-agy") },
+    });
   });
 
   it("keeps valid file logging when an unrelated application setting is invalid", async () => {
@@ -438,7 +436,9 @@ describe("real config and emitted logging", () => {
       env: { TEST_CLI_LOG_FILE: join(occupied, "log") },
     });
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ codexBin: join(home, "missing-codex") });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      configFile: join(home, ".foreman", "config.json"),
+    });
     expect(
       ndjson(result.stderr).filter((record) =>
         JSON.stringify(record).includes("Log file unavailable"),
@@ -462,7 +462,7 @@ describe("real config and emitted logging", () => {
       env: { TEST_CLI_LOG_FILE: join(occupied, "log"), TEST_CLI_LOG_FORMAT: "json" },
     });
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`Codex executable: ${join(home, "missing-codex")}`);
+    expect(result.stdout).toContain(`Config file: ${join(home, ".foreman", "config.json")}`);
     expect(ndjson(result.stderr)).toEqual([
       expect.objectContaining({ msg: "configuration checked", level: "debug" }),
       expect.objectContaining({
