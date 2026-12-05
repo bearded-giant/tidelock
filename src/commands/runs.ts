@@ -150,7 +150,7 @@ export const startCommand = Command.make(
     ),
     questionTimeoutMs: optionalDuration(
       "question-timeout",
-      "Time before deferring each unanswered question (default: 15m).",
+      "Time before deferring each unanswered question (default and longest: 100s, inside agy's 180-second hold).",
     ),
     skipDepsCheck: Flag.Boolean("skip-deps-check").pipe(
       Flag.withDefault(false),
