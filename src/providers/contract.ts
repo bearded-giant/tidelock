@@ -70,8 +70,7 @@ export type ItemSummary =
       readonly outputTail: string;
     }
   | { readonly kind: "fileChange"; readonly id: string; readonly paths: readonly string[] }
-  | { readonly kind: "tool"; readonly id: string; readonly name: string }
-  | { readonly kind: "other"; readonly id: string; readonly type: string };
+  | { readonly kind: "tool"; readonly id: string; readonly name: string };
 
 /**
  * What a provider reports. `turn` is the provider turn the event belongs to. An adapter that
@@ -94,8 +93,8 @@ export type ProviderEvent =
       readonly _tag: "ItemStarted";
       readonly turn: TurnId;
       readonly id: string;
-      readonly kind: "command" | "fileChange" | "agentMessage" | "tool" | "other";
-      /** The wire type for display (`commandExecution`, `execute`, ...). */
+      readonly kind: "command" | "fileChange" | "tool";
+      /** The wire type for display (`execute`, `edit`, ...). */
       readonly type: string;
       readonly command: string | null;
     }
@@ -104,7 +103,7 @@ export type ProviderEvent =
       readonly _tag: "AgentMessage";
       readonly turn: TurnId;
       readonly text: string;
-      readonly phase: "commentary" | "final_answer" | null;
+      readonly phase: "commentary" | "final_answer";
     }
   | { readonly _tag: "TokenUsage"; readonly turn: TurnId; readonly totals: TokenTotals }
   | {
