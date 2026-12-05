@@ -107,7 +107,7 @@ Boundary schemas live in `src/schemas/`, one dependency-free file per domain imp
 Unit tests (`src/*.test.ts`) cover pure contracts. `tests/cli.test.ts` drives the real parser and invocation boundary with temporary files and real Node services through `tests/helpers/cli.ts`. `tests/config-logging.test.ts` implements the matrix in `docs/acceptance/typescript-cli.md`. `e2e/binary.test.ts` runs the compiled binary with a clean environment. Vitest always runs on Node; Bun's runner only runs `./e2e`. `tests/helpers/setup.ts` isolates tests from a local `.env`. No mocks of project services; nothing needs to be running first.
 
 - Behavior-focused tests against real dependencies where practical. Fake only what crosses the network to third parties.
-- Automated tests never run real inference. Codex and agy are the third parties: tests use the fake app server in `tests/fixtures/fake-app-server/` and the fake ACP agent in `tests/fixtures/fake-acp-agent/`. `bun run smoke` hits real Codex and is a development tool only; never add it to `check`, git hooks or CI.
+- Automated tests never run real inference. agy is the third party: tests use the fake ACP agent in `tests/fixtures/fake-acp-agent/`. `bun run smoke` hits real Codex and is a development tool only; never add it to `check`, git hooks or CI.
 - A bug fix starts with a test that reproduces the bug.
 - Weakening or skipping a test to get green is a failure, not a fix.
 
