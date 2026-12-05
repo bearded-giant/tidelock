@@ -1,31 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-### Removed
-
-- foreman delegates only to agy. The OpenAI provider is gone with everything tied to it: its app-server driver and model catalog, `--tier`, its probes in `foreman doctor`, its environment variables and config keys (a `config.json` that still sets one is invalid, and the error names the key), its repo hook-trust check, and the `contract agy` and `contract tests agy` guide topics, because `contract` and `contract tests` are now the agy templates. A stored run that names another provider is skipped as unreadable, and a run with no provider reads as agy.
-- Windows support, the npm packages and `foreman update`. foreman builds from source for macOS and Linux.
-- Fields nothing fills any more leave `status --json` and the digest: the service tier, failure hints, hook-block counts, sub-agents and retry state. The monitor drops the matching rows, flags and panes.
-
-### Added
-
-- `--worktree` accepts any linked worktree of a bare repository, so bare-repo layouts with sibling worktrees work.
-
-### Changed
-
-- foreman is verified against agy 1.5.25 and treats it as the minimum. An older agy still starts runs, with a version warning on each new run; later releases pass unless the ACP protocol changes.
-- A start with no `--model` and no `defaultModel` runs `gemini-4-neon`, and the question timeout defaults to 100 seconds, the longest agy's 180-second hold allows.
-- Exit 10 means agy can't load the repo's hooks.
-
-### Fixed
-
-- `foreman interrupt` no longer waits 30 seconds when agy exits after the cancel; it fails at once with agy's exit code.
-- agy shell calls count as open commands, so `foreman monitor` shows a running command instead of marking the run quiet.
-- Diagnostic redaction catches a secret pair inside another key's value, such as `agy refused the turn: token=...`.
-- A managed start that fails before its first turn with work in the new worktree keeps the worktree and reports the original failure instead of the rollback refusal.
-- Resuming an agy run no longer warns that it resumed with a different sandbox.
-
 ## [0.6.0] - 2026-12-01
 
 ### Added
