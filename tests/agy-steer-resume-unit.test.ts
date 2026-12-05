@@ -3,7 +3,6 @@
 // sends. The turn bookkeeping rules behind them are checked as pure functions where the fake
 // can't reach a case (a refusal or failure recorded by an earlier prompt).
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Schema, type Scope, Stream } from "effect";
@@ -38,9 +37,9 @@ import {
   steerRacesReply,
   writeTurn,
 } from "./fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "./helpers/agy";
 import { testTempRoot } from "./helpers/platform";
 
-const fake = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 /** The fake's usage on every prompt reply, as foreman's token totals. */
 const oneReply = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
 const FINISHED = new SteerRefused({ reason: "the agy turn already finished" });
@@ -59,20 +58,16 @@ const fakeAgy = Effect.fnUntraced(function* (scenario: AcpScenario) {
     scenarioFile,
     Schema.encodeSync(Schema.fromJsonString(AcpScenarioSchema))(scenario),
   );
-  const log = join(root, "received.jsonl");
+  const env = acpEnvironment(root, scenarioFile);
   const { connection } = yield* connectAgy({
-    agyBin: fake,
+    agyBin: env.AGY_BIN,
     home: join(root, "home"),
-    env: {
-      PATH: dirname(process.execPath),
-      FAKE_ACP_SCENARIO: scenarioFile,
-      FAKE_ACP_LOG: log,
-    },
+    env: { PATH: dirname(process.execPath), ...env },
     version: "test-version",
     executable: ["/opt/foreman/bin/foreman"],
     stderr: () => Effect.void,
   });
-  const received = fs.readFileString(log).pipe(
+  const received = fs.readFileString(env.FAKE_ACP_LOG).pipe(
     Effect.map((text) =>
       text
         .trim()

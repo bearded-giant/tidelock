@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Effect, Exit, FileSystem, Schema, Scope } from "effect";
@@ -18,6 +19,29 @@ export { eventsPlatform as agyPlatform } from "./events";
 
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
 const cliEntry = fileURLToPath(new URL("../fixtures/foreman-cli/entry.ts", import.meta.url));
+const fakeAgent = fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url));
+
+export function acpEnvironment(root: string, scenarioFile: string) {
+  const agy = join(root, "agy");
+  // Runs the fake with this test's Node, whatever PATH the test gives agy.
+  writeFileSync(agy, `#!/bin/sh\nexec '${process.execPath}' '${fakeAgent}' "$@"\n`, {
+    mode: 0o755,
+  });
+  return {
+    AGY_BIN: agy,
+    FAKE_ACP_SCENARIO: scenarioFile,
+    FAKE_ACP_LOG: join(root, "acp.jsonl"),
+    FAKE_ACP_ARGS: join(root, "args.jsonl"),
+    FAKE_ACP_MCP_LOG: join(root, "mcp.jsonl"),
+    // Must not reach agy: it signs in with its own login.
+    GEMINI_API_KEY: "placeholder",
+    CODEX_BIN: "/nonexistent/foreman-tests/codex",
+  };
+}
+
+// The `foreman mcp-question` bridge agy launches is then a process of the daemon's build.
+export const bridgeHost = (host: Host["Service"], build = "test") =>
+  Host.layer({ ...host, build, executable: [bunExecutable(), cliEntry] });
 
 /** Settings a test start passes besides the fixture's model and worktree. */
 export interface AgyStartOptions {
@@ -63,31 +87,16 @@ export const agyFixture = Effect.fnUntraced(function* (
   const writeScenario = (next: AcpScenario) =>
     fs.writeFileString(scenarioFile, Schema.encodeSync(Schema.fromJsonString(AcpScenario))(next));
   yield* writeScenario(scenario);
+  const acp = acpEnvironment(root, scenarioFile);
   const env: Record<string, string> = {
     HOME: root,
     FOREMAN_HOME: dataDir,
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    CODEX_HOME: join(root, "codex"),
-    AGY_BIN: fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url)),
-    FAKE_ACP_SCENARIO: scenarioFile,
-    FAKE_ACP_LOG: join(root, "acp.jsonl"),
-    FAKE_ACP_ARGS: join(root, "args.jsonl"),
-    FAKE_ACP_MCP_LOG: join(root, "mcp.jsonl"),
-    // Must not reach agy: it signs in with its own login.
-    GEMINI_API_KEY: "placeholder",
+    ...acp,
     LOG_LEVEL: "none",
     ...(options.protocol === undefined ? {} : { FAKE_ACP_PROTOCOL: String(options.protocol) }),
   };
-  const host = yield* Host;
-  // foreman's executable is the daemon's Host.executable; here it is the test CLI entry run by
-  // Bun, so the `mcp-question` bridge agy launches from mcpServers is a real foreman process of
-  // the daemon's build.
-  const daemonHost = Host.layer({
-    ...host,
-    build: "test",
-    executable: [bunExecutable(), cliEntry],
-  });
+  const daemonHost = bridgeHost(yield* Host);
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
   /** Starts a supervisor and daemon over `dataDir` in a scope of their own, ready for requests. */
@@ -193,11 +202,11 @@ export const agyFixture = Effect.fnUntraced(function* (
     gate,
     openGate,
     /** Every message foreman sent the fake agent, in order. */
-    received: readLines(join(root, "acp.jsonl")),
+    received: readLines(acp.FAKE_ACP_LOG),
     /** One entry per agy launch: argv, cwd and environment. */
-    launches: readLines(join(root, "args.jsonl")),
-    /** One entry per ended MCP call the fake made: `{label, response}` or `{label, exited}`. */
-    mcpResults: readLines(join(root, "mcp.jsonl")),
+    launches: readLines(acp.FAKE_ACP_ARGS),
+    /** One entry per ended MCP call the fake made: `{label, session, response}` or `{label, session, exited}`. */
+    mcpResults: readLines(acp.FAKE_ACP_MCP_LOG),
     runJson: fs
       .readFileString(join(dataDir, "runs/unit/run.json"))
       .pipe(Effect.map((text): unknown => JSON.parse(text))),

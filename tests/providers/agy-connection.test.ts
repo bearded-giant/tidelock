@@ -1,8 +1,12 @@
 // The agy ProviderConnection against the fake ACP agent (tests/fixtures/fake-acp-agent): the
 // handshake and session setup, a turn's events and hand-off, permission answers, interrupts,
-// and how a lost or missing agy is reported.
+// sessions sharing one agy child, and how a lost or missing agy is reported. Last, the fake's
+// own exit when foreman closes its stdin.
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Cause, Effect, Fiber, FileSystem, Schema, type Scope, Stream } from "effect";
@@ -20,21 +24,36 @@ import {
   cancellableTurn,
   command,
   edit,
+  held,
+  initRule,
   longHandoff,
   message,
+  newSession,
   prompt,
   refusedEdit,
   writeTurn,
 } from "../fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "../helpers/agy";
 import { testTempRoot } from "../helpers/platform";
 
-const fake = fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const usageTotals = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
+
+// A stand-in for `foreman mcp-question`: "answer" replies with its argv and the question,
+// "hang" never answers tools/call.
+const BRIDGE = `const { createInterface } = require("node:readline");
+const [mode, ...args] = process.argv.slice(2);
+const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "initialize") reply(message.id, { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "bridge", version: "0" } });
+  if (message.method === "tools/call" && mode === "answer") reply(message.id, { content: [{ type: "text", text: args.join(" ") + ": " + message.params.arguments.question }] });
+});
+`;
 
 /** Connects to the fake agent playing `scenario`, in a temp home with a temp worktree. */
 const fakeAgy = Effect.fnUntraced(function* (
   scenario: AcpScenario,
-  options: { protocol?: number; agyBin?: string } = {},
+  options: { protocol?: number; agyBin?: string; bridge?: "answer" | "hang" } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-acp-" });
@@ -45,20 +64,22 @@ const fakeAgy = Effect.fnUntraced(function* (
     scenarioFile,
     Schema.encodeSync(Schema.fromJsonString(AcpScenarioSchema))(scenario),
   );
-  const log = join(root, "received.jsonl");
-  const launches = join(root, "launches.jsonl");
+  const bridge = join(root, "bridge.cjs");
+  yield* fs.writeFileString(bridge, BRIDGE);
+  const env = acpEnvironment(root, scenarioFile);
   const connected = yield* connectAgy({
-    agyBin: options.agyBin ?? fake,
+    agyBin: options.agyBin ?? env.AGY_BIN,
     home: join(root, "home"),
     env: {
       PATH: dirname(process.execPath),
-      FAKE_ACP_SCENARIO: scenarioFile,
-      FAKE_ACP_LOG: log,
-      FAKE_ACP_ARGS: launches,
+      ...env,
       ...(options.protocol === undefined ? {} : { FAKE_ACP_PROTOCOL: String(options.protocol) }),
     },
     version: "test-version",
-    executable: ["/opt/foreman/bin/foreman"],
+    executable:
+      options.bridge === undefined
+        ? ["/opt/foreman/bin/foreman"]
+        : [process.execPath, bridge, options.bridge],
     stderr: () => Effect.void,
   });
   const readLines = (file: string) =>
@@ -74,10 +95,40 @@ const fakeAgy = Effect.fnUntraced(function* (
     ...connected,
     root,
     worktree,
-    received: readLines(log),
-    launches: readLines(launches),
+    received: readLines(env.FAKE_ACP_LOG),
+    launches: readLines(env.FAKE_ACP_ARGS),
+    mcpResults: readLines(env.FAKE_ACP_MCP_LOG),
   };
 });
+
+/** A second worktree under the fake's root. */
+const otherWorktree = Effect.fnUntraced(function* (root: string) {
+  const other = join(root, "other");
+  yield* (yield* FileSystem.FileSystem).makeDirectory(other);
+  return other;
+});
+
+/** A gate for the fake in a temp directory of its own; its release is a FIFO. */
+const makeGate = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* fs.makeTempDirectoryScoped({ directory: testTempRoot(), prefix: "fm-gate-" });
+  const gate = { ready: join(dir, "ready"), release: join(dir, "release") };
+  execFileSync("mkfifo", [gate.release]);
+  return gate;
+});
+
+/** Every Inbound until `count` turns completed, across sessions. */
+const untilTurnsCompleted = (connection: ProviderConnection, count: number) => {
+  let completed = 0;
+  return connection.inbound.pipe(
+    Stream.takeUntil((inbound) => completes(inbound) && ++completed === count),
+    Stream.runCollect,
+  );
+};
+
+const askBridge = (label: string) => [
+  { mcpCall: { tool: "ask_orchestrator", arguments: { question: "{{session}}" }, label } },
+];
 
 const settings = (cwd: string, access: "write" | "read-only" = "write") => ({
   cwd,
@@ -677,3 +728,278 @@ it.effect("a missing agy binary fails with the install hint", () =>
     }),
   ),
 );
+
+it.effect("two sessions on one agy child keep their own updates and bridges", () =>
+  provide(
+    Effect.gen(function* () {
+      const agy = yield* fakeAgy(
+        {
+          rules: [
+            prompt(
+              [
+                ...askBridge("q"),
+                { awaitMcpResult: { label: "q" } },
+                message("{{session}} in {{cwd}}"),
+              ],
+              "end_turn",
+              true,
+            ),
+          ],
+        },
+        { bridge: "answer" },
+      );
+      const other = yield* otherWorktree(agy.root);
+      const a = (yield* agy.connection.open("a", settings(agy.worktree))).session;
+      const b = (yield* agy.connection.open("b", settings(other))).session;
+      yield* agy.connection.startTurn(a, turnOne(agy.worktree));
+      yield* agy.connection.startTurn(b, turnOne(other));
+      const inbounds = yield* untilTurnsCompleted(agy.connection, 2);
+
+      for (const [session, cwd] of [
+        [a, agy.worktree],
+        [b, other],
+      ] as const) {
+        expect(eventsOf(inbounds.filter((inbound) => inbound.session === session)).at(-1)).toEqual({
+          _tag: "TurnCompleted",
+          turn: "t1",
+          status: "completed",
+          failure: null,
+          handoff: `${session} in ${cwd}`,
+        });
+      }
+      const results = yield* agy.mcpResults;
+      expect(results).toHaveLength(2);
+      expect(results).toEqual(
+        expect.arrayContaining(
+          [
+            [a, "a"],
+            [b, "b"],
+          ].map(([session, run]) => ({
+            label: "q",
+            session,
+            response: {
+              jsonrpc: "2.0",
+              id: 2,
+              result: {
+                content: [{ type: "text", text: `mcp-question --run ${run}: ${session}` }],
+              },
+            },
+          })),
+        ),
+      );
+    }),
+  ),
+);
+
+it.effect(
+  "a rule's labels and cancel wait stay with its invocation when two sessions play it",
+  () =>
+    provide(
+      Effect.gen(function* () {
+        const agy = yield* fakeAgy(
+          {
+            rules: [
+              prompt(
+                [
+                  ...askBridge("q"),
+                  message("asked"),
+                  { awaitRequest: "session/cancel" },
+                  { killMcp: "q" },
+                  { awaitMcpResult: { label: "q" } },
+                ],
+                "cancelled",
+                true,
+              ),
+            ],
+          },
+          { bridge: "hang" },
+        );
+        const other = yield* otherWorktree(agy.root);
+        const a = (yield* agy.connection.open("a", settings(agy.worktree))).session;
+        const b = (yield* agy.connection.open("b", settings(other))).session;
+        yield* agy.connection.startTurn(a, turnOne(agy.worktree));
+        yield* agy.connection.startTurn(b, turnOne(other));
+        let asked = 0;
+        yield* agy.connection.inbound.pipe(
+          Stream.takeUntil(
+            (inbound) => JSON.stringify(inbound.raw).includes("asked") && ++asked === 2,
+          ),
+          Stream.runDrain,
+        );
+        const killed = (session: string) => ({
+          label: "q",
+          session,
+          exited: { code: null, signal: "SIGKILL" },
+        });
+
+        yield* agy.connection.interrupt(a, "t1");
+        expect(yield* agy.mcpResults).toEqual([killed(a)]);
+        yield* agy.connection.interrupt(b, "t1");
+        expect(yield* agy.mcpResults).toEqual([killed(a), killed(b)]);
+      }),
+    ),
+);
+
+it.effect("a session/new rule's sessionId names the session that a when can target", () =>
+  provide(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const other = yield* fs.makeTempDirectoryScoped({
+        directory: testTempRoot(),
+        prefix: "fm-b-",
+      });
+      const agy = yield* fakeAgy({
+        rules: [
+          newSession("primary", { cwd: other }),
+          { ...prompt([message("primary turn")]), when: { sessionId: "primary" } },
+          prompt([message("{{session}} turn")]),
+        ],
+      });
+      const a = (yield* agy.connection.open("a", settings(agy.worktree))).session;
+      const b = (yield* agy.connection.open("b", settings(other))).session;
+      expect(b).toBe("primary");
+      expect(a).toMatch(/^[0-9a-f-]{36}$/);
+
+      yield* agy.connection.startTurn(a, turnOne(agy.worktree));
+      expect(eventsOf(yield* untilCompleted(agy.connection)).at(-1)).toMatchObject({
+        handoff: `${a} turn`,
+      });
+      yield* agy.connection.startTurn(b, turnOne(other));
+      expect(eventsOf(yield* untilCompleted(agy.connection)).at(-1)).toMatchObject({
+        handoff: "primary turn",
+      });
+    }),
+  ),
+);
+
+it.effect("an initialize rule's result is merged over the default reply", () =>
+  provide(
+    Effect.gen(function* () {
+      const agy = yield* fakeAgy({
+        rules: [
+          initRule({ respond: { result: { agentInfo: { name: "agy", version: "9.9.9" } } } }),
+        ],
+      });
+      expect(agy.agentVersion).toBe("9.9.9");
+      yield* agy.connection.open("unit", settings(agy.worktree));
+    }),
+  ),
+);
+
+it.effect("an initialize rule's error refuses the handshake", () =>
+  provide(
+    Effect.gen(function* () {
+      const error = yield* fakeAgy({
+        rules: [initRule({ respond: { error: { code: -32603, message: "boom" } } })],
+      }).pipe(Effect.flip);
+      expect(error).toEqual(
+        new AgyUnavailable({
+          detail: "agy refused initialize (boom); run foreman doctor and check the agy version.",
+        }),
+      );
+    }),
+  ),
+);
+
+it.effect("an initialize rule that never replies times out, its steps still played", () =>
+  provide(
+    Effect.gen(function* () {
+      const gate = yield* makeGate();
+      const marker = `${gate.ready}-steps`;
+      const pending = yield* fakeAgy({
+        rules: [initRule({ respond: "none", steps: [{ writeFile: marker, text: "played" }] })],
+      }).pipe(Effect.flip, Effect.forkChild);
+      while (!(yield* FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.exists(marker)))))
+        yield* Effect.yieldNow;
+      yield* TestClock.adjust("60 seconds");
+      expect(yield* Fiber.join(pending)).toEqual(
+        new AgyUnavailable({
+          detail:
+            "agy did not answer initialize within 60000 ms; run foreman doctor before retrying.",
+        }),
+      );
+    }),
+  ),
+);
+
+it.effect("an initialize rule held at a gate holds the handshake until it opens", () =>
+  provide(
+    Effect.gen(function* () {
+      const gate = yield* makeGate();
+      const pending = yield* fakeAgy({
+        rules: [initRule({ respondAfterSteps: true, steps: [{ gate }] })],
+      }).pipe(Effect.forkChild);
+      while (!(yield* FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.exists(gate.ready)))))
+        yield* Effect.yieldNow;
+      expect(pending.pollUnsafe()).toBeUndefined();
+      yield* Effect.promise(() => writeFile(gate.release, "go"));
+      const agy = yield* Fiber.join(pending);
+      expect(agy.agentVersion).toBe("1.5.25");
+    }),
+  ),
+);
+
+/** The fake run as foreman runs it, with stdin a pipe the test can close. */
+function spawnFake(root: string, scenario: AcpScenario) {
+  const scenarioFile = join(root, "scenario.json");
+  writeFileSync(
+    scenarioFile,
+    Schema.encodeSync(Schema.fromJsonString(AcpScenarioSchema))(scenario),
+  );
+  const env = acpEnvironment(root, scenarioFile);
+  const child = spawn(env.AGY_BIN, ["acp"], { env, stdio: ["pipe", "ignore", "inherit"] });
+  const exited = Promise.race([
+    new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code))),
+    delay(10_000).then(() => "still running"),
+  ]);
+  const lines = [
+    { id: 0, method: "initialize", params: { protocolVersion: 1 } },
+    { id: 1, method: "session/new", params: { cwd: root, mcpServers: [] } },
+    { id: 2, method: "session/prompt", params: { sessionId: "s", prompt: [] } },
+  ];
+  child.stdin.write(
+    lines.map((line) => `${JSON.stringify({ jsonrpc: "2.0", ...line })}\n`).join(""),
+  );
+  const received = () =>
+    existsSync(env.FAKE_ACP_LOG)
+      ? readFileSync(env.FAKE_ACP_LOG, "utf8").trim().split("\n").length
+      : 0;
+  return { child, exited, received };
+}
+
+async function until(done: () => boolean) {
+  for (let waited = 0; !done(); waited += 10) {
+    if (waited > 10_000) throw new Error("timed out");
+    await delay(10);
+  }
+}
+
+it("the fake agent exits when foreman closes its stdin, unless a gate is open", async () => {
+  const root = mkdtempSync(join(testTempRoot(), "fm-acp-stdin-"));
+  const children: ReturnType<typeof spawnFake>["child"][] = [];
+  try {
+    const sleeping = spawnFake(mkdtempSync(join(root, "a")), {
+      rules: [newSession("s"), prompt([{ sleepMs: 600_000 }])],
+    });
+    children.push(sleeping.child);
+    await until(() => sleeping.received() === 3);
+    sleeping.child.stdin.end();
+    expect(await sleeping.exited).toBe(0);
+
+    const gate = { ready: join(root, "ready"), release: join(root, "release") };
+    execFileSync("mkfifo", [gate.release]);
+    const gated = spawnFake(mkdtempSync(join(root, "b")), {
+      rules: [newSession("s"), held([{ gate }])],
+    });
+    children.push(gated.child);
+    await until(() => existsSync(gate.ready));
+    gated.child.stdin.end();
+    await delay(300);
+    expect(gated.child.exitCode).toBeNull();
+    await writeFile(gate.release, "go");
+    expect(await gated.exited).toBe(0);
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});

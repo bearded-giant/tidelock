@@ -5,7 +5,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import {
@@ -44,10 +43,9 @@ import {
   AcpScenario as AcpScenarioSchema,
 } from "./fixtures/fake-acp-agent/scenario";
 import { prompt } from "./fixtures/fake-acp-agent/scenarios";
-import { agyFixture, agyPlatform } from "./helpers/agy";
+import { acpEnvironment, agyFixture, agyPlatform } from "./helpers/agy";
 import { testTempRoot } from "./helpers/platform";
 
-const fake = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const EXECUTABLE = ["/opt/foreman/bin/foreman", "--quiet"];
 const QUESTION = "Should I use option A or option B?";
 const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
@@ -72,15 +70,11 @@ const fakeAgy = Effect.fnUntraced(function* (
     scenarioFile,
     Schema.encodeSync(Schema.fromJsonString(AcpScenarioSchema))(scenario),
   );
-  const log = join(root, "received.jsonl");
+  const env = acpEnvironment(root, scenarioFile);
   const { connection } = yield* connectAgy({
-    agyBin: fake,
+    agyBin: env.AGY_BIN,
     home: join(root, "home"),
-    env: {
-      PATH: dirname(process.execPath),
-      FAKE_ACP_SCENARIO: scenarioFile,
-      FAKE_ACP_LOG: log,
-    },
+    env: { PATH: dirname(process.execPath), ...env },
     version: "test-version",
     executable,
     stderr: () => Effect.void,
@@ -93,7 +87,7 @@ const fakeAgy = Effect.fnUntraced(function* (
     input: "Create result.txt.",
     settings: { ...settings, access: "write" },
   });
-  const received = fs.readFileString(log).pipe(
+  const received = fs.readFileString(env.FAKE_ACP_LOG).pipe(
     Effect.map((text) =>
       text
         .trim()

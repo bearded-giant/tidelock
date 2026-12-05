@@ -80,6 +80,7 @@ const resolved = (id: string, resolution: string) => (events: readonly unknown[]
 /** The tools/call response the bridge returns for a text result. */
 const toolText = (text: string, isError = false) => ({
   label: "q",
+  session: expect.any(String),
   response: {
     jsonrpc: "2.0",
     id: 2,
@@ -176,7 +177,7 @@ it.live(
       const running = yield* reach(f, "running");
       expect(running.questions).toEqual([]);
       expect(yield* f.mcpResults).toEqual([
-        { label: "q", exited: { code: null, signal: "SIGKILL" } },
+        { label: "q", session: expect.any(String), exited: { code: null, signal: "SIGKILL" } },
       ]);
       // A late answer waits for the turn (or steers it); it never goes to the dead call.
       const answer = yield* f

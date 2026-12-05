@@ -79,7 +79,7 @@ export function message(text: string): Step {
   return update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
 }
 
-const usage = {
+const USAGE = {
   inputTokens: 1000,
   outputTokens: 50,
   cachedReadTokens: 200,
@@ -89,7 +89,12 @@ const usage = {
 };
 
 /** A prompt rule: plays the steps, then ends the turn with the stop reason. */
-export function prompt(steps: Step[], stopReason = "end_turn", repeat = false): AcpRule {
+export function prompt(
+  steps: Step[],
+  stopReason = "end_turn",
+  repeat = false,
+  usage: Record<string, unknown> = USAGE,
+): AcpRule {
   return {
     method: "session/prompt",
     respondAfterSteps: true,
@@ -97,6 +102,31 @@ export function prompt(steps: Step[], stopReason = "end_turn", repeat = false): 
     respond: { result: { stopReason, usage } },
     steps,
   };
+}
+
+export function held(steps: Step[]): AcpRule {
+  return prompt([...steps, { awaitRequest: "session/cancel" }], "cancelled");
+}
+
+export function failedTurn(steps: Step[] = [], reason = "agy failed the turn"): AcpRule {
+  return {
+    method: "session/prompt",
+    respondAfterSteps: true,
+    respond: { error: { code: -32603, message: reason } },
+    steps,
+  };
+}
+
+export function newSession(sessionId: string, when?: Record<string, unknown>): AcpRule {
+  return {
+    method: "session/new",
+    ...(when === undefined ? {} : { when }),
+    respond: { result: { sessionId, modes: { currentModeId: "default", availableModes: [] } } },
+  };
+}
+
+export function initRule(rule: Omit<Partial<AcpRule>, "method"> = {}): AcpRule {
+  return { method: "initialize", respond: { result: {} }, ...rule };
 }
 
 /** A write turn: approved command and edit, a closing message. */
@@ -200,14 +230,20 @@ export function allowAlwaysOnly(): AcpScenario {
 const ASK_TOOL = "mcp_foreman_ask_orchestrator";
 const ASK_SUMMARY = "Ask the orchestrator";
 
+const askArguments = (question: string, kind?: string) => ({
+  question,
+  ...(kind === undefined ? {} : { kind }),
+  toolSummary: ASK_SUMMARY,
+});
+
 /** agy's tool call for ask_orchestrator, as its session/update reports it. */
-const askCall = (label: string, question: string) => ({
+const askCall = (label: string, question: string, kind?: string) => ({
   toolCallId: `call_ask_${label}`,
   name: ASK_TOOL,
-  args: { question, toolSummary: ASK_SUMMARY },
+  args: askArguments(question, kind),
   kind: "other",
   title: `Run ${ASK_TOOL}`,
-  rawInput: { question, toolSummary: ASK_SUMMARY },
+  rawInput: askArguments(question, kind),
 });
 
 /**
@@ -215,14 +251,22 @@ const askCall = (label: string, question: string) => ({
  * approves it, and the fake calls the tool with agy's extra `toolSummary` argument. The call
  * stays open while later steps play; finish it with `askEnd`.
  */
-export function askStart(label: string, question: string): Step[] {
+export function askStart(
+  label: string,
+  question: string,
+  { kind }: { readonly kind?: string } = {},
+): Step[] {
   return [
-    update({ sessionUpdate: "tool_call", ...askCall(label, question), status: "in_progress" }),
+    update({
+      sessionUpdate: "tool_call",
+      ...askCall(label, question, kind),
+      status: "in_progress",
+    }),
     ...permission(`${label}-permission`, "other", `Run ${ASK_TOOL}`, ASK_TOOL),
     {
       mcpCall: {
         tool: "ask_orchestrator",
-        arguments: { question, toolSummary: ASK_SUMMARY },
+        arguments: askArguments(question, kind),
         label,
       },
     },
@@ -283,7 +327,7 @@ export function askAfterTurn(question: string): AcpScenario {
     rules: [
       {
         method: "session/prompt",
-        respond: { result: { stopReason: "end_turn", usage } },
+        respond: { result: { stopReason: "end_turn", usage: USAGE } },
         steps: [
           { mcpCall: { tool: "ask_orchestrator", arguments: { question }, label: "late" } },
           { awaitMcpResult: { label: "late" } },
