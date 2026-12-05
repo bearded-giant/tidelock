@@ -19,7 +19,7 @@ export function listStatus(state: State, runs: readonly RunView[], groupCount: n
   const header = {
     version: state.version,
     daemon,
-    defaults: `${state.defaults.model} · ${state.defaults.effort} · ${state.defaults.tier === "priority" ? "fast" : state.defaults.tier}`,
+    defaults: `${state.defaults.model} · ${state.defaults.effort}`,
     counts: [...counts].map(([s, count]) => ({
       state: s,
       count,

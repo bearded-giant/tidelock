@@ -66,7 +66,7 @@ describe("monitor provider tag", () => {
   it("names the provider first on the agy detail model fact and omits effort none", () => {
     expect(modelFact(neon)).toBe("agy · gemini-4-neon · high");
     expect(modelFact(fixed)).toBe("agy · claude-opus-4-7");
-    expect(modelFact(run())).toBe("gpt-6.1-sol · high · priority");
+    expect(modelFact(run())).toBe("gpt-6.1-sol · high");
   });
 });
 
@@ -79,7 +79,6 @@ const record = (provider?: "agy"): RunRecord => ({
   baseCommit: "base",
   model: "model",
   effort: "high",
-  tier: "priority",
   sandbox: "read-only",
   questionTimeoutMs: 1000,
   state: "idle",

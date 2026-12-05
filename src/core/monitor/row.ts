@@ -97,7 +97,7 @@ function flags(run: RunView, state: State): FlagView[] {
     result.push({ text: `${run.hooksBlocked} hooks blocked`, tone: "failed" });
   if (run.outsideMayChange)
     result.push({ text: `${run.outsideMayChange} outside scope`, tone: "interrupted" });
-  for (const key of ["model", "effort", "tier"] as const) {
+  for (const key of ["model", "effort"] as const) {
     if (run[key] !== state.defaults[key])
       result.push({ text: `${key} ${oneLine(run[key])}`, tone: "muted" });
   }

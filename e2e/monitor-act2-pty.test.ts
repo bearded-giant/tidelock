@@ -188,11 +188,6 @@ async function runningRun(
       env.FAKE_ACP_SCENARIO,
       Schema.encodeSync(Schema.fromJsonString(AcpScenario))(openTurns()),
     );
-    await mkdir(env.FOREMAN_HOME, { mode: 0o700 });
-    await writeFile(
-      join(env.FOREMAN_HOME, "config.json"),
-      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
-    );
     started = true;
     await run(["start", "unit", "--new-worktree", "--contract", contract, "--write"]);
     await untilState("running", 1);

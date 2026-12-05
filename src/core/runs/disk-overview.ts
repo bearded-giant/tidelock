@@ -57,7 +57,6 @@ export const diskRunView = Effect.fn("runs.diskRunView")(function* (
     ...(providerOf(record) === "codex" ? {} : { provider: providerOf(record) }),
     model: record.model,
     effort: record.effort,
-    tier: record.tier,
     sandbox: digest.sandbox,
     state: record.state,
     stateSince: stateSince(record, events),

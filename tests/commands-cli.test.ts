@@ -37,7 +37,6 @@ const digest = Schema.decodeUnknownSync(Digest)({
   elapsedMs: 123000,
   model: "gpt-6.1-sol",
   effort: "high",
-  tier: "priority",
   sandbox: "read-only",
   runDir: "/tmp/runs/unit-a",
   worktree: "/tmp/worktree",
@@ -501,6 +500,15 @@ describe("command requests through the real parser and daemon", () => {
   it("sends start overrides, real worktree paths and contract text", async () => {
     const f = await fixture();
     await writeFile(join(f.dataDir, "contract.md"), "Implement this.\n");
+    await writeFile(
+      join(f.dataDir, "agy"),
+      String.raw`#!${process.execPath}
+if (process.argv[2] === "--version") console.log("1.5.25");
+else if (process.argv[2] === "models") console.log("gemini-4-neon-low\tLow\ngemini-4-neon-high\tHigh");
+else process.exit(2);
+`,
+      { mode: 0o755 },
+    );
     await symlink(f.dataDir, join(f.dataDir, "linked"));
     const result = await f.run([
       "start",
@@ -511,11 +519,9 @@ describe("command requests through the real parser and daemon", () => {
       relative(process.cwd(), join(f.dataDir, "linked", "contract.md")),
       "--write",
       "--model",
-      "custom",
+      "gemini-4-neon",
       "--effort",
       "high",
-      "--tier",
-      "priority",
       "--budget",
       "1h",
       "--question-timeout",
@@ -530,9 +536,9 @@ describe("command requests through the real parser and daemon", () => {
         worktree: await realpath(f.dataDir),
         contract: "Implement this.\n",
         write: true,
-        model: "custom",
+        provider: "agy",
+        model: "gemini-4-neon",
         effort: "high",
-        tier: "priority",
         budgetMs: 3600000,
         questionTimeoutMs: 90000,
         skipDepsCheck: true,
@@ -540,7 +546,7 @@ describe("command requests through the real parser and daemon", () => {
     ]);
   });
 
-  it("leaves start defaults to the daemon", async () => {
+  it("sends agy's default model and leaves other start defaults to the daemon", async () => {
     const f = await fixture();
     const contract = join(f.dataDir, "contract.md");
     await writeFile(contract, "contract");
@@ -560,6 +566,8 @@ describe("command requests through the real parser and daemon", () => {
         worktree: await realpath(f.dataDir),
         contract: "contract",
         write: false,
+        provider: "agy",
+        model: "gemini-4-neon",
         skipDepsCheck: false,
       },
     ]);

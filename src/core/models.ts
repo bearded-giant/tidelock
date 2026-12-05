@@ -1,23 +1,18 @@
 /**
- * The model catalogs start routing and `foreman models` read, from this invocation's
- * configuration, and the `foreman models` listing built from them.
+ * The agy catalog start routing and `foreman models` read, from this invocation's
+ * configuration, and the `foreman models` listing built from it.
  */
-import { Clock, Effect, type FileSystem, Path, type Result } from "effect";
+import { Clock, Effect, type FileSystem, type Path, type Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { AppConfig } from "../config";
 import type { AgyUnavailable } from "../errors";
 import { CurrentPlatform } from "../platform";
-import {
-  type AgyCatalogRead,
-  readAgyCatalogIfInstalled,
-  readCachedAgyCatalog,
-} from "../providers/agy/catalog";
+import { type AgyCatalogRead, readAgyCatalogIfInstalled } from "../providers/agy/catalog";
 import { agyEnvironment } from "../providers/agy/environment";
 import { agyFamilies } from "../providers/agy/models";
-import { type CodexCatalog, defaultModel, readCodexModels } from "../providers/codex/catalog";
+import { DEFAULT_MODEL } from "../providers/agy/provider";
 import type { ModelCatalogs } from "../providers/routing";
 import type { ModelsResult, ProviderModels } from "../schemas/models";
-import { DEFAULT_CODEX_EFFORT } from "../schemas/provider";
 
 // Listing models needs no SSH agent, so the catalog read skips the probe the daemon runs.
 const NO_SSH_PROBE = { alive: true, launchdSocket: undefined };
@@ -25,9 +20,9 @@ const NO_SSH_PROBE = { alive: true, launchdSocket: undefined };
 type CatalogServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner;
 
 /**
- * The catalogs start routing and `foreman models` read, from this invocation's configuration.
- * agy runs only when a catalog effect that needs it is run.
- * @throws Never; each catalog reports its own failure when run.
+ * The catalog start routing and `foreman models` read, from this invocation's configuration.
+ * agy runs only when the catalog effect is run.
+ * @throws Never; the catalog reports its own failure when run.
  */
 export const modelCatalogs = Effect.fnUntraced(function* () {
   const config = yield* AppConfig;
@@ -45,33 +40,9 @@ export const modelCatalogs = Effect.fnUntraced(function* () {
         refresh,
       });
     }).pipe(Effect.provide(services));
-  const catalogs: ModelCatalogs = {
-    codex: readCodexModels(config.codexHome).pipe(Effect.provide(services)),
-    agyCached: Clock.currentTimeMillis.pipe(
-      Effect.flatMap((now) => readCachedAgyCatalog(config.home, now)),
-      Effect.provide(services),
-    ),
-    agy,
-  };
+  const catalogs: ModelCatalogs = { agy };
   return catalogs;
 });
-
-/** Codex's models for the listing, or the reason there are none. */
-function codexModels(catalog: CodexCatalog, defaultId: string, cacheFile: string): ProviderModels {
-  if (catalog.listed.length === 0)
-    return {
-      provider: "codex",
-      unavailable: `${cacheFile} is missing or lists no models; run codex once to create it`,
-      models: [],
-    };
-  // The default effort shown is the one a start uses, not the catalog's own default.
-  const models = catalog.listed.map((entry) => ({
-    ...entry,
-    defaultEffort: entry.efforts.length === 0 ? null : DEFAULT_CODEX_EFFORT,
-    default: entry.model === defaultId,
-  }));
-  return { provider: "codex", unavailable: null, models };
-}
 
 /** agy's families for the listing, or the reason agy is unavailable. */
 function agyModels(
@@ -93,29 +64,20 @@ function agyModels(
   return { provider: "agy", unavailable: null, models };
 }
 
-/** The model a start without --model uses: config.json's `defaultModel`, else Codex's newest. */
+/** The model a start without --model uses: config.json's `defaultModel`, else agy's default. */
 const startDefaultModel = Effect.fnUntraced(function* () {
   const config = yield* AppConfig;
-  return config.defaultModel ?? (yield* defaultModel(config.codexHome));
+  return config.defaultModel?.replace(/^agy:/, "") ?? DEFAULT_MODEL;
 });
 
 /**
- * Lists each provider's models with their efforts and defaults. A provider whose catalog
- * can't be read appears with the reason instead of its models.
- * @throws Never; an unavailable provider is part of the result.
+ * Lists agy's models with their efforts and defaults. When agy's catalog can't be read, agy
+ * appears with the reason instead of its models.
+ * @throws Never; an unavailable agy is part of the result.
  */
 export const listModels = Effect.fn("models.listModels")(function* () {
-  const config = yield* AppConfig;
-  const path = yield* Path.Path;
   const catalogs = yield* modelCatalogs();
-  const codex = yield* catalogs.codex;
   const agy = yield* catalogs.agy(false).pipe(Effect.result);
-  const defaultId = yield* startDefaultModel();
-  const result: ModelsResult = {
-    providers: [
-      codexModels(codex, defaultId, path.join(config.codexHome, "models_cache.json")),
-      agyModels(agy, defaultId),
-    ],
-  };
+  const result: ModelsResult = { providers: [agyModels(agy, yield* startDefaultModel())] };
   return result;
 });

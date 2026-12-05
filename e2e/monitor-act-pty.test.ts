@@ -166,11 +166,6 @@ async function waitingRun(
       env.FAKE_ACP_SCENARIO,
       Schema.encodeSync(Schema.fromJsonString(AcpScenario))(questionTurn("Should I proceed?")),
     );
-    await mkdir(env.FOREMAN_HOME, { mode: 0o700 });
-    await writeFile(
-      join(env.FOREMAN_HOME, "config.json"),
-      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
-    );
     started = true;
     const attention = await run([
       "start",

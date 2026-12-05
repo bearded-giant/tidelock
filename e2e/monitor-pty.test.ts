@@ -20,7 +20,6 @@ async function savedRun(home: string, name: string, state: "waiting" | "idle") {
       baseCommit: "base",
       model: "gpt-6.1-sol",
       effort: "high",
-      tier: "priority",
       sandbox: "read-only",
       questionTimeoutMs: 900000,
       state,

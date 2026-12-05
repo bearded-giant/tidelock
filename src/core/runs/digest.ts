@@ -68,7 +68,6 @@ export function buildDigest(
     elapsedMs: Math.max(0, Math.trunc(elapsedUntil - DateTime.toEpochMillis(run.createdAt))),
     model: run.model,
     effort: run.effort,
-    tier: run.tier,
     sandbox: handoffActive ? "read-only" : run.sandbox,
     runDir,
     worktree: run.worktree,
@@ -165,10 +164,10 @@ export function renderStatus(digest: Digest): string {
   ].join("  ");
 }
 
-/** Model, effort and tier as the text digest shows them; non-Codex runs name their provider and have no tier. */
+/** Model and effort as the text digest shows them; non-Codex runs name their provider. */
 function runSettings(digest: Digest): string {
   const provider = digest.provider ?? "codex";
-  if (provider === "codex") return `${digest.model}, ${digest.effort}, ${digest.tier}`;
+  if (provider === "codex") return `${digest.model}, ${digest.effort}`;
   return `${digest.model} on ${provider}, ${digest.effort}`;
 }
 

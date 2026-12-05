@@ -83,7 +83,6 @@ interface StartInput extends WaitOptions {
   readonly skipDepsCheck: boolean;
   readonly model: string | undefined;
   readonly effort: string | undefined;
-  readonly tier: string | undefined;
   readonly budgetMs: number | undefined;
   readonly questionTimeoutMs: number | undefined;
 }
@@ -97,7 +96,6 @@ export const start = Effect.fn("commands.start")(function* (input: StartInput) {
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(defaultModel === null ? {} : { defaultModel }),
       ...(input.effort === undefined ? {} : { effort: input.effort }),
-      ...(input.tier === undefined ? {} : { tier: input.tier }),
     },
     yield* modelCatalogs(),
   );
@@ -111,11 +109,9 @@ export const start = Effect.fn("commands.start")(function* (input: StartInput) {
     ...(input.from === undefined ? {} : { from: input.from }),
     ...(input.setup === undefined ? {} : { setup: input.setup }),
     contract: yield* readText(input.contract),
-    // Omitted for Codex, so a daemon that predates providers accepts every Codex start.
-    ...(routed.provider === "codex" ? {} : { provider: routed.provider }),
-    ...(routed.model === undefined ? {} : { model: routed.model }),
+    provider: routed.provider,
+    model: routed.model,
     ...(routed.effort === undefined ? {} : { effort: routed.effort }),
-    ...(routed.tier === undefined ? {} : { tier: routed.tier }),
     ...(input.budgetMs === undefined ? {} : { budgetMs: input.budgetMs }),
     ...(input.questionTimeoutMs === undefined
       ? {}

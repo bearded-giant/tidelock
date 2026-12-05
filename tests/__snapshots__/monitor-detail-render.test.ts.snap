@@ -1,12 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`monitor detail frames > NO_COLOR keeps state and event glyphs readable 1`] = `
-"››› foreman 0.1.3   ◇ watching                                                       daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                                                              daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
 │    created 11:00:00 · 1h00m ago                                        updated 12:00:00 · 0s ago                                         │
-│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high · priority                             │
+│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high                                        │
 │       turn 2 followup                                               connection live                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -158,7 +158,7 @@ exports[`monitor detail frames > Tab 7 focuses Feed and shows its content 1`] = 
 `;
 
 exports[`monitor detail frames > detail layout at 70 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching         gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ─────────────────────────────────────────────╮
 │   worktree /repo/work                                              │
 │     branch work                                                    │
@@ -167,7 +167,7 @@ exports[`monitor detail frames > detail layout at 70 columns 1`] = `
 │    created 11:00:00 · 1h00m ago                                    │
 │    updated 12:00:00 · 0s ago                                       │
 │    run dir /data/runs/fix-hooks                                    │
-│      model gpt-6.1-sol · high · priority                           │
+│      model gpt-6.1-sol · high                                      │
 │       turn 2 followup                                              │
 │ connection live                                                    │
 ╰────────────────────────────────────────────────────────────────────╯
@@ -201,7 +201,7 @@ Tab pane  jk move  d diff file  Esc list  ? help  q quit          0.0s"
 `;
 
 exports[`monitor detail frames > detail layout at 70 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching         gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ Timeline──────────────────────────────────────────────────────────╮
 │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄… │
 │                                                                  … │
@@ -244,12 +244,12 @@ Tab pane  jk move  d diff file  Esc list  ? help  q quit          0.0s"
 `;
 
 exports[`monitor detail frames > detail layout at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection live                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -287,7 +287,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > detail layout at 100 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄… │
 │                                                                                                … │
@@ -330,12 +330,12 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > detail layout at 140 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                                       daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                                                              daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
 │    created 11:00:00 · 1h00m ago                                        updated 12:00:00 · 0s ago                                         │
-│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high · priority                             │
+│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high                                        │
 │       turn 2 followup                                               connection live                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -373,12 +373,12 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > detail layout at 140 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching                                                       daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                                                              daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
 │    created 11:00:00 · 1h00m ago                                        updated 12:00:00 · 0s ago                                         │
-│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high · priority                             │
+│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high                                        │
 │       turn 2 followup                                               connection live                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -416,12 +416,12 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > failed colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;122;112m× failed  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -459,12 +459,12 @@ exports[`monitor detail frames > failed colors 1`] = `
 `;
 
 exports[`monitor detail frames > idle colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;92;201;138m✓ idle  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -502,12 +502,12 @@ exports[`monitor detail frames > idle colors 1`] = `
 `;
 
 exports[`monitor detail frames > interrupted colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;226;192;79m■ interrupted  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -545,12 +545,12 @@ exports[`monitor detail frames > interrupted colors 1`] = `
 `;
 
 exports[`monitor detail frames > lost colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m◌ lost  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -588,12 +588,12 @@ exports[`monitor detail frames > lost colors 1`] = `
 `;
 
 exports[`monitor detail frames > renders the model's selected Files pane, timeline and feed tabs together at 140x40 1`] = `
-"››› foreman test   ◇ watching                                                                        connecting  gpt-6.1-sol · high · fast
+"››› foreman test   ◇ watching                                                                               connecting  gpt-6.1-sol · high
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
 │    created 11:00:00 · 1h00m ago                                        updated 12:00:00 · 0s ago                                         │
-│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high · priority                             │
+│    run dir /data/runs/fix-hooks                                          model gpt-6.1-sol · high                                        │
 │       turn 2 followup                                               connection live                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -631,12 +631,12 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > running colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;111;168;255m⣾ running  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -674,7 +674,7 @@ exports[`monitor detail frames > running colors 1`] = `
 `;
 
 exports[`monitor detail frames > shows 30 feed entries and a paused header without losing its place 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                … │
 │                                                                                                … │
@@ -717,7 +717,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > shows 30 feed entries and a paused header without losing its place 2`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                … │
 │                                                                                                … │
@@ -760,12 +760,12 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > shows header warnings, new files and the successful last command after an earlier failure 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 ╭─ ⣾ running  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection live                                  │
 │ warning: protocol mismatch                                                                       │
 │ warning: MCP server docs failed to start                                                         │
@@ -803,12 +803,12 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > starting colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m◐ starting  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -846,7 +846,7 @@ exports[`monitor detail frames > starting colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 0 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
 foreman status fix-hooks
@@ -854,7 +854,7 @@ foreman status fix-hooks
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection saved · no-daemon                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -889,7 +889,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 0 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mSaved state · daemon not running[39m                                                                                                            [49m
 [48;2;18;20;18m[38;2;154;162;148mThe monitor checks again automatically; start work in another terminal.[39m                                                                     [49m
 [48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
@@ -897,7 +897,7 @@ exports[`monitor detail frames > state block 0 colors 1`] = `
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224msaved · no-daemon[39m                                        [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -932,7 +932,7 @@ exports[`monitor detail frames > state block 0 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 1 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 Saved state · daemon is outdated
 The monitor checks again automatically; start work in another terminal.
 foreman status fix-hooks
@@ -940,7 +940,7 @@ foreman status fix-hooks
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection saved · outdated                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -975,7 +975,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 1 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mSaved state · daemon is outdated[39m                                                                                                            [49m
 [48;2;18;20;18m[38;2;154;162;148mThe monitor checks again automatically; start work in another terminal.[39m                                                                     [49m
 [48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
@@ -983,7 +983,7 @@ exports[`monitor detail frames > state block 1 colors 1`] = `
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224msaved · outdated[39m                                         [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -1018,7 +1018,7 @@ exports[`monitor detail frames > state block 1 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 2 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 Reconnecting to daemon
 Connection lost
 foreman status fix-hooks
@@ -1026,7 +1026,7 @@ foreman status fix-hooks
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection reconnecting                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -1061,7 +1061,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 2 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mReconnecting to daemon[39m                                                                                                                      [49m
 [48;2;18;20;18m[38;2;154;162;148mConnection lost[39m                                                                                                                             [49m
 [48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
@@ -1069,7 +1069,7 @@ exports[`monitor detail frames > state block 2 colors 1`] = `
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree /repo/work[39m                                               [38;2;154;162;148m    branch work[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base abc123[39m                                                   [38;2;154;162;148m    --from main[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created 11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated 12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir /data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model gpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir /data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model gpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn 2 followup[39m                                               [38;2;154;162;148mconnection reconnecting[39m                                             [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;154;162;148mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -1104,7 +1104,7 @@ exports[`monitor detail frames > state block 2 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 3 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 
 
 
@@ -1147,7 +1147,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 4 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 
 
 
@@ -1190,7 +1190,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 4 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -1233,7 +1233,7 @@ exports[`monitor detail frames > state block 4 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 5 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
 foreman status fix-hooks
@@ -1241,7 +1241,7 @@ foreman status fix-hooks
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection saved · no-daemon                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -1276,7 +1276,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 6 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching               daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 WAITING
+"››› foreman 0.1.3   ◇ watching                      daemon up 2h14m  gpt-6.1-sol · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
 foreman status fix-hooks
@@ -1284,7 +1284,7 @@ foreman status fix-hooks
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
 │    created 11:00:00 · 1h00m ago                    updated 12:00:00 · 0s ago                     │
-│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high · priority         │
+│    run dir /data/runs/fix-hooks                      model gpt-6.1-sol · high                    │
 │       turn 2 followup                           connection saved · no-daemon                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
@@ -1319,12 +1319,12 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > unknown colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;226;192;79m◐ unknown  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
@@ -1362,12 +1362,12 @@ exports[`monitor detail frames > unknown colors 1`] = `
 `;
 
 exports[`monitor detail frames > waiting colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                       [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high · fast[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                              [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgpt-6.1-sol · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   created [38;2;228;232;224m11:00:00 · 1h00m ago[39m                                     [38;2;154;162;148m   updated [38;2;228;232;224m12:00:00 · 0s ago[39m                                        [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high · priority[39m                            [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m   run dir [38;2;228;232;224m/data/runs/fix-hooks[39m                                     [38;2;154;162;148m     model [38;2;228;232;224mgpt-6.1-sol · high[39m                                       [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      turn [38;2;228;232;224m2 followup[39m                                               [38;2;154;162;148mconnection [38;2;228;232;224mlive[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [1m[38;2;228;232;224mTimeline[22m[38;2;45;50;43m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m

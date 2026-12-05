@@ -116,7 +116,7 @@ export type Tone =
   | "failed"
   | "interrupted";
 /** Execution defaults used to mark per-run overrides. */
-export type Defaults = Pick<RunView, "model" | "effort" | "tier">;
+export type Defaults = Pick<RunView, "model" | "effort">;
 /** A short row annotation with its semantic tone. */
 export type FlagView = { readonly text: string; readonly tone: Tone };
 /** The list row facts and optional progress indicators. */

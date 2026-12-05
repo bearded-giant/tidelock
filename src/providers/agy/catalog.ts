@@ -143,19 +143,6 @@ const readFreshCache = Effect.fnUntraced(function* (
   return cached?.agyVersion === agyVersion ? cached : undefined;
 });
 
-/**
- * The cache file's catalog without running agy, so without checking agy's version; null when
- * it is missing, damaged or more than a day old.
- * @throws Never; an unusable cache is null.
- */
-export const readCachedAgyCatalog = Effect.fn("agy.readCachedAgyCatalog")(function* (
-  home: string,
-  now: number,
-) {
-  const path = yield* Path.Path;
-  return (yield* readUnexpiredCache(cachePath(path, home), now)) ?? null;
-});
-
 /** Writes the cache to a temporary file and renames it, so readers never see a torn file. */
 const writeCache = Effect.fnUntraced(
   function* (cacheFile: string, catalog: AgyCatalog) {

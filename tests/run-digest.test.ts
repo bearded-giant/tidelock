@@ -145,7 +145,7 @@ describe("digest data", () => {
       const active = ["starting", "running", "waiting", "unknown"].includes(state);
       expect(digest.sandbox).toBe(active ? "read-only" : "danger-full-access");
       expect(renderDigest(digest).split("\n")[0]).toContain(
-        active ? "read-only (hand-off turn)" : "priority, write)",
+        active ? "read-only (hand-off turn)" : "high, write)",
       );
       const restored = buildDigest(
         { ...run, state: "running", turnKind: "followup", restoreSandbox: false },
@@ -155,7 +155,7 @@ describe("digest data", () => {
         now,
         null,
       );
-      expect(renderDigest(restored).split("\n")[0]).toContain("priority, write)");
+      expect(renderDigest(restored).split("\n")[0]).toContain("high, write)");
     },
   );
   it.each(["idle", "failed", "interrupted", "lost"] as const)(
@@ -355,7 +355,7 @@ describe("human digest", () => {
   it("matches the full RFC example layout", () => {
     expect(renderDigest(fullDigest())).toBe(
       [
-        "run:       unit-a  running  12m04s  (gpt-6.1-sol, high, priority, write)",
+        "run:       unit-a  running  12m04s  (gpt-6.1-sol, high, write)",
         "dir:       ~/.foreman/runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      2 (followup)",
@@ -432,7 +432,7 @@ describe("human digest", () => {
     );
     expect(renderDigest(minimal)).toBe(
       [
-        "run:       unit-a  starting  0s  (gpt-6.1-sol, high, priority, read-only)",
+        "run:       unit-a  starting  0s  (gpt-6.1-sol, high, read-only)",
         "dir:       /runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      0",

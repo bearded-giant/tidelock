@@ -34,7 +34,6 @@ export const RunView = Schema.Struct({
   provider: Schema.optionalKey(ProviderId),
   model: Schema.String,
   effort: Schema.String,
-  tier: Schema.String,
   sandbox: Schema.Literals(["read-only", "danger-full-access"]),
   state: Schema.Literals([
     "starting",

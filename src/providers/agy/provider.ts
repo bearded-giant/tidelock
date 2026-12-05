@@ -19,7 +19,7 @@ import { findAgyHooks } from "./hooks";
 export const supportedAgy = { version: "1.5.25", protocolVersion: 1 } as const;
 
 /** The model an agy run uses when the start names none. */
-const DEFAULT_MODEL = "gemini-4-neon";
+export const DEFAULT_MODEL = "gemini-4-neon";
 
 /** What the agy provider needs from configuration. */
 export interface AgyProviderOptions {

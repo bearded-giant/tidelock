@@ -138,15 +138,11 @@ export const startCommand = Command.make(
     ),
     model: optionalText(
       "model",
-      "Run a Codex or agy model; the model picks the provider, and provider:model (codex:..., agy:...) names it explicitly. Default: the newest visible gpt-*-sol in CODEX_HOME/models_cache.json (default cache: ~/.codex/models_cache.json; fallback model: gpt-6.1-sol).",
+      "Run this agy model, an id or family from foreman models; agy:<model> means the same. Default: defaultModel from config.json, else gemini-4-neon.",
     ),
     effort: optionalText(
       "effort",
-      "Set the reasoning effort (default: high); agy accepts the efforts its model lists.",
-    ),
-    tier: optionalText(
-      "tier",
-      "Set the Codex service tier (default: priority); Codex models only.",
+      "Set the reasoning effort, one the model lists (default: high, else the model's highest).",
     ),
     budgetMs: optionalDuration(
       "budget",
@@ -167,7 +163,7 @@ export const startCommand = Command.make(
   Command.withDescription(
     "Start a new run in a managed or prepared linked worktree. Choose exactly one of --new-worktree and --worktree; the worktree must be unreserved. Replacing an inactive run (idle, failed, interrupted or lost) archives its previous records after successful preflight and retains its old worktree. Use followup to continue its saved thread instead. A managed start still needs an unused worktree directory and branch. Active runs (starting, running, waiting, unknown) and queued answers retain ownership. Read-only by default; --write permits full host access with no approval prompts. Managed setup runs before validation and the delegate. Refusals roll back only safe owned resources; inspect any retained path before retrying. With --wait, returns attention for this run, not peers. Exits 0 on start or any wait outcome, 2 for usage or unreadable input, 3 for invalid config, 4 for daemon failure, 5 for an unavailable provider, 6 for permissions, 8 for conflicts, 9 for invalid worktrees or missing dependencies, 10 for untrusted repo hooks, 130 when interrupted, 1 on an internal error.",
   ),
-  Command.withShortDescription("Start a Codex or agy run in a new or prepared worktree."),
+  Command.withShortDescription("Start an agy run in a new or prepared worktree."),
   Command.withExamples([
     {
       command:

@@ -18,7 +18,6 @@ const record = (name: string, state: RunRecord["state"]): RunRecord => ({
   baseCommit: "abc",
   model: "gpt-6.1-sol",
   effort: "high",
-  tier: "fast",
   sandbox: "danger-full-access",
   questionTimeoutMs: 60_000,
   state,

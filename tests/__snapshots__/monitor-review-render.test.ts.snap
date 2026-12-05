@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`draws all four review sections at 100x30 1`] = `
-"››› foreman test   ◇ watching                                connecting  gpt-6.1-sol · high · fast
+"››› foreman test   ◇ watching                                       connecting  gpt-6.1-sol · high
 ✓ idle  rename-flags  Rename --from to --base                        1 turn · 3 files · not reviewed
 ╭─ Hand-off · turn 1 · 11:58───────────────────────────────────────────────────────────────────────╮
 │ Renamed the flag.                                                                                │
@@ -34,7 +34,7 @@ Tab pane  jk scroll  n/p hunk  D open in $PAGER  r mark reviewed  F follow up  x
 `;
 
 exports[`draws all four review sections at 140x40 1`] = `
-"››› foreman test   ◇ watching                                                                        connecting  gpt-6.1-sol · high · fast
+"››› foreman test   ◇ watching                                                                               connecting  gpt-6.1-sol · high
 ✓ idle  rename-flags  Rename --from to --base                                                                1 turn · 3 files · not reviewed
 ╭─ Hand-off · turn 1 · 11:58───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Renamed the flag.                                                                                                                        │

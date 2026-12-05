@@ -76,10 +76,10 @@ export function detailConnection(detail: NonNullable<State["detail"]>) {
   return { connection, message };
 }
 
-/** Formats the model fact; non-Codex runs lead with their provider and have no tier. */
+/** Formats the model fact; non-Codex runs lead with their provider. */
 function modelFact(run: RunView): string {
   const tag = providerTag(run);
-  if (tag === null) return `${run.model} · ${run.effort} · ${run.tier}`;
+  if (tag === null) return `${run.model} · ${run.effort}`;
   const effort = run.effort === "none" ? null : run.effort;
   return [tag, run.model, effort].filter(Boolean).join(" · ");
 }

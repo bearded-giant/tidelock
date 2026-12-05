@@ -24,7 +24,6 @@ const fixture = Effect.fnUntraced(function* () {
     baseCommit: "base",
     model: "model",
     effort: "high",
-    tier: "priority",
     sandbox: "read-only",
     questionTimeoutMs: 1000,
     state: "idle",

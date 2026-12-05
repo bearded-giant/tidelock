@@ -27,7 +27,6 @@ const record = (patch: Partial<RunRecord>): RunRecord => ({
   baseCommit: "abc",
   model: "gemini-4-neon",
   effort: "low",
-  tier: "n/a",
   sandbox: "read-only",
   questionTimeoutMs: 900_000,
   state: "running",

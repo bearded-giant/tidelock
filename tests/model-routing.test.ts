@@ -8,7 +8,6 @@ import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { AgyUnavailable, ModelUnresolved } from "../src/errors";
 import type { AgyCatalog } from "../src/providers/agy/catalog";
-import type { CodexCatalog } from "../src/providers/codex/catalog";
 import { type ModelCatalogs, type ModelRequest, resolveModel } from "../src/providers/routing";
 import { type NearMissOption, nearMisses } from "../src/providers/routing-errors";
 import { runCli, tempDir } from "./helpers/cli";
@@ -38,15 +37,6 @@ const agyCatalog: AgyCatalog = {
   ],
 };
 
-const CODEX_EFFORTS = ["low", "medium", "high"];
-const codexListed = (...models: string[]) =>
-  models.map((model) => ({ model, efforts: CODEX_EFFORTS, defaultEffort: "medium" }));
-const codexCatalog: CodexCatalog = {
-  listed: codexListed("gpt-6.1-sol", "gpt-6.1-sol-mini"),
-  hidden: ["gpt-x"],
-};
-const noCodexCatalog: CodexCatalog = { listed: [], hidden: [] };
-
 const neverReadAgy = () => Effect.die(new Error("agy's catalog must not be read for this model"));
 const agyBroken = () =>
   Effect.fail(new AgyUnavailable({ detail: "`agy models` exited with code 1" }));
@@ -54,12 +44,8 @@ const agyMissing = () =>
   Effect.succeed({ _tag: "NotInstalled", reason: "agy not found on PATH" } as const);
 const agyRead = (catalog: AgyCatalog) => Effect.succeed({ _tag: "Read", catalog } as const);
 
-const catalogs = (
-  options: { codex?: CodexCatalog; agy?: ModelCatalogs["agy"]; agyCached?: AgyCatalog | null } = {},
-): ModelCatalogs => ({
-  codex: Effect.succeed(options.codex ?? codexCatalog),
+const catalogs = (options: { agy?: ModelCatalogs["agy"] } = {}): ModelCatalogs => ({
   agy: options.agy ?? (() => agyRead(agyCatalog)),
-  agyCached: Effect.succeed(options.agyCached ?? null),
 });
 
 const neonCandidate = {
@@ -71,46 +57,37 @@ const neonCandidate = {
 describe("model routing", () => {
   it.effect.each<[string, ModelRequest, ModelCatalogs, unknown]>([
     [
-      "no model keeps the Codex default and passes effort and tier",
-      { effort: "low", tier: "flex" },
+      "no model runs agy's default without reading agy's catalog",
+      {},
       catalogs({ agy: neverReadAgy }),
-      { provider: "codex", effort: "low", tier: "flex" },
+      { provider: "agy", model: "gemini-4-neon" },
     ],
     [
-      "no model uses a configured Codex default",
-      { defaultModel: "gpt-6.1-sol-mini" },
-      catalogs({ agy: neverReadAgy }),
-      { provider: "codex", model: "gpt-6.1-sol-mini" },
+      "no model checks --effort against agy's default",
+      { effort: "low" },
+      catalogs(),
+      { provider: "agy", model: "gemini-4-neon", effort: "low" },
     ],
     [
-      "no model routes a configured agy default to agy",
+      "no model uses the configured default",
       { defaultModel: "gemini-4-neon" },
       catalogs(),
       { provider: "agy", model: "gemini-4-neon", effort: "high" },
     ],
     [
+      "a configured default may carry the agy: prefix",
+      { defaultModel: "agy:gemini-4-neon-low" },
+      catalogs(),
+      { provider: "agy", model: "gemini-4-neon", effort: "low" },
+    ],
+    [
       "--model wins over the configured default",
-      { model: "gpt-6.1-sol", defaultModel: "gemini-4-neon" },
-      catalogs({ agy: neverReadAgy }),
-      { provider: "codex", model: "gpt-6.1-sol" },
+      { model: "gemini-3.8-flash", defaultModel: "gemini-4-neon" },
+      catalogs(),
+      { provider: "agy", model: "gemini-3.8-flash", effort: "medium" },
     ],
     [
-      "a model Codex lists runs on Codex without running agy",
-      { model: "gpt-6.1-sol", effort: "medium" },
-      catalogs({ agy: neverReadAgy, agyCached: agyCatalog }),
-      { provider: "codex", model: "gpt-6.1-sol", effort: "medium" },
-    ],
-    [
-      "a model both list runs on Codex when agy's cache is missing or stale",
-      { model: "gpt-oss-120b-medium" },
-      catalogs({
-        codex: { listed: codexListed("gpt-oss-120b-medium"), hidden: [] },
-        agy: neverReadAgy,
-      }),
-      { provider: "codex", model: "gpt-oss-120b-medium" },
-    ],
-    [
-      "an agy family runs on agy at high effort",
+      "an agy family runs at high effort",
       { model: "gemini-4-neon" },
       catalogs(),
       { provider: "agy", model: "gemini-4-neon", effort: "high" },
@@ -140,9 +117,9 @@ describe("model routing", () => {
       { provider: "agy", model: "gemini-3.8-flash", effort: "medium" },
     ],
     [
-      "agy:model checks agy's catalog only",
+      "agy:model is the same as the bare model",
       { model: "agy:claude-opus-5-5" },
-      catalogs({ codex: { listed: codexListed("claude-opus-5-5"), hidden: [] } }),
+      catalogs(),
       { provider: "agy", model: "claude-opus-5-5", effort: "none" },
     ],
     [
@@ -163,45 +140,21 @@ describe("model routing", () => {
       catalogs(),
       { provider: "agy", model: "gpt-oss-120b-medium", effort: "medium" },
     ],
-    [
-      "codex:model runs on Codex without reading agy's catalog",
-      { model: "codex:gpt-6.1-sol-mini" },
-      catalogs({ agy: neverReadAgy, agyCached: agyCatalog }),
-      { provider: "codex", model: "gpt-6.1-sol-mini" },
-    ],
-    [
-      "an unreadable Codex catalog passes an unknown model to Codex",
-      { model: "custom", effort: "high", tier: "priority" },
-      catalogs({ codex: noCodexCatalog }),
-      { provider: "codex", model: "custom", effort: "high", tier: "priority" },
-    ],
-    [
-      "an unreadable Codex catalog and missing agy pass the model to Codex",
-      { model: "custom" },
-      catalogs({ codex: noCodexCatalog, agy: agyMissing }),
-      { provider: "codex", model: "custom" },
-    ],
-    [
-      "an unreadable Codex catalog still routes an agy model to agy",
-      { model: "gemini-4-neon-low" },
-      catalogs({ codex: noCodexCatalog }),
-      { provider: "agy", model: "gemini-4-neon", effort: "low" },
-    ],
   ])("%s", ([, request, given, expected]) =>
     Effect.gen(function* () {
       expect(yield* resolveModel(request, given)).toEqual(expected);
     }),
   );
 
-  // One row per RFC table row, plus the provider-scoped and fixed-effort variants.
+  // One row per RFC table row, plus the prefixed and fixed-effort variants.
   it.effect.each<[string, ModelRequest, ModelCatalogs, ModelUnresolved]>([
     [
-      "a near miss, with its provider and candidates",
+      "a near miss, with its candidates",
       { model: "gemini-4-neo" },
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neo": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
         candidates: [neonCandidate],
       }),
     ],
@@ -211,24 +164,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-9-ultra": neither codex nor agy lists it. Run foreman models to see the available models.',
-      }),
-    ],
-    [
-      "a model both providers list",
-      { model: "gpt-oss-120b-medium" },
-      catalogs({
-        codex: { listed: codexListed("gpt-oss-120b-medium"), hidden: [] },
-        agy: neverReadAgy,
-        agyCached: agyCatalog,
-      }),
-      new ModelUnresolved({
-        detail:
-          'Model "gpt-oss-120b-medium" is offered by codex and agy. Pass --model codex:gpt-oss-120b-medium or --model agy:gpt-oss-120b-medium.',
-        candidates: [
-          { provider: "codex", model: "gpt-oss-120b-medium", efforts: CODEX_EFFORTS },
-          { provider: "agy", model: "gpt-oss-120b-medium", efforts: [] },
-        ],
+          'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run foreman models to see the available models.',
       }),
     ],
     [
@@ -243,6 +179,16 @@ describe("model routing", () => {
     [
       "an effort the family doesn't offer",
       { model: "gemini-4-neon", effort: "minimal" },
+      catalogs(),
+      new ModelUnresolved({
+        detail:
+          "--effort minimal is not valid for gemini-4-neon (agy). Use one of: low, medium, high, xhigh.",
+        candidates: [neonCandidate],
+      }),
+    ],
+    [
+      "an effort agy's default model doesn't offer",
+      { effort: "minimal" },
       catalogs(),
       new ModelUnresolved({
         detail:
@@ -269,57 +215,28 @@ describe("model routing", () => {
       }),
     ],
     [
-      "--tier on an agy model",
-      { model: "gemini-4-neon", tier: "priority" },
-      catalogs(),
-      new ModelUnresolved({
-        detail: "--tier only applies to Codex models; gemini-4-neon runs on agy. Remove --tier.",
-      }),
-    ],
-    [
       "an unknown provider prefix",
       { model: "gemni:gemini-4-neon" },
       catalogs(),
       new ModelUnresolved({
-        detail: 'Unknown provider "gemni" in --model gemni:gemini-4-neon. Use codex or agy.',
+        detail: 'Unknown provider "gemni" in --model gemni:gemini-4-neon. Use agy or no prefix.',
       }),
     ],
     [
-      "a model Codex doesn't list when agy isn't installed, without asking for agy",
+      "a codex: prefix, without reading agy's catalog",
+      { model: "codex:gpt-6.1-sol" },
+      catalogs({ agy: neverReadAgy }),
+      new ModelUnresolved({
+        detail: 'Unknown provider "codex" in --model codex:gpt-6.1-sol. Use agy or no prefix.',
+      }),
+    ],
+    [
+      "a model when agy isn't installed",
       { model: "gemini-4-neon" },
       catalogs({ agy: agyMissing }),
       new ModelUnresolved({
         detail:
-          "Unknown model \"gemini-4-neon\": codex doesn't list it and agy isn't installed. Run foreman models to see the available models.",
-      }),
-    ],
-    [
-      "a Codex near miss when agy isn't installed",
-      { model: "gpt-6.2-sol" },
-      catalogs({ agy: agyMissing }),
-      new ModelUnresolved({
-        detail:
-          "Unknown model \"gpt-6.2-sol\": codex doesn't list it and agy isn't installed. Did you mean gpt-6.1-sol (codex)? Run foreman models to see every model.",
-        candidates: [{ provider: "codex", model: "gpt-6.1-sol", efforts: CODEX_EFFORTS }],
-      }),
-    ],
-    [
-      "an installed agy failing for a model Codex doesn't list",
-      { model: "gemini-4-neon" },
-      catalogs({ agy: agyBroken }),
-      new ModelUnresolved({
-        detail:
-          'Can\'t check model "gemini-4-neon": agy is unavailable (`agy models` exited with code 1). Run foreman doctor.',
-      }),
-    ],
-    [
-      "a Codex near miss over an installed agy failing",
-      { model: "gpt-6.2-sol" },
-      catalogs({ agy: agyBroken }),
-      new ModelUnresolved({
-        detail:
-          'Unknown model "gpt-6.2-sol": codex doesn\'t list it. Did you mean gpt-6.1-sol (codex)? Run foreman models to see every model.',
-        candidates: [{ provider: "codex", model: "gpt-6.1-sol", efforts: CODEX_EFFORTS }],
+          'Can\'t check model "gemini-4-neon": agy is unavailable (agy not found on PATH). Install agy or set AGY_BIN.',
       }),
     ],
     [
@@ -332,12 +249,21 @@ describe("model routing", () => {
       }),
     ],
     [
+      "an installed agy failing",
+      { model: "gemini-4-neon" },
+      catalogs({ agy: agyBroken }),
+      new ModelUnresolved({
+        detail:
+          'Can\'t check model "gemini-4-neon": agy is unavailable (`agy models` exited with code 1). Run foreman doctor.',
+      }),
+    ],
+    [
       "an agy id misspelled past its effort suffix",
       { model: "gemini-4-neon-hihg" },
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neon-hihg": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neon-hihg": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
         candidates: [neonCandidate],
       }),
     ],
@@ -347,26 +273,8 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neon-hig": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neon-hig": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
         candidates: [neonCandidate],
-      }),
-    ],
-    [
-      "a hidden Codex model, before agy is consulted",
-      { model: "gpt-x" },
-      catalogs({ agy: neverReadAgy }),
-      new ModelUnresolved({
-        detail:
-          'Model "gpt-x" is in Codex\'s catalog but hidden. Pick a visible model from foreman models.',
-      }),
-    ],
-    [
-      "a hidden Codex model named with codex:",
-      { model: "codex:gpt-x" },
-      catalogs({ agy: neverReadAgy }),
-      new ModelUnresolved({
-        detail:
-          'Model "gpt-x" is in Codex\'s catalog but hidden. Pick a visible model from foreman models.',
       }),
     ],
     [
@@ -378,19 +286,6 @@ describe("model routing", () => {
           'Unknown model "gpt-6.1-sol": agy doesn\'t list it. Run foreman models to see the available models.',
       }),
     ],
-    [
-      "a codex: model Codex doesn't list, with a Codex near miss",
-      { model: "codex:gpt-6.1-so" },
-      catalogs({ agy: neverReadAgy }),
-      new ModelUnresolved({
-        detail:
-          'Unknown model "gpt-6.1-so": codex doesn\'t list it. Did you mean gpt-6.1-sol (codex)? Run foreman models to see every model.',
-        candidates: [
-          { provider: "codex", model: "gpt-6.1-sol", efforts: CODEX_EFFORTS },
-          { provider: "codex", model: "gpt-6.1-sol-mini", efforts: CODEX_EFFORTS },
-        ],
-      }),
-    ],
   ])("refuses %s", ([, request, given, expected]) =>
     Effect.gen(function* () {
       expect(yield* resolveModel(request, given).pipe(Effect.flip)).toEqual(expected);
@@ -399,16 +294,14 @@ describe("model routing", () => {
 });
 
 describe("near misses", () => {
-  const option = (
-    model: string,
-    provider: "codex" | "agy" = "agy",
-    ids: readonly string[] = [],
-  ): NearMissOption => ({ candidate: { provider, model, efforts: [] }, ids });
-  const candidate = (model: string, provider: "codex" | "agy" = "agy") =>
-    option(model, provider).candidate;
+  const option = (model: string, ids: readonly string[] = []): NearMissOption => ({
+    candidate: { provider: "agy", model, efforts: [] },
+    ids,
+  });
+  const candidate = (model: string) => option(model).candidate;
 
   it("scores every id of a model and reports the model once", () => {
-    const neon = option("gemini-4-neon", "agy", ["gemini-4-neon-low", "gemini-4-neon-high"]);
+    const neon = option("gemini-4-neon", ["gemini-4-neon-low", "gemini-4-neon-high"]);
     expect(nearMisses("gemini-4-neon-hihg", [neon])).toEqual([neon.candidate]);
     expect(nearMisses("gemini-4-neon-hig", [neon])).toEqual([neon.candidate]);
   });
@@ -419,7 +312,7 @@ describe("near misses", () => {
       option("gemini-4-n"),
       option("gemini-4-neon"),
       option("gemini-9-ultra"),
-      option("gpt-6.1-sol", "codex"),
+      option("gpt-6.1-sol"),
     ];
     expect(nearMisses("gemini-4-neo", catalog).map(({ model }) => model)).toEqual([
       "gemini-4-neon",
@@ -428,10 +321,10 @@ describe("near misses", () => {
     ]);
   });
 
-  it("keeps catalog order for ties, so Codex comes first", () => {
-    const catalog = [option("gpt-6.1-sol", "codex"), option("gpt-6.1-sal")];
+  it("keeps catalog order for ties", () => {
+    const catalog = [option("gpt-6.1-sol"), option("gpt-6.1-sal")];
     expect(nearMisses("gpt-6.1-sel", catalog)).toEqual([
-      candidate("gpt-6.1-sol", "codex"),
+      candidate("gpt-6.1-sol"),
       candidate("gpt-6.1-sal"),
     ]);
   });
@@ -498,28 +391,17 @@ describe("refreshing agy's catalog for an unknown model", () => {
 });
 
 describe("foreman models", () => {
-  /** A HOME with Codex's model cache and agy uninstalled, or installed and listing two models. */
-  async function setup(options: { agy: boolean; codex?: boolean }) {
+  /** foreman's home, with agy uninstalled, or installed and listing two models. */
+  async function setup(options: { agy: boolean; defaultModel?: string }) {
     const home = await tempDir();
-    const codexHome = join(home, "codex");
+    const foremanHome = join(home, "foreman");
     const bin = join(home, "bin");
-    await mkdir(codexHome, { recursive: true });
+    await mkdir(foremanHome, { recursive: true });
     await mkdir(bin, { recursive: true });
-    if (options.codex !== false)
+    if (options.defaultModel !== undefined)
       await writeFile(
-        join(codexHome, "models_cache.json"),
-        JSON.stringify({
-          models: [
-            {
-              slug: "gpt-6.1-sol",
-              visibility: "list",
-              default_reasoning_level: "medium",
-              supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }],
-            },
-            { slug: "gpt-6.1-sol-mini", visibility: "list" },
-            { slug: "gpt-x", visibility: "hide" },
-          ],
-        }),
+        join(foremanHome, "config.json"),
+        JSON.stringify({ defaultModel: options.defaultModel }),
       );
     if (options.agy) {
       const script = join(bin, "agy");
@@ -534,11 +416,7 @@ else if (process.argv[2] === "models") {
         { mode: 0o755 },
       );
     }
-    const env = {
-      FOREMAN_HOME: join(home, "foreman"),
-      CODEX_HOME: codexHome,
-      PATH: bin,
-    };
+    const env = { FOREMAN_HOME: foremanHome, PATH: bin };
     return (args: readonly string[]) => runCli(["models", ...args], { home, env });
   }
 
@@ -549,49 +427,44 @@ else if (process.argv[2] === "models") {
       status: 0,
       stderr: "",
       stdout: [
-        "PROVIDER  MODEL                  EFFORTS     DEFAULT EFFORT",
-        "codex     gpt-6.1-sol (default)  low,medium  high",
-        "codex     gpt-6.1-sol-mini       fixed       -",
-        "agy       gemini-4-neon          low,high    high",
-        "agy       claude-opus-5-5        fixed       -",
+        "PROVIDER  MODEL                    EFFORTS   DEFAULT EFFORT",
+        "agy       gemini-4-neon (default)  low,high  high",
+        "agy       claude-opus-5-5          fixed     -",
         "",
       ].join("\n"),
     });
   });
 
-  it("names an unavailable provider and its reason below the table", async () => {
+  it("names an unavailable agy and its reason", async () => {
     const models = await setup({ agy: false });
     const result = await models([]);
-    expect(result.status).toBe(0);
-    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "agy: unavailable (agy not found on PATH)",
-    );
+    expect(result).toEqual({
+      status: 0,
+      stderr: "",
+      stdout: "agy: unavailable (agy not found on PATH)\n",
+    });
   });
 
-  it("lists an unreadable Codex catalog as unavailable in --json", async () => {
-    const models = await setup({ agy: true, codex: false });
+  it("marks a configured agy: default in --json", async () => {
+    const models = await setup({ agy: true, defaultModel: "agy:claude-opus-5-5" });
     const result = await models(["--json"]);
     expect(result).toMatchObject({ status: 0, stderr: "" });
-    const listed = JSON.parse(result.stdout) as { providers: unknown[] };
-    expect(listed.providers).toEqual([
-      {
-        provider: "codex",
-        unavailable: expect.stringMatching(/models_cache\.json is missing or lists no models/),
-        models: [],
-      },
-      {
-        provider: "agy",
-        unavailable: null,
-        models: [
-          {
-            model: "gemini-4-neon",
-            efforts: ["low", "high"],
-            defaultEffort: "high",
-            default: false,
-          },
-          { model: "claude-opus-5-5", efforts: [], defaultEffort: null, default: false },
-        ],
-      },
-    ]);
+    expect(JSON.parse(result.stdout)).toEqual({
+      providers: [
+        {
+          provider: "agy",
+          unavailable: null,
+          models: [
+            {
+              model: "gemini-4-neon",
+              efforts: ["low", "high"],
+              defaultEffort: "high",
+              default: false,
+            },
+            { model: "claude-opus-5-5", efforts: [], defaultEffort: null, default: true },
+          ],
+        },
+      ],
+    });
   });
 });

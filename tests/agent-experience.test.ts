@@ -1,7 +1,7 @@
 // Phase 5 of plans/agy-provider.md (RFC 0002 "Model routing and its errors" and "The agent
 // experience"): what Claude sees through the CLI. Routing errors name the input, the reason and
 // the fix, exit 2 before any daemon is contacted, and carry candidates in --json; `foreman
-// models` lists both catalogs; `foreman doctor` reports each provider.
+// models` lists agy's catalog; `foreman doctor` reports each provider.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,39 +30,17 @@ const AGY_CACHE_MODELS = AGY_MODELS.map(([id, name]) => {
   return { id, family: shared ? stem : id, effort, name };
 });
 
-const codexModel = (slug: string, visibility: "list" | "hide" = "list") => ({
-  slug,
-  display_name: slug,
-  visibility,
-  default_reasoning_level: "medium",
-  supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
-});
-
 /**
- * A HOME with Codex's model cache, foreman's home with a fresh agy catalog cache, and a fake
- * `agy` that prints its version and model list and logs each invocation. `agy: false` leaves
- * agy uninstalled instead.
+ * foreman's home with a fresh agy catalog cache, and a fake `agy` that prints its version and
+ * model list and logs each invocation. `agy: false` leaves agy uninstalled instead.
  */
 async function setup(options: { agy?: boolean } = {}) {
   const home = await tempDir();
   const foremanHome = join(home, "foreman");
-  const codexHome = join(home, "codex");
   const bin = join(home, "bin");
   const calls = join(home, "agy-calls.log");
-  await mkdir(codexHome, { recursive: true });
   await mkdir(join(foremanHome, "providers", "agy"), { recursive: true });
   await mkdir(bin, { recursive: true });
-  await writeFile(
-    join(codexHome, "models_cache.json"),
-    JSON.stringify({
-      models: [
-        codexModel("gpt-6.1-sol"),
-        codexModel("gpt-6.1-sol-mini"),
-        codexModel("gpt-oss-120b-medium"),
-        codexModel("gpt-x", "hide"),
-      ],
-    }),
-  );
   await writeFile(
     join(foremanHome, "providers", "agy", "models.json"),
     JSON.stringify({
@@ -89,7 +67,6 @@ else process.exit(2);
   await writeFile(contract, "Work");
   const env = {
     FOREMAN_HOME: foremanHome,
-    CODEX_HOME: codexHome,
     AGY_BIN: options.agy === false ? "agy" : agy,
     PATH: `${bin}:/usr/bin:/bin`,
   };
@@ -120,7 +97,7 @@ else process.exit(2);
 /** The --json error envelope, which follows the command's error log record on stderr. */
 const envelope = (stderr: string) => ndjson(stderr).at(-1);
 
-describe("start with a model no provider resolves", () => {
+describe("start with a model agy doesn't resolve", () => {
   it("suggests the near miss with its provider and candidates, exit 2, no daemon", async () => {
     const f = await setup();
     const result = await f.start(["--model", "gemini-4-neo"]);
@@ -132,7 +109,7 @@ describe("start with a model no provider resolves", () => {
         tag: "ModelUnresolved",
         message: errorTable.ModelUnresolved.message,
         detail:
-          'Unknown model "gemini-4-neo": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
         retryable: false,
       },
     });
@@ -152,7 +129,7 @@ describe("start with a model no provider resolves", () => {
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(
-      'Unknown model "gemini-4-neo": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+      'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
     );
   });
 
@@ -160,12 +137,7 @@ describe("start with a model no provider resolves", () => {
     [
       "no near miss",
       ["--model", "gemini-9-ultra"],
-      'Unknown model "gemini-9-ultra": neither codex nor agy lists it. Run foreman models to see the available models.',
-    ],
-    [
-      "a model both providers list",
-      ["--model", "gpt-oss-120b-medium"],
-      'Model "gpt-oss-120b-medium" is offered by codex and agy. Pass --model codex:gpt-oss-120b-medium or --model agy:gpt-oss-120b-medium.',
+      'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run foreman models to see the available models.',
     ],
     [
       "an effort suffix that disagrees with --effort",
@@ -178,25 +150,15 @@ describe("start with a model no provider resolves", () => {
       "--effort minimal is not valid for gemini-4-neon (agy). Use one of: low, medium, high, xhigh.",
     ],
     [
-      "--tier on an agy model",
-      ["--model", "gemini-4-neon", "--tier", "flex"],
-      "--tier only applies to Codex models; gemini-4-neon runs on agy. Remove --tier.",
-    ],
-    [
       "an unknown provider prefix",
       ["--model", "gemni:gemini-4-neon"],
-      'Unknown provider "gemni" in --model gemni:gemini-4-neon. Use codex or agy.',
+      'Unknown provider "gemni" in --model gemni:gemini-4-neon. Use agy or no prefix.',
     ],
     [
-      "a model Codex doesn't list when agy isn't installed",
+      "a model when agy isn't installed",
       ["--model", "gemini-4-neon"],
-      "Unknown model \"gemini-4-neon\": codex doesn't list it and agy isn't installed. Run foreman models to see the available models.",
+      'Can\'t check model "gemini-4-neon": agy is unavailable (agy not found on PATH). Install agy or set AGY_BIN.',
       { agy: false },
-    ],
-    [
-      "a hidden Codex model",
-      ["--model", "gpt-x"],
-      'Model "gpt-x" is in Codex\'s catalog but hidden. Pick a visible model from foreman models.',
     ],
   ])("refuses %s with the RFC text", async (_case, model, detail, options) => {
     const f = await setup(options);
@@ -214,31 +176,15 @@ const byModel = (left: { model: string }, right: { model: string }) =>
   left.model.localeCompare(right.model);
 
 describe("foreman models", () => {
-  it("lists both catalogs with efforts, default efforts and the default model", async () => {
+  it("lists agy's catalog with efforts, default efforts and the default model", async () => {
     const f = await setup();
     const result = await f.run(["models", "--json"]);
     expect(result).toMatchObject({ status: 0, stderr: "" });
     const listed = JSON.parse(result.stdout) as {
       providers: { provider: string; unavailable: string | null; models: { model: string }[] }[];
     };
-    expect(listed.providers.map(({ provider }) => provider)).toEqual(["codex", "agy"]);
-    const [codex, agy] = listed.providers;
-    const codexEntry = (model: string, isDefault = false) => ({
-      model,
-      efforts: ["low", "medium", "high"],
-      // A start with no --effort uses high, whatever the catalog's own default.
-      defaultEffort: "high",
-      default: isDefault,
-    });
-    expect({ ...codex, models: [...(codex?.models ?? [])].sort(byModel) }).toEqual({
-      provider: "codex",
-      unavailable: null,
-      models: [
-        codexEntry("gpt-6.1-sol", true),
-        codexEntry("gpt-6.1-sol-mini"),
-        codexEntry("gpt-oss-120b-medium"),
-      ],
-    });
+    expect(listed.providers.map(({ provider }) => provider)).toEqual(["agy"]);
+    const [agy] = listed.providers;
     expect({ ...agy, models: [...(agy?.models ?? [])].sort(byModel) }).toEqual({
       provider: "agy",
       unavailable: null,
@@ -254,7 +200,7 @@ describe("foreman models", () => {
           model: "gemini-4-neon",
           efforts: ["low", "medium", "high", "xhigh"],
           defaultEffort: "high",
-          default: false,
+          default: true,
         },
         { model: "gpt-oss-120b-medium", efforts: [], defaultEffort: null, default: false },
       ],
@@ -265,15 +211,9 @@ describe("foreman models", () => {
     const f = await setup({ agy: false });
     const result = await f.run(["models", "--json"]);
     expect(result).toMatchObject({ status: 0, stderr: "" });
-    const listed = JSON.parse(result.stdout) as { providers: unknown[] };
-    expect(listed.providers).toContainEqual({
-      provider: "agy",
-      unavailable: expect.stringMatching(/agy/),
-      models: [],
+    expect(JSON.parse(result.stdout)).toEqual({
+      providers: [{ provider: "agy", unavailable: expect.stringMatching(/agy/), models: [] }],
     });
-    expect(listed.providers).toContainEqual(
-      expect.objectContaining({ provider: "codex", unavailable: null }),
-    );
   });
 });
 

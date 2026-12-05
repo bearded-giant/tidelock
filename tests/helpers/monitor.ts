@@ -12,7 +12,6 @@ export const at = (offset = 0) => DateTime.makeUnsafe(now + offset);
 export const defaults = {
   model: "gpt-6.1-sol",
   effort: "high",
-  tier: "priority",
   sandbox: "danger-full-access",
 } as const;
 export function run(name = "fix-hooks", overrides: Partial<RunView> = {}): RunView {
@@ -175,7 +174,6 @@ export function detail(runView = mixedRuns()[0] ?? run()): Detail {
       elapsedMs: 720000,
       model: runView.model,
       effort: runView.effort,
-      tier: runView.tier,
       sandbox: runView.sandbox,
       runDir: `/data/runs/${runView.name}`,
       worktree: runView.worktree,

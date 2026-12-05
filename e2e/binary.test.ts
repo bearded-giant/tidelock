@@ -44,12 +44,6 @@ const linkRuntime = async (root: string, name: string) => {
   await symlink(process.execPath, join(root, name));
 };
 
-// Starts name no model, so agy must be the configured default until routing defaults to it.
-const defaultToAgy = async (home: string) => {
-  await mkdir(home, { recursive: true, mode: 0o700 });
-  await writeFile(join(home, "config.json"), JSON.stringify({ defaultModel: "agy:gemini-4-neon" }));
-};
-
 const QUESTION = "Should I proceed?";
 // No closing message, so the finished turn has no hand-off.
 const askOrchestrator = (): AcpScenario => ({
@@ -232,7 +226,6 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
         rules: [prompt([...command("ls", "a.txt\n"), message("Created result.txt.")])],
       }),
     );
-    await defaultToAgy(home);
     const contract = join(root, "contract.md");
     await writeFile(contract, "Do the work.\n- May change: `result.txt`\n");
     const started = await run([
@@ -248,7 +241,6 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     ]);
     expect(started).toContain("done        unit turn 1");
     expect((await readdir(home)).sort()).toEqual([
-      "config.json",
       "daemon.guard.sqlite",
       "daemon.lock",
       "foreman.sock",
@@ -265,7 +257,6 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     expect((await run(["archive", "unit"])).trim()).toStartWith(join(home, "runs", ".archive"));
     await run(["daemon", "stop"]);
     expect((await readdir(home)).sort()).toEqual([
-      "config.json",
       "daemon.guard.sqlite",
       "logs",
       "providers",
@@ -442,9 +433,6 @@ test.each(["compiled", "path", "development"])(
     ]);
     git(["worktree", "add", "-qb", "unit", worktree]);
     await writeFile(env.FAKE_ACP_SCENARIO, JSON.stringify(askOrchestrator()));
-    await defaultToAgy(
-      mode === "development" ? join(await realpath(repo), ".dev", "home") : env.FOREMAN_HOME,
-    );
     const contract = join(root, "contract.md");
     await writeFile(contract, "Do the work.\n- May change: `result.txt`");
     const invoke = async (argv: string[], cwd = repo) => {
@@ -650,7 +638,6 @@ test("one question delegation takes exactly two calls using printed attention", 
   const contract = join(root, "contract.md");
   await writeFile(contract, "Do the work.");
   await writeFile(env.FAKE_ACP_SCENARIO, JSON.stringify(askOrchestrator()));
-  await defaultToAgy(env.FOREMAN_HOME);
   let calls = 0;
   const run = async (args: string[], statuses = [0]) => {
     calls += 1;

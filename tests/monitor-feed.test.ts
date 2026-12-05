@@ -69,7 +69,6 @@ const savedRecord = (group: string) =>
     baseCommit: "abc",
     model: "gpt-6.1-sol",
     effort: "high",
-    tier: "fast",
     sandbox: "read-only",
     questionTimeoutMs: 60_000,
     state: "idle",

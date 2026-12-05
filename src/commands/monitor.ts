@@ -11,8 +11,9 @@ import { readChanges, readDiff } from "../core/runs/changes";
 import { readHistory } from "../core/runs/history";
 import { Usage } from "../errors";
 import { CurrentPlatform } from "../platform";
-import { defaultModel } from "../providers/codex/catalog";
+import { DEFAULT_MODEL } from "../providers/agy/provider";
 import { RunName } from "../schemas/daemon";
+import { DEFAULT_EFFORT } from "../schemas/provider";
 import { Host } from "../services/host";
 import { Invocation } from "../services/invocation";
 import { Output } from "../services/output";
@@ -75,11 +76,7 @@ export const makeMonitorCommand = (source: typeof monitorFeed = monitorFeed) =>
                 ),
               ),
             )) ?? "",
-          defaults: {
-            model: yield* defaultModel(config.codexHome),
-            effort: "high",
-            tier: "priority",
-          },
+          defaults: { model: DEFAULT_MODEL, effort: DEFAULT_EFFORT },
           version: (yield* Host).version,
           now: yield* Clock.currentTimeMillis,
           columns: terminal.columns,

@@ -2,6 +2,7 @@
  * agy's catalog as model families: which family an id belongs to, the efforts a family offers,
  * the effort a start defaults to, and the settings a start on a matched model runs with. Pure.
  */
+import { DEFAULT_EFFORT } from "../../schemas/provider";
 import type { RoutingFailure } from "../routing-errors";
 import type { AgyCatalog } from "./catalog";
 
@@ -24,7 +25,6 @@ export interface AgyFamily {
 }
 
 const EFFORT_ORDER = ["low", "medium", "high", "xhigh"];
-const AGY_DEFAULT_EFFORT = "high";
 // The effort recorded for an agy model with a fixed effort; the connection sends its id as is.
 const NO_EFFORT = "none";
 
@@ -55,11 +55,11 @@ export function familyEfforts(family: string, catalog: AgyCatalog): string[] {
 }
 
 /**
- * "high" when the family offers it, else its highest effort; null for a fixed effort.
+ * DEFAULT_EFFORT when the family offers it, else its highest effort; null for a fixed effort.
  * @throws Never; pure.
  */
 export function defaultAgyEffort(efforts: readonly string[]): string | null {
-  if (efforts.includes(AGY_DEFAULT_EFFORT)) return AGY_DEFAULT_EFFORT;
+  if (efforts.includes(DEFAULT_EFFORT)) return DEFAULT_EFFORT;
   return efforts.at(-1) ?? null;
 }
 
@@ -84,24 +84,22 @@ export interface AgySettings {
 }
 
 /**
- * The family and effort for a matched model, or why the request's effort or tier don't apply:
- * --tier never does, a suffixed id fixes its effort, and a family accepts only its efforts.
+ * The family and effort for a matched model, or why the request's effort doesn't apply: a
+ * suffixed id fixes its effort, and a family accepts only its efforts.
  * @throws Never; pure.
  */
 export function agySettings(
-  request: { readonly effort?: string; readonly tier?: string },
+  request: { readonly effort?: string },
   model: string,
   match: AgyMatch,
   catalog: AgyCatalog,
 ): AgySettings | RoutingFailure {
   const { family } = match;
-  if (request.tier !== undefined) return { _tag: "TierOnAgy", model: family };
   const efforts = familyEfforts(family, catalog);
   const invalid = (effort: string): RoutingFailure => ({
     _tag: "InvalidEffort",
     effort,
     model: family,
-    provider: "agy",
     efforts,
   });
   if (match.effort !== null && request.effort !== undefined && request.effort !== match.effort)

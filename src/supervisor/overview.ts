@@ -30,7 +30,6 @@ export function projectRun(run: Run, repo: string, now: number): RunView {
     ...(providerOf(record) === "codex" ? {} : { provider: providerOf(record) }),
     model: record.model,
     effort: record.effort,
-    tier: record.tier,
     sandbox: digest.sandbox,
     state: record.state,
     stateSince: DateTime.makeUnsafe(run.stateSince),

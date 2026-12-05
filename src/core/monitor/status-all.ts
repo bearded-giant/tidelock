@@ -44,7 +44,7 @@ function runLines(run: RunView, own: boolean, executable: string, now: number) {
       run.name,
       `${run.state} ${elapsed(run.stateSince, now)}`,
       `turn ${run.turn}${run.turnKind === null ? "" : ` (${run.turnKind})`}`,
-      `${run.model} ${run.effort} ${run.tier} ${run.sandbox}`,
+      `${run.model} ${run.effort} ${run.sandbox}`,
       ...budget,
       ...flags,
     ].join("  "),

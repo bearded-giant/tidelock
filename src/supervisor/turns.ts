@@ -43,7 +43,7 @@ import {
   type RunRecord,
   type TurnKind,
 } from "../schemas/daemon";
-import { DEFAULT_CODEX_EFFORT } from "../schemas/provider";
+import { DEFAULT_EFFORT } from "../schemas/provider";
 import type { Connections } from "./connections";
 import { preamble, timeUp } from "./prompts";
 import { questionTimeout } from "./questions";
@@ -80,7 +80,7 @@ function sessionSettings(record: RunRecord): SessionSettings {
     cwd: record.worktree,
     model: record.model,
     effort: record.effort,
-    tier: record.tier,
+    tier: null,
     access: record.sandbox === "danger-full-access" ? "write" : "read-only",
     priorTokens: record.tokens,
   };
@@ -283,8 +283,6 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         validated,
         hooksRequired: trust.required,
         model: body.model ?? (yield* provider.defaultModel),
-        // A provider without service tiers records "n/a", so the digest never reads null.
-        tier: body.tier ?? (provider.capabilities.serviceTier ? "priority" : "n/a"),
         warnings: startWarnings(
           providerId,
           body.write,
@@ -293,7 +291,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         ),
       };
     });
-    const { validated, hooksRequired, model, tier, warnings } = yield* Effect.raceFirst(
+    const { validated, hooksRequired, model, warnings } = yield* Effect.raceFirst(
       prepare,
       Deferred.await(pending.cancel).pipe(Effect.as(undefined)),
     ).pipe(
@@ -341,8 +339,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
           baseCommit: validated.baseCommit,
           ...(created ? { managedWorktree: created.managed } : {}),
           model,
-          effort: body.effort ?? DEFAULT_CODEX_EFFORT,
-          tier,
+          effort: body.effort ?? DEFAULT_EFFORT,
           sandbox: body.write ? "danger-full-access" : "read-only",
           questionTimeoutMs: questions.timeoutMs,
           state: "starting",

@@ -228,12 +228,6 @@ const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, re
     FOREMAN_HOME: dataDir,
     ...acpEnv,
   };
-  // CLI starts that name no model reach agy, not the Codex default.
-  yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 });
-  yield* fs.writeFileString(
-    join(dataDir, "config.json"),
-    JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
-  );
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
   const cli = Effect.fnUntraced(function* (args: readonly string[]) {
@@ -613,12 +607,12 @@ describe("supervisor over the real daemon socket", () => {
                   "2 runs: 2 waiting",
                   "",
                   `repo (${f.repo})`,
-                  "unit  waiting 0s  turn 1 (start)  gemini-4-neon high n/a read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
+                  "unit  waiting 0s  turn 1 (start)  gemini-4-neon high read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
                   `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
                   `  next: ${nextPrefix(f.dataDir)} answer unit q1 "<answer>"`,
                   "",
                   `a-other (${other.repo}) · other repo: its own session supervises it`,
-                  "foreign  waiting 0s  turn 1 (start)  gemini-4-neon high n/a read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
+                  "foreign  waiting 0s  turn 1 (start)  gemini-4-neon high read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
                   `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
                   "",
                 ].join("\n"),
@@ -1953,7 +1947,6 @@ describe("supervisor over the real daemon socket", () => {
       const missing = join(f.root, "missing-agy");
       Object.assign(f.env, { AGY_BIN: missing });
       yield* f.launch();
-      // The CLI refuses a missing agy at its model check; only a socket start reaches the launch.
       const started = yield* f.start({ contract: "PRIVATE_CONTRACT_CONTENT" }).pipe(Effect.flip);
       assert(started._tag === "AgyUnavailable");
       expect(started.detail).toContain(JSON.stringify(missing));
@@ -1977,12 +1970,13 @@ describe("supervisor over the real daemon socket", () => {
             { env: { ...f.env, LOG_LEVEL: "none" } },
           ),
         );
-        expect(result.status).toBe(2);
+        expect(result.status).toBe(5);
         expect(result.stdout).toBe("");
         expect(json ? errorDetail(result.stderr) : result.stderr).toContain(
-          `agy is unavailable (${missing} not found)`,
+          JSON.stringify(missing),
         );
         expect(result.stderr).toContain("Install agy or set AGY_BIN");
+        expect(result.stderr).toContain("foreman doctor");
         expect(result.stderr).not.toContain("PRIVATE_CONTRACT_CONTENT");
         if (json) Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr));
       }
