@@ -1,7 +1,7 @@
-// Phase 5 of plans/agy-provider.md (RFC 0002 "Model routing and its errors" and "The agent
-// experience"): what Claude sees through the CLI. Routing errors name the input, the reason and
-// the fix, exit 2 before any daemon is contacted, and carry candidates in --json; `foreman
-// models` lists agy's catalog; `foreman doctor` reports each provider.
+// RFC 0002 "Model routing and its errors" and "The agent experience": what Claude sees through the
+// CLI. Routing errors name the input, the reason and the fix, exit 2 before any daemon is
+// contacted, and carry candidates in --json; `foreman models` lists agy's catalog; `foreman doctor`
+// reports each provider.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

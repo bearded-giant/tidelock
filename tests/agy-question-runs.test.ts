@@ -1,5 +1,5 @@
 import { join } from "node:path";
-// Phase 3 of plans/agy-provider.md (RFC 0002 "Questions on agy"): agy runs ask through the real
+// RFC 0002 "Questions on agy": agy runs ask through the real
 // `foreman mcp-question` bridge, which the fake ACP agent launches from session/new's
 // mcpServers, and the daemon's Ask request. Real daemon and supervisor throughout.
 import { expect, it } from "@effect/vitest";

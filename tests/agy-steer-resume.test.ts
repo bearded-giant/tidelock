@@ -1,5 +1,5 @@
 import { join } from "node:path";
-// Phase 4 of plans/agy-provider.md (RFC 0002 "Steering", "Interrupt" and "Resume"): steering a
+// RFC 0002 "Steering", "Interrupt" and "Resume": steering a
 // running agy turn, the budget hand-off and resuming a session after a daemon restart, through
 // the real daemon and supervisor with the fake ACP agent standing in for `agy acp`.
 import { expect, it } from "@effect/vitest";
