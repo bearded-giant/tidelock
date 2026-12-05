@@ -79,7 +79,7 @@ const HOUR = 60 * 60 * 1000;
  * A fake `agy` shell script: `--version` prints the contents of `version`, `models` prints
  * `models` and appends a line to `calls`. All three live in the returned directory.
  */
-const fakeAgy = Effect.fnUntraced(function* (version = "1.5.14", failModels = false) {
+const fakeAgy = Effect.fnUntraced(function* (version = "1.5.25", failModels = false) {
   const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.makeTempDirectoryScoped();
   const script = `${dir}/agy`;
@@ -145,7 +145,7 @@ describe("readAgyCatalog", () => {
         const agy = yield* fakeAgy();
         const first = yield* readAgyCatalog(agy.options());
         const second = yield* readAgyCatalog(agy.options({ now: NOW + HOUR }));
-        expect(first.agyVersion).toBe("1.5.14");
+        expect(first.agyVersion).toBe("1.5.25");
         expect(first.fetchedAt).toBe("2026-11-22T12:00:00.000Z");
         expect(first.models).toHaveLength(16);
         expect(second).toEqual(first);
@@ -231,7 +231,7 @@ describe("readAgyCatalog", () => {
   it.effect("fails with the command and its stderr when agy models fails, caching nothing", () =>
     run(
       Effect.gen(function* () {
-        const agy = yield* fakeAgy("1.5.14", true);
+        const agy = yield* fakeAgy("1.5.25", true);
         const error = yield* readAgyCatalog(agy.options()).pipe(Effect.flip);
         expect(error).toBeInstanceOf(AgyUnavailable);
         expect(error.detail).toBe("`agy models` exited with code 3: not signed in");

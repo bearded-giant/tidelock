@@ -41,7 +41,7 @@ A different Codex version still works, but new runs carry a protocol warning. If
 
 ### agy
 
-agy is optional. Install the Antigravity CLI (foreman's protocol check is recorded against agy 1.5.14), then run it once and sign in with your Google account:
+agy is optional. Install the Antigravity CLI (foreman's protocol check is recorded against agy 1.5.25 and accepts newer releases), then run it once and sign in with your Google account:
 
 ```sh
 agy

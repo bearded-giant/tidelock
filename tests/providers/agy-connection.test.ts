@@ -121,7 +121,7 @@ it.effect("opens a session in the worktree with the model, effort and default mo
 
       expect(opened.warnings).toEqual([]);
       expect(agy.connection.isLoaded(opened.session)).toBe(true);
-      expect(agy.agentVersion).toBe("1.5.14");
+      expect(agy.agentVersion).toBe("1.5.25");
       expect(yield* agy.received).toEqual([
         expect.objectContaining({
           method: "initialize",
@@ -202,7 +202,7 @@ it.effect("refuses an agy that speaks another ACP protocol", () =>
       expect(error).toEqual(
         new AgyUnavailable({
           detail:
-            "agy speaks ACP protocol 2; foreman supports 1. Install agy 1.5.14 or a compatible version, then run foreman doctor.",
+            "agy speaks ACP protocol 2; foreman supports 1. Install agy 1.5.25 or a compatible version, then run foreman doctor.",
         }),
       );
     }),

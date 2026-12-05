@@ -15,8 +15,8 @@ import { checkAgyEffort } from "./effort";
 import { agyEnvironment } from "./environment";
 import { findAgyHooks } from "./hooks";
 
-/** The agy release and ACP version this foreman was verified against. */
-export const supportedAgy = { version: "1.5.14", protocolVersion: 1 } as const;
+/** The oldest agy release and the ACP version this foreman was verified against. */
+export const supportedAgy = { version: "1.5.25", protocolVersion: 1 } as const;
 
 /** The model an agy run uses when the start names none. */
 const DEFAULT_MODEL = "gemini-4-neon";
@@ -39,13 +39,26 @@ export type AgyRequirements =
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner;
 
+// agy updates itself between releases, so any release at or past the verified one passes.
+const atLeastSupported = (version: string) => {
+  const parts = version.split(".").map(Number);
+  const floor = supportedAgy.version.split(".").map(Number);
+  for (const [index, minimum] of floor.entries()) {
+    const part = parts[index] ?? 0;
+    if (!Number.isInteger(part)) return false;
+    if (part !== minimum) return part > minimum;
+  }
+  return true;
+};
+
 /**
  * Words the agy version from the last handshake as a warning for new runs. null when it is the
- * verified version, or when agy hasn't started yet and nothing is known.
+ * verified version or newer, or when agy hasn't started yet and nothing is known.
  */
 export function versionWarning(agyBin: string, agentVersion: string | null | undefined) {
-  if (agentVersion === undefined || agentVersion === supportedAgy.version) return null;
-  const action = `Install agy ${supportedAgy.version} or correct AGY_BIN, then run foreman doctor to check compatibility.`;
+  if (agentVersion === undefined || (agentVersion !== null && atLeastSupported(agentVersion)))
+    return null;
+  const action = `Install agy ${supportedAgy.version} or newer, or correct AGY_BIN, then run foreman doctor to check compatibility.`;
   const found = agentVersion === null ? "reported no version" : `is version ${agentVersion}`;
   return `agy ${JSON.stringify(agyBin)} ${found}; compatibility is unverified. ${action}`;
 }

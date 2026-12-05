@@ -9,7 +9,7 @@ import { errorTable } from "../src/errors";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
 import { fixtureExecutable, testPath } from "./helpers/platform";
 
-const AGY_VERSION = "1.5.14";
+const AGY_VERSION = "1.5.25";
 
 /** `agy models` as agy 1.5.14 prints it (RFC probe list, trimmed to the families used here). */
 const AGY_MODELS: readonly (readonly [string, string])[] = [

@@ -26,7 +26,7 @@ const agyModel = (id: string, family: string, effort: string | null, name = id) 
 
 const agyCatalog: AgyCatalog = {
   fetchedAt: FETCHED_AT,
-  agyVersion: "1.5.14",
+  agyVersion: "1.5.25",
   models: [
     agyModel("gemini-4-neon-low", "gemini-4-neon", "low"),
     agyModel("gemini-4-neon-high", "gemini-4-neon", "high"),
@@ -527,7 +527,7 @@ describe("foreman models", () => {
       await writeFile(
         script,
         String.raw`#!${process.execPath}
-if (process.argv[2] === "--version") console.log("1.5.14");
+if (process.argv[2] === "--version") console.log("1.5.25");
 else if (process.argv[2] === "models") {
   console.log("gemini-4-neon-low\tLow\ngemini-4-neon-high\tHigh\nclaude-opus-5-5\tOpus");
 } else process.exit(2);

@@ -76,4 +76,4 @@ Provider messages for a single run are in `runs/<name>/codex.jsonl` or `agy.json
 
 ## Executables and versions
 
-foreman's protocol checks are recorded against Codex 0.171.0 and agy 1.5.14. Another version still starts runs, with a warning on each new run. `foreman doctor` shows which executables it found, their versions and whether the protocol matches.
+foreman's protocol checks are recorded against Codex 0.171.0 and agy 1.5.25. An older agy still starts runs, with a warning on each new run; newer agy releases pass unless the ACP protocol changes. `foreman doctor` shows which executables it found, their versions and whether the protocol matches.

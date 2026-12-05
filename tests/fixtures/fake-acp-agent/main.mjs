@@ -14,7 +14,7 @@ const scenario = Schema.decodeUnknownSync(Schema.fromJsonString(AcpScenario))(
 // The catalog commands foreman runs besides `acp`: a Gemini family with three efforts and a
 // model with no thinking levels.
 if (process.argv[2] === "--version") {
-  console.log("1.5.14");
+  console.log("1.5.25");
   process.exit(0);
 }
 if (process.argv[2] === "models") {
@@ -202,7 +202,7 @@ async function receive(line) {
   if (!message.method && message.id !== undefined) responses.add(message.id);
   for (const wait of waits) if (wait.accepts(message)) wait.resolve();
   if (message.method === "initialize") {
-    write({ id: message.id, result: { protocolVersion: Number(process.env.FAKE_ACP_PROTOCOL ?? 1), agentCapabilities: { loadSession: true }, agentInfo: { name: "Fake ACP Agent", version: process.env.FAKE_ACP_VERSION ?? "1.5.14" }, authMethods: [] } });
+    write({ id: message.id, result: { protocolVersion: Number(process.env.FAKE_ACP_PROTOCOL ?? 1), agentCapabilities: { loadSession: true }, agentInfo: { name: "Fake ACP Agent", version: process.env.FAKE_ACP_VERSION ?? "1.5.25" }, authMethods: [] } });
     return;
   }
   if (!message.method || message.id === undefined) return;

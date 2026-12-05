@@ -80,7 +80,7 @@ async function daemonFixture(build = "test") {
       script,
       String.raw`#!${process.execPath}
 require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");
-if (process.argv[2] === "--version") console.log("1.5.14");
+if (process.argv[2] === "--version") console.log("1.5.25");
 else if (process.argv[2] === "models") {
   console.log("Fetching models...\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-4-neon-high\tGemini 4 Neon (High)");
 } else process.exit(2);

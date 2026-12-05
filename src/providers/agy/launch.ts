@@ -133,7 +133,7 @@ export const launchAgy = Effect.fn("agy.launch")(function* (options: AgyLaunchOp
   const { channel, protocolVersion, agentVersion } = yield* startAgy(options);
   if (protocolVersion !== ACP_PROTOCOL_VERSION) {
     return yield* new AgyUnavailable({
-      detail: `agy speaks ACP protocol ${protocolVersion}; foreman supports ${ACP_PROTOCOL_VERSION}. Install agy 1.5.14 or a compatible version, then run foreman doctor.`,
+      detail: `agy speaks ACP protocol ${protocolVersion}; foreman supports ${ACP_PROTOCOL_VERSION}. Install agy 1.5.25 or a compatible version, then run foreman doctor.`,
     });
   }
   return { channel, agentVersion };

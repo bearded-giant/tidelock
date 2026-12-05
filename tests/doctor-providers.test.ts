@@ -57,7 +57,7 @@ async function agyFixture(options: { modelsError?: string; protocol?: number } =
   await writeFile(
     agy,
     `#!${process.execPath}
-if (process.argv[2] === "--version") console.log("1.5.14");
+if (process.argv[2] === "--version") console.log("1.5.25");
 else if (process.argv[2] === "models") {
   const failure = ${JSON.stringify(options.modelsError ?? null)};
   if (failure !== null) {
@@ -113,10 +113,10 @@ describe("doctor: agy", () => {
       expect(result.agy).toEqual({
         installed: true,
         bin: fixture.env.AGY_BIN,
-        version: "1.5.14",
+        version: "1.5.25",
         signedIn: true,
         protocolMatches: true,
-        agentVersion: "1.5.14",
+        agentVersion: "1.5.25",
         hookTrust: "not applicable",
         catalogSize: MODELS.length,
         findings: [],
@@ -234,7 +234,7 @@ describe("doctor: exit codes and text", () => {
     const fixture = await agyFixture();
     const result = await runCli(["doctor"], { home: fixture.root, env: fixture.env });
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("agy: 1.5.14");
+    expect(result.stdout).toContain("agy: 1.5.25");
     expect(result.stdout).toContain("Signed in: true");
     expect(result.stdout).toContain(`Models: ${MODELS.length}`);
   });
