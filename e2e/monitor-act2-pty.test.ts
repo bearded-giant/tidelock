@@ -1,18 +1,19 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { Schema } from "effect";
-import { Method, TurnStartParams, TurnSteerParams } from "../src/schemas/codex";
+import { Method } from "../src/schemas/acp";
 import { DaemonResult } from "../src/schemas/daemon";
-import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
-import { interruptedTurn } from "../tests/fixtures/fake-app-server/scenarios";
+import { AcpScenario } from "../tests/fixtures/fake-acp-agent/scenario";
+import { held } from "../tests/fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "../tests/helpers/agy";
 import { testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
 const binary = binaryPath();
-const interruptedRow = /\bunit\s+(?:\S+ · \S+\s+)?interrupted\b/;
+const interruptedRow = /\bunit\s+(?:\S+(?: \S+)? · \S+\s+)?interrupted\b/;
 
 function monitor(repo: string, env: Record<string, string>) {
   let output = "";
@@ -100,37 +101,14 @@ function monitor(repo: string, env: Record<string, string>) {
   };
 }
 
-// The stock scenario waits on a question. Keep these turns running instead, so s is eligible,
-// and repeat turn/start so the same thread can accept the interrupted turn's follow-up.
-function openTurns(): Scenario {
-  return {
-    rules: interruptedTurn().rules.map((rule) =>
-      rule.method === Method.turnStart
-        ? {
-            ...rule,
-            repeat: true,
-            steps: [
-              {
-                notify: Method.turnStarted,
-                params: {
-                  threadId: "{{thread}}",
-                  turn: { id: "{{turn}}", status: "inProgress", items: [], error: null },
-                },
-              },
-              { awaitRequest: Method.turnInterrupt },
-              {
-                notify: Method.turnCompleted,
-                params: {
-                  threadId: "{{thread}}",
-                  turn: { id: "{{turn}}", status: "interrupted", items: [], error: null },
-                },
-              },
-            ],
-          }
-        : { ...rule, repeat: true },
-    ),
-  };
-}
+// Every prompt (the start, a steer merged into its turn, a follow-up) holds its turn open until
+// foreman cancels it, so s is eligible and the session accepts the interrupted turn's follow-up.
+const openTurns = (): AcpScenario => ({ rules: [{ ...held([]), repeat: true }] });
+
+const PromptParams = Schema.Struct({
+  sessionId: Schema.String,
+  prompt: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.String })),
+});
 
 async function runningRun(
   journey: (fixture: {
@@ -145,10 +123,7 @@ async function runningRun(
   const env = {
     HOME: root,
     FOREMAN_HOME: join(root, "d"),
-    CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: resolve("tests/fixtures/fake-app-server/main.mjs"),
-    FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
-    FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
+    ...acpEnvironment(root, join(root, "scenario.json")),
     PATH: `${root}:/usr/bin:/bin`,
     LOG_LEVEL: "none",
     NO_COLOR: "1",
@@ -195,7 +170,6 @@ async function runningRun(
   let started = false;
   try {
     await mkdir(repo);
-    await symlink(process.execPath, join(root, "node"));
     const git = (args: string[]) => execFileSync("git", args, { cwd: repo, env, stdio: "pipe" });
     git(["init", "-q"]);
     git([
@@ -211,8 +185,13 @@ async function runningRun(
     const contract = join(root, "contract.md");
     await writeFile(contract, "Keep working until interrupted; accept steers and follow-ups.");
     await writeFile(
-      env.FAKE_APP_SERVER_SCENARIO,
-      Schema.encodeSync(Schema.fromJsonString(Scenario))(openTurns()),
+      env.FAKE_ACP_SCENARIO,
+      Schema.encodeSync(Schema.fromJsonString(AcpScenario))(openTurns()),
+    );
+    await mkdir(env.FOREMAN_HOME, { mode: 0o700 });
+    await writeFile(
+      join(env.FOREMAN_HOME, "config.json"),
+      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
     );
     started = true;
     await run(["start", "unit", "--new-worktree", "--contract", contract, "--write"]);
@@ -230,7 +209,7 @@ async function runningRun(
           method: Schema.optionalKey(Schema.String),
           params: Schema.optionalKey(Schema.Unknown),
         });
-        return (await readFile(env.FAKE_APP_SERVER_LOG, "utf8"))
+        return (await readFile(env.FAKE_ACP_LOG, "utf8"))
           .trim()
           .split("\n")
           .map((line) => Schema.decodeUnknownSync(Schema.fromJsonString(Message))(line))
@@ -273,11 +252,11 @@ test("compiled monitor steers, interrupts with attribution, then follows up on t
     const notice = `steered unit · ${Buffer.byteLength(steer)} bytes`;
     await ui.waitFor(notice, ui.key("\r"));
     expect(await ui.redraw(notice)).toContain("◆ acting");
-    const steers = (await requests(Method.turnSteer)).map((params) =>
-      Schema.decodeUnknownSync(TurnSteerParams)(params),
+    const steered = (await requests(Method.prompt)).map((params) =>
+      Schema.decodeUnknownSync(PromptParams)(params),
     );
-    expect(steers).toHaveLength(1);
-    expect(steers[0]?.input).toEqual([{ type: "text", text: steer }]);
+    expect(steered).toHaveLength(2);
+    expect(steered[1]?.prompt).toEqual([{ type: "text", text: steer }]);
 
     await ui.waitFor("Interrupt unit?", ui.key("i"));
     await ui.waitFor("interrupted unit", ui.key("y"));
@@ -290,7 +269,7 @@ test("compiled monitor steers, interrupts with attribution, then follows up on t
       digests: [{ name: "unit", state: "interrupted", turn: 1, interruptedBy: "monitor" }],
     });
     expect(await run(["status", "unit"])).toContain("from foreman monitor");
-    expect(await requests(Method.turnInterrupt)).toHaveLength(1);
+    expect(await requests(Method.cancel)).toHaveLength(1);
 
     // Wait for the monitor's feed as well as CLI status before opening follow-up.
     await ui.redraw(interruptedRow);
@@ -299,12 +278,12 @@ test("compiled monitor steers, interrupts with attribution, then follows up on t
     await ui.waitFor(followup, ui.key(followup));
     await ui.waitFor("followed up unit", ui.key("\r"));
     await untilState("running", 2);
-    const turns = (await requests(Method.turnStart)).map((params) =>
-      Schema.decodeUnknownSync(TurnStartParams)(params),
+    const prompts = (await requests(Method.prompt)).map((params) =>
+      Schema.decodeUnknownSync(PromptParams)(params),
     );
-    expect(turns).toHaveLength(2);
-    expect(turns[1]?.input).toEqual([{ type: "text", text: followup }]);
-    expect(turns[1]?.threadId).toBe(turns[0]?.threadId);
+    expect(prompts).toHaveLength(3);
+    expect(prompts[2]?.prompt).toEqual([{ type: "text", text: followup }]);
+    expect(prompts[2]?.sessionId).toBe(prompts[0]?.sessionId);
     await ui.quit();
   });
 }, 25_000);
@@ -329,13 +308,12 @@ test.each([
       await ui.waitFor(steer, ui.key(steer));
       await ui.waitFor(`steered unit · ${Buffer.byteLength(steer)} bytes`, ui.key("\r"));
       await untilState("running", 1);
-      expect(await requests(Method.turnInterrupt)).toEqual([]);
-      expect(await requests(Method.turnStart)).toHaveLength(1);
-      const steers = (await requests(Method.turnSteer)).map((params) =>
-        Schema.decodeUnknownSync(TurnSteerParams)(params),
+      expect(await requests(Method.cancel)).toEqual([]);
+      const prompts = (await requests(Method.prompt)).map((params) =>
+        Schema.decodeUnknownSync(PromptParams)(params),
       );
-      expect(steers).toHaveLength(1);
-      expect(steers[0]?.input).toEqual([{ type: "text", text: steer }]);
+      expect(prompts).toHaveLength(2);
+      expect(prompts[1]?.prompt).toEqual([{ type: "text", text: steer }]);
       await ui.quit();
     });
   },

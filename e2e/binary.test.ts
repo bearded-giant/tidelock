@@ -22,7 +22,15 @@ import { DaemonResult } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Overview } from "../src/schemas/monitor";
 import { PackageInfo } from "../src/schemas/package";
-import { askOrchestrator, successfulTurn } from "../tests/fixtures/fake-app-server/scenarios";
+import type { AcpScenario } from "../tests/fixtures/fake-acp-agent/scenario";
+import {
+  askEnd,
+  askStart,
+  command,
+  message,
+  prompt,
+} from "../tests/fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "../tests/helpers/agy";
 import { daemonEndpointPath, testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
@@ -31,12 +39,22 @@ const metadata = Schema.decodeUnknownSync(PackageInfo)(
 );
 
 const binary = binaryPath();
-const codexScript = resolve("tests/fixtures/fake-app-server/main.mjs");
 
-// POSIX follows the fake provider's env-node shebang, using this Bun runner as node.
 const linkRuntime = async (root: string, name: string) => {
   await symlink(process.execPath, join(root, name));
 };
+
+// Starts name no model, so agy must be the configured default until routing defaults to it.
+const defaultToAgy = async (home: string) => {
+  await mkdir(home, { recursive: true, mode: 0o700 });
+  await writeFile(join(home, "config.json"), JSON.stringify({ defaultModel: "agy:gemini-4-neon" }));
+};
+
+const QUESTION = "Should I proceed?";
+// No closing message, so the finished turn has no hand-off.
+const askOrchestrator = (): AcpScenario => ({
+  rules: [prompt([...askStart("q", QUESTION), ...askEnd("q", QUESTION)])],
+});
 
 test("monitor prints the cross-repo snapshot without a TTY and help stays independent of Ink", async () => {
   const root = await mkdtemp(join(testTempRoot(), "fm-mon-bin-"));
@@ -165,12 +183,10 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
   const repo = join(root, "repo");
   const worktree = join(repo, "work");
   await mkdir(repo);
-  await linkRuntime(root, "node");
   const env = {
     HOME: root,
     PATH: `${root}:/usr/bin:/bin`,
-    CODEX_BIN: codexScript,
-    FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
+    ...acpEnvironment(root, join(root, "scenario.json")),
   };
   const run = async (args: string[]) => {
     const child = Bun.spawn([binary, ...args], {
@@ -210,7 +226,13 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
       "initial",
     ]);
     git(["worktree", "add", "-qb", "unit", worktree]);
-    await writeFile(env.FAKE_APP_SERVER_SCENARIO, JSON.stringify(successfulTurn()));
+    await writeFile(
+      env.FAKE_ACP_SCENARIO,
+      JSON.stringify({
+        rules: [prompt([...command("ls", "a.txt\n"), message("Created result.txt.")])],
+      }),
+    );
+    await defaultToAgy(home);
     const contract = join(root, "contract.md");
     await writeFile(contract, "Do the work.\n- May change: `result.txt`\n");
     const started = await run([
@@ -226,10 +248,12 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     ]);
     expect(started).toContain("done        unit turn 1");
     expect((await readdir(home)).sort()).toEqual([
+      "config.json",
       "daemon.guard.sqlite",
       "daemon.lock",
       "foreman.sock",
       "logs",
+      "providers",
       "runs",
     ]);
     const doctor = Schema.decodeUnknownSync(DoctorResult)(
@@ -240,7 +264,13 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     expect(await run(["status"])).toMatch(/^unit {2}idle/);
     expect((await run(["archive", "unit"])).trim()).toStartWith(join(home, "runs", ".archive"));
     await run(["daemon", "stop"]);
-    expect((await readdir(home)).sort()).toEqual(["daemon.guard.sqlite", "logs", "runs"]);
+    expect((await readdir(home)).sort()).toEqual([
+      "config.json",
+      "daemon.guard.sqlite",
+      "logs",
+      "providers",
+      "runs",
+    ]);
   } finally {
     await run(["daemon", "stop"]);
     await rm(root, { recursive: true, force: true });
@@ -382,16 +412,13 @@ test.each(["compiled", "path", "development"])(
     const executable = join(buildDir, "foreman");
     await copyFile(binary, executable);
     if (mode === "path") await symlink(executable, join(root, "foreman"));
-    // The fake's env-node shebang uses this runner without consulting a user's version manager.
-    await linkRuntime(root, "node");
+    // `bun run dev` resolves bun on PATH without consulting a user's version manager.
     await linkRuntime(root, "bun");
     const env = {
       HOME: root,
-      CODEX_HOME: join(root, "codex"),
       PATH: `${root}:/usr/bin:/bin`,
-      CODEX_BIN: codexScript,
+      ...acpEnvironment(root, join(root, "scenario.json")),
       FOREMAN_HOME: mode === "development" ? "" : join(root, "home path's"),
-      FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
       LOG_LEVEL: "none",
     };
     await mkdir(repo);
@@ -414,7 +441,10 @@ test.each(["compiled", "path", "development"])(
       "initial",
     ]);
     git(["worktree", "add", "-qb", "unit", worktree]);
-    await writeFile(env.FAKE_APP_SERVER_SCENARIO, JSON.stringify(askOrchestrator()));
+    await writeFile(env.FAKE_ACP_SCENARIO, JSON.stringify(askOrchestrator()));
+    await defaultToAgy(
+      mode === "development" ? join(await realpath(repo), ".dev", "home") : env.FOREMAN_HOME,
+    );
     const contract = join(root, "contract.md");
     await writeFile(contract, "Do the work.\n- May change: `result.txt`");
     const invoke = async (argv: string[], cwd = repo) => {
@@ -598,15 +628,12 @@ test("one question delegation takes exactly two calls using printed attention", 
   const worktree = join(repo, "work");
   const env = {
     HOME: root,
-    CODEX_HOME: join(root, "codex"),
     PATH: `${root}:/usr/bin:/bin`,
-    CODEX_BIN: codexScript,
+    ...acpEnvironment(root, join(root, "scenario.json")),
     FOREMAN_HOME: join(root, "d"),
-    FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
     LOG_LEVEL: "none",
   };
   await mkdir(repo);
-  await linkRuntime(root, "node");
   const git = (args: string[]) => execFileSync("git", args, { cwd: repo, env, stdio: "pipe" });
   git(["init", "-q"]);
   git([
@@ -622,7 +649,8 @@ test("one question delegation takes exactly two calls using printed attention", 
   git(["worktree", "add", "-qb", "unit", worktree]);
   const contract = join(root, "contract.md");
   await writeFile(contract, "Do the work.");
-  await writeFile(env.FAKE_APP_SERVER_SCENARIO, JSON.stringify(askOrchestrator()));
+  await writeFile(env.FAKE_ACP_SCENARIO, JSON.stringify(askOrchestrator()));
+  await defaultToAgy(env.FOREMAN_HOME);
   let calls = 0;
   const run = async (args: string[], statuses = [0]) => {
     calls += 1;
@@ -679,9 +707,9 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
     await mkdir(config, { recursive: true });
     await writeFile(
       join(config, "config.json"),
-      JSON.stringify({ logLevel: "debug", codexBin: join(home, "file-codex") }),
+      JSON.stringify({ logLevel: "debug", agyBin: join(home, "file-agy") }),
     );
-    await writeFile(join(home, ".env"), `LOG_LEVEL=none\nCODEX_BIN=dotenv\n`);
+    await writeFile(join(home, ".env"), `LOG_LEVEL=none\nAGY_BIN=dotenv\n`);
     await writeFile(join(home, "bunfig.toml"), "deliberately invalid [");
     const run = async (args: string[], extra: Record<string, string> = {}) => {
       const child = Bun.spawn([binary, ...args], {
@@ -709,11 +737,11 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       name: "foreman",
       version: metadata.version ?? "dev",
       compiled: true,
-      codexBin: join(home, "file-codex"),
       configError: null,
       codexVersion: null,
       protocolMatches: null,
       loggedIn: null,
+      agy: { installed: false, bin: join(home, "file-agy"), version: null },
       daemon: { state: "not running" },
     });
     const records = result.stderr
@@ -731,13 +759,13 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
     ).toEqual(records);
     const overridden = await run(["doctor", "--json"], {
       LOG_LEVEL: "none",
-      CODEX_BIN: join(home, "env-codex"),
+      AGY_BIN: join(home, "env-agy"),
     });
     expect(overridden.status).toBe(0);
     expect(overridden.stderr).toBe("");
-    expect(JSON.parse(overridden.stdout)).toMatchObject({ codexBin: join(home, "env-codex") });
+    expect(JSON.parse(overridden.stdout)).toMatchObject({ agy: { bin: join(home, "env-agy") } });
     await writeFile(join(config, "config.json"), "{}");
-    const defaultEnvironments: Record<string, string>[] = [{}, { CODEX_BIN: " " }];
+    const defaultEnvironments: Record<string, string>[] = [{}, { AGY_BIN: " " }];
     for (const extra of defaultEnvironments) {
       const defaults = await run(["doctor", "--json"], {
         LOG_LEVEL: "none",
@@ -746,11 +774,11 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       });
       expect(defaults).toMatchObject({ status: 0, stderr: "" });
       expect(JSON.parse(defaults.stdout)).toMatchObject({
-        codexBin: "codex",
         configError: null,
         codexVersion: null,
         protocolMatches: null,
         loggedIn: null,
+        agy: { installed: false, bin: "agy", version: null },
       });
     }
     const bad = await run(["doctor", "--unknown", "--json"], { LOG_LEVEL: "none" });

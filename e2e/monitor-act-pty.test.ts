@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { Schema } from "effect";
-import { ToolCallResponse } from "../src/schemas/codex";
 import { DaemonResult, QuestionLine } from "../src/schemas/daemon";
-import { Scenario } from "../tests/fixtures/fake-app-server/scenario";
-import { askOrchestrator } from "../tests/fixtures/fake-app-server/scenarios";
+import { AcpScenario } from "../tests/fixtures/fake-acp-agent/scenario";
+import { questionTurn } from "../tests/fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "../tests/helpers/agy";
 import { testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
@@ -119,10 +119,7 @@ async function waitingRun(
   const env = {
     HOME: root,
     FOREMAN_HOME: join(root, "d"),
-    CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: resolve("tests/fixtures/fake-app-server/main.mjs"),
-    FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
-    FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
+    ...acpEnvironment(root, join(root, "scenario.json")),
     PATH: `${root}:/usr/bin:/bin`,
     LOG_LEVEL: "none",
     NO_COLOR: "1",
@@ -151,7 +148,6 @@ async function waitingRun(
   let started = false;
   try {
     await mkdir(repo);
-    await symlink(process.execPath, join(root, "node"));
     const git = (args: string[]) => execFileSync("git", args, { cwd: repo, env, stdio: "pipe" });
     git(["init", "-q"]);
     git([
@@ -167,8 +163,13 @@ async function waitingRun(
     const contract = join(root, "contract.md");
     await writeFile(contract, "Ask the orchestrator whether to proceed.");
     await writeFile(
-      env.FAKE_APP_SERVER_SCENARIO,
-      Schema.encodeSync(Schema.fromJsonString(Scenario))(askOrchestrator()),
+      env.FAKE_ACP_SCENARIO,
+      Schema.encodeSync(Schema.fromJsonString(AcpScenario))(questionTurn("Should I proceed?")),
+    );
+    await mkdir(env.FOREMAN_HOME, { mode: 0o700 });
+    await writeFile(
+      join(env.FOREMAN_HOME, "config.json"),
+      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
     );
     started = true;
     const attention = await run([
@@ -223,13 +224,20 @@ async function waitingRun(
         expect(questions.filter((q) => q._tag === "Resolved")).toMatchObject([
           { id: "q1", resolution: "answered", text },
         ]);
-        const wire = (await readFile(env.FAKE_APP_SERVER_LOG, "utf8"))
+        const calls = (await readFile(env.FAKE_ACP_MCP_LOG, "utf8"))
           .trim()
           .split("\n")
           .map((line) => Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))(line));
-        const replies = wire.filter(Schema.is(Schema.Struct({ result: ToolCallResponse })));
-        expect(replies.map(({ result }) => result)).toEqual([
-          { contentItems: [{ type: "inputText", text }], success: true },
+        expect(calls).toEqual([
+          {
+            label: "q",
+            session: expect.any(String),
+            response: {
+              jsonrpc: "2.0",
+              id: expect.anything(),
+              result: { content: [{ type: "text", text }] },
+            },
+          },
         ]);
       },
     });
