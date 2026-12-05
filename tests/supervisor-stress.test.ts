@@ -13,6 +13,8 @@ import {
   RunRecord,
 } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
+import { askStart, prompt } from "./fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "./helpers/agy";
 import { bunExecutable, testTempRoot } from "./helpers/platform";
 
 const execute = promisify(execFile);
@@ -37,7 +39,7 @@ async function exited(pid: number) {
   }
 }
 
-it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-server exits", async () => {
+it("seeded stress: concurrent delegations recover from daemon SIGKILL and agy exits", async () => {
   const seed = 210021;
   console.log(`foreman stress seed=${seed}`);
   let random = seed;
@@ -51,22 +53,23 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
   const pids = new Set<number>();
   const expectedNames = new Set<string>();
   const fakePids = `${root}/fake-pids`;
+  const acp = acpEnvironment(root, `${root}/scenario.json`);
   const env = {
     HOME: root,
     PATH: `${dirname(bun)}:${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_HOME: `${root}/codex`,
-    CODEX_BIN: `${root}/codex-wrapper`,
+    ...acp,
+    AGY_BIN: `${root}/agy-wrapper`,
     FOREMAN_HOME: data,
     LOG_LEVEL: "none",
-    FAKE_APP_SERVER_SCENARIO: `${root}/scenario.json`,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
   };
   await mkdir(repo);
   await writeFile(fakePids, "");
+  // Records only the ACP agents, not the `agy --version` and `agy models` probes.
   await writeFile(
-    env.CODEX_BIN,
-    `#!/bin/sh\ncase "$*" in 'app-server --listen stdio://') echo $$ >> '${fakePids}';; esac\nexec '${process.execPath}' '${resolve("tests/fixtures/fake-app-server/main.mjs")}' "$@"\n`,
+    env.AGY_BIN,
+    `#!/bin/sh\ncase "$1" in acp) echo $$ >> '${fakePids}';; esac\nexec '${acp.AGY_BIN}' "$@"\n`,
     { mode: 0o755 },
   );
   const git = (args: string[]) => execFileSync("git", args, { cwd: repo, env, stdio: "pipe" });
@@ -83,54 +86,14 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
   ]);
   await writeFile(`${root}/contract.md`, "Run the scripted task. Do not commit.");
   await writeFile(
-    env.FAKE_APP_SERVER_SCENARIO,
+    env.FAKE_ACP_SCENARIO,
     JSON.stringify({
       rules: [
-        {
-          method: "thread/start",
-          repeat: true,
-          respond: {
-            result: {
-              model: "test",
-              serviceTier: "priority",
-              cwd: repo,
-              sandbox: { type: "readOnly", networkAccess: false },
-            },
-          },
-        },
-        {
-          method: "turn/start",
-          repeat: true,
-          respond: { result: { turn: { status: "inProgress", error: null, items: [] } } },
-          steps: [
-            {
-              notify: "turn/started",
-              params: {
-                threadId: "{{thread}}",
-                turn: { id: "{{turn}}", status: "inProgress", error: null, items: [] },
-              },
-            },
-            {
-              request: "item/tool/call",
-              label: "question-{{seq}}",
-              params: {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                callId: "call-{{seq}}",
-                namespace: null,
-                tool: "ask_orchestrator",
-                arguments: { question: "Stress question" },
-              },
-            },
-          ],
-        },
-        { method: "turn/steer", repeat: true, respond: { result: { turnId: "{{turn}}" } } },
-        {
-          method: "turn/interrupt",
-          repeat: true,
-          respond: { result: {} },
-          steps: [{ exit: 17 }],
-        },
+        prompt(
+          [...askStart("q", "Stress question"), { awaitRequest: "session/cancel" }, { exit: 17 }],
+          "cancelled",
+          true,
+        ),
       ],
     }),
   );
@@ -176,7 +139,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
     while (
       status.digests.some((digest) => ["starting", "running", "waiting"].includes(digest.state))
     ) {
-      if (Date.now() > deadline) throw new Error("Runs did not settle after app-server exit");
+      if (Date.now() > deadline) throw new Error("Runs did not settle after agy exit");
       await sleep(25);
       status = await run(["status"]);
       if (status._tag !== "Digests") throw new Error("Expected status digests");
@@ -198,7 +161,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
         ["questions.jsonl", QuestionLine],
       ] as const) {
         // questions.jsonl appears with a run's first question. On a slow machine the seeded
-        // interrupt can stop the app server before a run asks one; readers treat that as empty.
+        // interrupt can stop agy before a run asks one; readers treat that as empty.
         const text = await readFile(`${data}/runs/${digest.name}/${file}`, "utf8").catch(
           (error: unknown) => {
             if (
@@ -221,8 +184,8 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
   try {
     // Start one daemon before racing clients, then exercise three simultaneous starts.
     await run(["status"]);
-    // Seed 210021 interrupts the app server first in iterations 0 and 1 and kills the
-    // daemon first in iteration 2, so three iterations cover both orders.
+    // Seed 210021 interrupts agy first in iterations 0 and 1 and kills the daemon first in
+    // iteration 2, so three iterations cover both orders.
     for (let iteration = 0; iteration < 3; iteration++) {
       const names = Array.from({ length: 3 }, (_, index) => `stress-${iteration}-${index}`);
       const starts = await Promise.allSettled(
@@ -234,7 +197,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
             "--contract",
             `${root}/contract.md`,
             "--model",
-            "test",
+            "agy:gemini-4-neon",
           ]),
         ),
       );
@@ -249,7 +212,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
       const target = names[next() % names.length];
       if (!target) throw new Error("Missing seeded target");
       if ((next() >>> 16) % 2 === 0) {
-        // A protocol request makes the fake exit, while all three runs own turns.
+        // A cancel makes the fake exit, while all three runs own turns.
         await run(["interrupt", target]);
         await run(["wait", "--all", "--timeout", "1s"]);
         await consistent();
@@ -258,7 +221,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
       await exited(pid);
       await consistent();
       expect(await daemonPid()).not.toBe(pid);
-      // Even when the seed chooses daemon-first, exercise a scripted app-server exit.
+      // Even when the seed chooses daemon-first, exercise a scripted agy exit.
       const trigger = `exit-${iteration}`;
       await run([
         "start",
@@ -267,7 +230,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and app-se
         "--contract",
         `${root}/contract.md`,
         "--model",
-        "test",
+        "agy:gemini-4-neon",
       ]);
       expectedNames.add(trigger);
       await run(["interrupt", trigger]);
