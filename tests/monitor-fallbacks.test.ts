@@ -50,7 +50,7 @@ it("introduces first runs in board order and counts down the next daemon probe a
   const content = [
     "No runs on this machine yet.",
     "Runs are started by your coding agent. Ask it to delegate, for example:",
-    "“Use foreman to have Codex fix the flaky hook test.”",
+    "“Use foreman to have agy fix the flaky hook test.”",
     "Check this repo is ready     foreman doctor",
     "Teach your agent foreman     foreman skill install",
     "What you will see here",

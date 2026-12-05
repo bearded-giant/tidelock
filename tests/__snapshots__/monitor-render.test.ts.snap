@@ -232,7 +232,7 @@ exports[`monitor frames > empty at 100 columns 1`] = `
           No runs on this machine yet.
 
           Runs are started by your coding agent. Ask it to delegate, for example:
-            “Use foreman to have Codex fix the flaky hook test.”
+            “Use foreman to have agy fix the flaky hook test.”
 
           Check this repo is ready     foreman doctor
           Teach your agent foreman     foreman skill install
@@ -275,7 +275,7 @@ exports[`monitor frames > empty colors 1`] = `
 [48;2;18;20;18m                              [1m[38;2;228;232;224mNo runs on this machine yet.[39m[22m                                                                                  [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                              [38;2;228;232;224mRuns are started by your coding agent. Ask it to delegate, for example:[39m                                       [49m
-[48;2;18;20;18m                              [38;2;154;162;148m  “Use foreman to have Codex fix the flaky hook test.”[39m                                                        [49m
+[48;2;18;20;18m                              [38;2;154;162;148m  “Use foreman to have agy fix the flaky hook test.”[39m                                                          [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                              [38;2;228;232;224mCheck this repo is ready     [1mforeman doctor[22m[39m                                                                   [49m
 [48;2;18;20;18m                              [38;2;228;232;224mTeach your agent [1mforeman     foreman skill install[22m[39m                                                            [49m
@@ -962,7 +962,7 @@ exports[`monitor frames > saved empty at 100 columns 1`] = `
           No runs on this machine yet.
 
           Runs are started by your coding agent. Ask it to delegate, for example:
-            “Use foreman to have Codex fix the flaky hook test.”
+            “Use foreman to have agy fix the flaky hook test.”
 
           Check this repo is ready     foreman doctor
           Teach your agent foreman     foreman skill install

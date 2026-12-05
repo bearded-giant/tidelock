@@ -15,7 +15,7 @@ export function firstRunLines(nextProbeAt: number | null, now: number): readonly
     "No runs on this machine yet.",
     "",
     "Runs are started by your coding agent. Ask it to delegate, for example:",
-    "  “Use foreman to have Codex fix the flaky hook test.”",
+    "  “Use foreman to have agy fix the flaky hook test.”",
     "",
     "Check this repo is ready     foreman doctor",
     "Teach your agent foreman     foreman skill install",

@@ -31,7 +31,7 @@ it("documents monitor as a human view and status --all as the machine interface"
   const result = await runCli(["monitor", "--help"]);
   expect(result).toMatchObject({ status: 0, stderr: "" });
   expect(result.stdout).toContain("status --all");
-  expect(result.stdout).toContain("CODEX_DELEGATE");
+  expect(result.stdout).toContain("AGY_DELEGATE");
   expect(result.stdout).toContain("130");
   expect(result.stdout.replace(/\s+/g, " ")).toContain(
     "normal status path and may start the daemon",

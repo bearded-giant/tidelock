@@ -48,13 +48,13 @@ describe("monitor provider tag", () => {
   it.each([90, 100, 140])(
     "keeps the tag and effort visible in the rendered model cell at %i columns",
     (columns) => {
-      const lines = rendered([neon, flash, fixed, run("codex")], columns);
+      const lines = rendered([neon, flash, fixed, run("untagged")], columns);
       const row = (name: string) => lines.find((line) => line.includes(` ${name} `)) ?? "";
       expect(row("neon")).toContain("agy 4-n… · high ");
       expect(row("flash")).toContain("agy 3.8-… · low ");
       expect(row("fixed")).toContain("agy claude-opu… ");
       expect(row("fixed")).not.toContain("none");
-      expect(row("codex")).toContain("sol · high ");
+      expect(row("untagged")).toContain("sol · high ");
     },
   );
 

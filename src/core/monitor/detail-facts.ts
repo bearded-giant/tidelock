@@ -76,7 +76,7 @@ export function detailConnection(detail: NonNullable<State["detail"]>) {
   return { connection, message };
 }
 
-/** Formats the model fact; non-Codex runs lead with their provider. */
+/** Formats the model fact; a run that names its provider leads with it. */
 function modelFact(run: RunView): string {
   const tag = providerTag(run);
   if (tag === null) return `${run.model} · ${run.effort}`;
