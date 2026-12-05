@@ -11,6 +11,7 @@ import {
   RunName,
 } from "../src/schemas/daemon";
 import { Overview, SubAgentView } from "../src/schemas/monitor";
+import { AskOrchestratorArguments, askOrchestratorDefinition } from "../src/schemas/questions";
 
 const OrderId = Schema.String.check(Schema.isMinLength(1)).pipe(Schema.brand("OrderId"));
 
@@ -137,5 +138,18 @@ describe("daemon protocol", () => {
   });
   it.each(["", "Unit", "-a", "a/b", "a".repeat(65)])("rejects run name %j", (name) => {
     expect(decodes(RunName, name)).toBe(false);
+  });
+});
+
+describe("ask_orchestrator tool", () => {
+  it("advertises the closed schema generated from its argument validator", () => {
+    const document = Schema.toJsonSchemaDocument(AskOrchestratorArguments, {
+      onExcessProperty: "error",
+    });
+    expect(askOrchestratorDefinition.inputSchema).toEqual(document.schema);
+    expect(askOrchestratorDefinition.inputSchema).toMatchObject({
+      additionalProperties: false,
+      required: ["question"],
+    });
   });
 });

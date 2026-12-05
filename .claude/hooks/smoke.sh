@@ -27,9 +27,6 @@ k=AKIA
 k="${k}QQQQABCDEFGHIJKL"
 denies "an AWS access key" "{\"tool_input\":{\"file_path\":\"src/k.ts\",\"content\":\"const k = '$k';\"}}" $h/detect-secrets.sh
 allows "plain code" '{"tool_input":{"file_path":"src/k.ts","content":"export const k = 1;"}}' $h/detect-secrets.sh
-if [ -f .codex/hooks/check-patch.sh ]; then
-  denies "a patch adding an AWS access key" "{\"tool_input\":{\"command\":\"*** Begin Patch\\n*** Add File: src/k.ts\\n+const k = '$k';\\n*** End Patch\"}}" .codex/hooks/check-patch.sh
-fi
 if [ -f .cursor/hooks/guard.sh ]; then
   denies "a force push" "{\"tool_name\":\"Shell\",\"tool_input\":{\"command\":\"$f\"}}" .cursor/hooks/guard.sh
 fi
@@ -42,7 +39,7 @@ parses() {
     python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$1"
   fi
 }
-for c in .claude/settings.json .codex/hooks.json .cursor/hooks.json opencode.json; do
+for c in .claude/settings.json .agents/hooks.json .cursor/hooks.json opencode.json; do
   if [ -f "$c" ]; then parses "$c" || fail "$c isn't valid JSON"; fi
 done
 # wires <config> <guard>
@@ -50,6 +47,6 @@ wires() {
   if [ -f "$1" ]; then grep -q "$2" "$1" || fail "$1 doesn't wire $2"; fi
 }
 wires .claude/settings.json hooks/block-destructive.sh
-wires .codex/hooks.json hooks/check-patch.sh
+wires .agents/hooks.json hooks/guard-adapter.sh
 wires .cursor/hooks.json hooks/guard.sh
 echo "hooks-smoke: guards and hook configs OK"

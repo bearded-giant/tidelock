@@ -161,6 +161,17 @@ describe("JSON-RPC channel", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("matches a held request's late reply after a later request is answered first", () =>
+    Effect.gen(function* () {
+      const channel = yield* open();
+      const held = yield* holdRequest(channel);
+      expect(yield* channel.request("echo", "second", Schema.String)).toBe("second");
+      expect(held.pending.pollUnsafe()).toBeUndefined();
+      yield* channel.request("release", { id: held.id }, Schema.Null);
+      expect(yield* Fiber.join(held.pending)).toEqual(Exit.succeed("too late"));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("ends with Failed on an invalid line and fails pending requests", () =>
     Effect.gen(function* () {
       const channel = yield* open();

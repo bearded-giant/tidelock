@@ -64,16 +64,16 @@ argv flows `bin.ts` -> `main.ts` -> `cli.ts` -> `commands/*` -> `core/*` -> daem
 
 ## Agent harness
 
-Claude Code hooks live in `.claude/hooks/` and are wired in `.claude/settings.json`; [`.claude/README.md`](.claude/README.md) lists each one and [`docs/harness.md`](docs/harness.md) explains the layers. Codex runs the same shell guards through `.codex/hooks.json` (`block-destructive.sh` for Bash, `.codex/hooks/check-patch.sh` for `apply_patch`), refusing the call if a guard is missing; `.codex/hooks/inject-rules.ts` hands Codex the `.claude/rules/` files covering each patch's paths. agy runs them through `.agents/hooks.json`: `.agents/hooks/guard-adapter.sh` turns agy's PreToolUse input into the guards' payload, sending `run_command` to `block-destructive.sh` and `write_file`/`edit_file` to `detect-secrets.sh`, and denies whenever a guard is missing or fails. foreman refuses agy runs in a repo with `.codex/hooks.json` but no `.agents/hooks.json`, so keep both. Skills live in `.claude/skills/`; `.agents/skills` is a symlink to it, so Codex and agy see the same tree. Agents `architect` and `reviewer` are in `.claude/agents/`; commands `/check`, `/test`, `/feature` in `.claude/commands/`.
+Claude Code hooks live in `.claude/hooks/` and are wired in `.claude/settings.json`; [`.claude/README.md`](.claude/README.md) lists each one and [`docs/harness.md`](docs/harness.md) explains the layers. agy runs the same shell guards through `.agents/hooks.json`: `.agents/hooks/guard-adapter.sh` turns agy's PreToolUse input into the guards' payload, sending `run_command` to `block-destructive.sh` and `write_file`/`edit_file` to `detect-secrets.sh`, and denies whenever a guard is missing or fails. Skills live in `.claude/skills/`; `.agents/skills` is a symlink to it, so agy sees the same tree. Agents `architect` and `reviewer` are in `.claude/agents/`; commands `/check`, `/test`, `/feature` in `.claude/commands/`.
 
-Codex has no path-scoped rules of its own. The `apply_patch` hook sends each matching rule once per session (again after a compaction), alongside the first edit to a covered file: check that edit against the rule when it arrives, or read the rule before editing.
+Claude Code loads the path-scoped rules below natively; agy doesn't see them, so read the rule covering a file before editing it.
 
 | Rule | Covers |
 | --- | --- |
 | `.claude/rules/effect.md` | `**/*.ts`, `**/*.tsx` |
 | `.claude/rules/src/cli.md` | `src/bin.ts`, `src/main.ts`, `src/cli.ts`, `src/commands/**`, `src/services/output.ts`, `src/errors.ts` |
 | `.claude/rules/src/effect-services.md` | `src/services/**`, `src/core/**`, `src/runtime.ts`, `src/config.ts`, `src/errors.ts`, `src/logging.ts` |
-| `.claude/rules/src/typescript.md` | `**/*.ts` under `src/`, `tests/`, `scripts/`, `e2e/`, `.claude/hooks/`, `.codex/hooks/` |
+| `.claude/rules/src/typescript.md` | `**/*.ts` under `src/`, `tests/`, `scripts/`, `e2e/`, `.claude/hooks/` |
 | `.claude/rules/src/testing.md` | `tests/**`, `e2e/**`, `vitest.config.ts`, `bunfig.toml` |
 | `.claude/rules/src/verification.md` | `src/**`, `tests/**`, `e2e/**`, `scripts/**` |
 
@@ -97,7 +97,7 @@ Boundary schemas live in `src/schemas/`, one dependency-free file per domain imp
 
 ## Guardrails
 
-- Destructive commands, credential-shaped writes and real `.env` writes are guarded by native hooks when this project targets Claude Code, Codex, OpenCode or Cursor. A block means ask the user; never rephrase a command or use another tool to bypass it.
+- Destructive commands, credential-shaped writes and real `.env` writes are guarded by native hooks when this project targets Claude Code, agy, OpenCode or Cursor. A block means ask the user; never rephrase a command or use another tool to bypass it.
 - Store credentials in environment variables or a secrets manager. Write variable names and placeholders in `.env.example`; ask the user to set real values.
 - Load the selected agent's applicable project skills or rules before changing their area.
 - Treat lint diagnostics as work to resolve. Run the project check command before finishing; instructions and hooks do not replace tests.

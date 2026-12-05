@@ -7,8 +7,7 @@
   "name": "foreman",
   "preset": "default",
   "agents": [
-    "claude",
-    "codex"
+    "claude"
   ],
   "stack": {
     "id": "typescript-cli",

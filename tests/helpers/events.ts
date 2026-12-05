@@ -1,5 +1,4 @@
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 import { ChildProcess } from "effect/process";
@@ -13,7 +12,6 @@ import { Host } from "../../src/services/host";
 import { makeSupervisor } from "../../src/supervisor";
 import { AcpScenario } from "../fixtures/fake-acp-agent/scenario";
 import { command, message, prompt } from "../fixtures/fake-acp-agent/scenarios";
-import { Scenario } from "../fixtures/fake-app-server/scenario";
 import { acpEnvironment, bridgeHost } from "./agy";
 import { ndjson } from "./cli";
 import { testTempRoot } from "./platform";
@@ -147,25 +145,4 @@ export const eventsFixture = Effect.fnUntraced(function* (
     legacy,
   );
   return { ...f, received: lines(f.env.FAKE_ACP_LOG), mcpResults: lines(f.env.FAKE_ACP_MCP_LOG) };
-});
-
-// Codex-only behavior (a steer refused mid-turn) keeps the fake app server until Codex goes.
-export const codexEventsFixture = Effect.fnUntraced(function* (script: Scenario) {
-  const { lines, ...f } = yield* runFixture(
-    Schema.encodeSync(Schema.fromJsonString(Scenario))(script),
-    (root, scenarioFile) => ({
-      CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-      CODEX_HOME: join(root, "codex"),
-      FAKE_APP_SERVER_SCENARIO: scenarioFile,
-      FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
-    }),
-    Host.layer(yield* Host),
-    {},
-    false,
-  );
-  return {
-    ...f,
-    received: lines(f.env.FAKE_APP_SERVER_LOG),
-    mcpResults: Effect.succeed<unknown[]>([]),
-  };
 });
