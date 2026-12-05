@@ -395,8 +395,8 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
             yield* registry.recover(run, cause);
             if (created) {
               if (
-                turnRequested &&
-                (run.record.state === "unknown" || (yield* createdWorktreeHasWork(created)))
+                (turnRequested && run.record.state === "unknown") ||
+                (yield* createdWorktreeHasWork(created))
               ) {
                 const warning = `Start refused; retained ${created.worktree} (${created.managed.branch}) because execution is unconfirmed or it holds work. Run foreman status ${body.name}${activeStates.has(run.record.state) ? " and wait until the run is inactive" : ""}, then use foreman archive ${body.name} --keep-worktree to retain it.`;
                 const retained = yield* registry

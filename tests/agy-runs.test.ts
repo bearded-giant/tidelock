@@ -305,3 +305,41 @@ it.live(
     }).pipe(Effect.provide(platform)),
   30_000,
 );
+
+it.live("a refused managed start that holds work retains its worktree and says so", () =>
+  Effect.gen(function* () {
+    const f = yield* agyFixture({
+      rules: [
+        {
+          method: "session/new",
+          respond: { error: { code: -32603, message: "refused for the rollback test" } },
+        },
+      ],
+    });
+    const error = yield* f
+      .request({
+        _tag: "Start",
+        name: f.name,
+        worktree: f.repo,
+        newWorktree: true,
+        setup: "echo work > result.txt",
+        contract: "Do the work.",
+        write: false,
+        provider: "agy",
+        model: "gemini-4-neon",
+        skipDepsCheck: false,
+      })
+      .pipe(Effect.flip);
+
+    const worktree = ".claude/worktrees/unit (foreman/unit)";
+    expect(error).toMatchObject({
+      _tag: "RunConflict",
+      detail: expect.stringContaining(
+        "agy refused the turn for run unit: Start refused; retained ",
+      ),
+    });
+    const status = yield* f.request({ _tag: "Status", name: f.name, cwd: f.repo });
+    expect(JSON.stringify(status)).toContain("Start refused; retained ");
+    expect(JSON.stringify(status)).toContain(worktree);
+  }).pipe(Effect.provide(platform)),
+);
