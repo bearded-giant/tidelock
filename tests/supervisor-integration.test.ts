@@ -1033,14 +1033,21 @@ describe("supervisor over the real daemon socket", () => {
         .request({ _tag: "Overview", after: initial.version, timeoutMs: 15000 })
         .pipe(Effect.forkChild);
       yield* Deferred.await(entered);
-      const awaitDelta = (text: string) =>
-        f.fs.watch(f.rawLog).pipe(
-          Stream.mapEffect(() => f.fs.readFileString(f.rawLog)),
-          Stream.filter((raw) => raw.includes(`"text":"${text}"`)),
-          Stream.take(1),
-          Stream.runDrain,
-          Effect.forkChild({ startImmediately: true }),
-        );
+      // watch stats the file before attaching, so a gate released earlier can write unseen
+      const awaitDelta = Effect.fnUntraced(function* (text: string) {
+        const attached = yield* Deferred.make<void>();
+        const fiber = yield* f.fs
+          .watch(f.rawLog, { onReady: () => Deferred.doneUnsafe(attached, Effect.void) })
+          .pipe(
+            Stream.mapEffect(() => f.fs.readFileString(f.rawLog)),
+            Stream.filter((raw) => raw.includes(`"text":"${text}"`)),
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkChild({ startImmediately: true }),
+          );
+        yield* Deferred.await(attached);
+        return fiber;
+      });
       const resumed = yield* awaitDelta("resumed");
       yield* f.fs.writeFileString(release, "go");
       yield* Fiber.join(resumed);
