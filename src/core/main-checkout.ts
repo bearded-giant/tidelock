@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Effect, FileSystem } from "effect";
 import { ChildProcess } from "effect/process";
 import { WorktreeInvalid } from "../errors";
@@ -30,3 +31,7 @@ export const mainCheckout = Effect.fn("mainCheckout")(function* (cwd: string) {
     });
   return yield* (yield* FileSystem.FileSystem).realPath(first.slice("worktree ".length));
 });
+
+/** The repo a run group shows as; a bare repo with sibling worktrees takes its holder's name. */
+export const repoName = (group: string) =>
+  path.basename(group) === ".bare" ? path.basename(path.dirname(group)) : path.basename(group);

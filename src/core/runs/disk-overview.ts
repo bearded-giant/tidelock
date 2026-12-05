@@ -2,6 +2,7 @@ import { DateTime, Effect, FileSystem, Path } from "effect";
 import { redactDiagnosticText } from "../../logging";
 import { providerOf, type QuestionId, type RunRecord } from "../../schemas/daemon";
 import type { RunView } from "../../schemas/monitor";
+import { repoName } from "../main-checkout";
 import {
   activity,
   handoffLine,
@@ -50,7 +51,7 @@ export const diskRunView = Effect.fn("runs.diskRunView")(function* (
   const view: RunView = {
     name: record.name,
     group: record.group,
-    repo: path.basename(record.group),
+    repo: repoName(record.group),
     worktree: record.worktree,
     branch: record.managedWorktree?.branch ?? null,
     title,

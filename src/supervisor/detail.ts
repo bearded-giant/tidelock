@@ -1,4 +1,5 @@
-import { Clock, Effect, Path } from "effect";
+import { Clock, Effect } from "effect";
+import { repoName } from "../core/main-checkout";
 import { readDetail } from "../core/runs/disk-detail";
 import type { DaemonRequestBody } from "../schemas/daemon";
 import { projectRun, waitForVersion } from "./overview";
@@ -10,11 +11,10 @@ export const detail = Effect.fn("supervisor.detail")(function* (
 ) {
   const run = yield* registry.lookup(body.name);
   yield* waitForVersion(registry, body.after, body.timeoutMs, run);
-  const path = yield* Path.Path;
   const snapshot = Effect.gen(function* () {
     yield* registry.requireCurrent(run);
     const digest = yield* registry.digest(run, false);
-    const view = projectRun(run, path.basename(run.record.group), yield* Clock.currentTimeMillis);
+    const view = projectRun(run, repoName(run.record.group), yield* Clock.currentTimeMillis);
     return { view, record: run.record, version: run.version, digest };
   });
   const read = (value: Effect.Success<typeof snapshot>) =>

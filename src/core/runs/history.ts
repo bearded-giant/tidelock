@@ -5,6 +5,7 @@
 import { DateTime, Effect, FileSystem, Path, type PlatformError, type Schema } from "effect";
 import type { RunEvent, RunRecord } from "../../schemas/daemon";
 import type { HistoryEntry } from "../../schemas/monitor";
+import { repoName } from "../main-checkout";
 import { readHistoryEvents } from "./history-events";
 import { contractTitle } from "./normalize";
 import * as Store from "./store";
@@ -106,7 +107,7 @@ const readEntry = Effect.fnUntraced(function* (candidate: Candidate) {
     .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed("")));
   const { events, countsAtLeast } = yield* readHistoryEvents(candidate.dir);
   return {
-    ...entry(candidate, path.basename(candidate.record.group), contract, events),
+    ...entry(candidate, repoName(candidate.record.group), contract, events),
     ...(countsAtLeast ? { countsAtLeast: true as const } : {}),
   };
 });

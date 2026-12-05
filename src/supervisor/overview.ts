@@ -1,4 +1,5 @@
-import { Clock, DateTime, Deferred, Effect, Path } from "effect";
+import { Clock, DateTime, Deferred, Effect } from "effect";
+import { repoName } from "../core/main-checkout";
 import { activity, questionTime, quiet } from "../core/monitor/attention";
 import { buildDigest } from "../core/runs/digest";
 import { redactDiagnosticText } from "../logging";
@@ -96,9 +97,8 @@ export const overview = Effect.fn("supervisor.overview")(function* (
   registry: Registry,
   daemon: Overview["daemon"],
   body: Extract<DaemonRequestBody, { _tag: "Overview" }>,
-): Effect.fn.Return<Overview, never, Path.Path> {
+): Effect.fn.Return<Overview> {
   yield* waitForVersion(registry, body.after, body.timeoutMs);
-  const path = yield* Path.Path;
   const now = yield* Clock.currentTimeMillis;
   return {
     _tag: "Overview",
@@ -106,6 +106,6 @@ export const overview = Effect.fn("supervisor.overview")(function* (
     daemon,
     runs: [...registry.runs.values()]
       .filter(registry.isCurrent)
-      .map((run) => projectRun(run, path.basename(run.record.group), now)),
+      .map((run) => projectRun(run, repoName(run.record.group), now)),
   };
 });
