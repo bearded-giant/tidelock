@@ -182,10 +182,13 @@
       .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
       .footer-links a:hover { color: var(--text); }
       .footer-credit {
-        margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border);
-        display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;
+        margin-top: 28px; padding-top: 32px; border-top: 1px solid var(--border);
+        display: flex; flex-direction: column; align-items: center; gap: 16px;
         text-align: center;
       }
+      .footer-logo img { display: block; width: 180px; height: auto; opacity: 0.92; transition: opacity 150ms ease; }
+      .footer-logo:hover img { opacity: 1; }
+      .footer-credit-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
       .footer-credit a { color: var(--muted); transition: color 150ms ease; }
       .footer-credit a:hover { color: var(--text); }
 
@@ -432,11 +435,16 @@ tidelock archive fix-auth</pre>
       </div>
       <div class="container">
         <div class="footer-credit">
-          <span>Built by Bearded Giant</span>
-          <span aria-hidden="true">·</span>
-          <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer">bearded-giant/tidelock</a>
-          <span aria-hidden="true">·</span>
-          <a href="https://beardedgiantllc.com" target="_blank" rel="noopener noreferrer">beardedgiantllc.com</a>
+          <a href="https://beardedgiantllc.com" target="_blank" rel="noopener noreferrer" class="footer-logo">
+            <img src="./assets/bearded-giant.png" alt="Bearded Giant" width="180" height="77" />
+          </a>
+          <div class="footer-credit-links">
+            <span>Built by Bearded Giant</span>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer">bearded-giant/tidelock</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://beardedgiantllc.com" target="_blank" rel="noopener noreferrer">beardedgiantllc.com</a>
+          </div>
         </div>
       </div>
     </footer>
