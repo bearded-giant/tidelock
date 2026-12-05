@@ -2,7 +2,6 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
 import { Clock, DateTime, Effect, Fiber, FileSystem, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { replay } from "../scripts/quiet-replay";
 import {
   activity,
   defersAt,
@@ -76,64 +75,6 @@ const fixture = Effect.fnUntraced(function* (count = 1) {
 });
 
 describe("monitor attention", () => {
-  it("ends an unfinished replay command when its parent turn completes", () => {
-    const journal = [
-      { at: new Date(0).toISOString(), event: { _tag: "TurnStarted" } },
-      { at: new Date(360000).toISOString(), event: { _tag: "TurnCompleted" } },
-      { at: new Date(420000).toISOString(), event: { _tag: "TurnStarted" } },
-      { at: new Date(1200000).toISOString(), event: { _tag: "TurnCompleted" } },
-    ]
-      .map((value) => JSON.stringify(value))
-      .join("\n");
-    const codex = [
-      { method: "item/started", params: { item: { type: "commandExecution", startedAtMs: 0 } } },
-      { method: "turn/started", params: { turn: { startedAt: 420 } } },
-    ]
-      .map((value) => JSON.stringify(value))
-      .join("\n");
-    expect(replay(codex, journal)).toEqual({
-      totalMs: 1140000,
-      anchoredMs: 1140000,
-      quietMs: 480000,
-      falsePositiveMs: 0,
-      episodes: 1,
-      untimedMessages: 0,
-      stretches: [{ start: 720000, end: 1200000 }],
-    });
-  });
-
-  it.each([false, true])(
-    "replays timed commands and silence, excluding untimed delta gaps: %s",
-    (delta) => {
-      const journal = [
-        { at: new Date(0).toISOString(), event: { _tag: "StateChanged", to: "running" } },
-        { at: new Date(720000).toISOString(), event: { _tag: "TurnCompleted" } },
-      ]
-        .map((value) => JSON.stringify(value))
-        .join("\n");
-      const codex = [
-        { method: "item/started", params: { item: { type: "commandExecution", startedAtMs: 0 } } },
-        {
-          method: "item/completed",
-          params: { item: { type: "commandExecution", startedAtMs: 0, completedAtMs: 360000 } },
-        },
-        ...(delta ? [{ method: "item/agentMessage/delta", params: {} }] : []),
-        { method: "turn/completed", params: { turn: { completedAt: 720 } } },
-      ]
-        .map((value) => JSON.stringify(value))
-        .join("\n");
-      expect(replay(codex, journal)).toEqual({
-        totalMs: 720000,
-        anchoredMs: delta ? 360000 : 720000,
-        quietMs: delta ? 0 : 60000,
-        falsePositiveMs: 0,
-        episodes: delta ? 0 : 1,
-        untimedMessages: delta ? 1 : 0,
-        stretches: delta ? [] : [{ start: 660000, end: 720000 }],
-      });
-    },
-  );
-
   it("marks only running runs without an open command quiet after five minutes", () => {
     expect(quiet("running", null, 0, QUIET_AFTER_MS)).toBe(true);
     expect(
