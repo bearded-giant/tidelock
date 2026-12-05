@@ -131,8 +131,8 @@ After a daemon crash, inspect question history and resend queued decisions that 
 
 Upgrade safely
 
-Update using your install method, then run foreman skill install to refresh the entry point (use its help if an edited copy is refused).
-For a source install on macOS, copy the new binary to a new file in the install directory and rename it over the old one; overwriting the existing inode can cause exit 137.
+Rebuild from source, then run foreman skill install to refresh the entry point (use its help if an edited copy is refused).
+On macOS, copy the new binary to a new file in the install directory and rename it over the old one; overwriting the existing inode can cause exit 137.
 Stop polling loops using older executables: they can replace an idle new daemon with their old build.
 The next run command replaces an idle outdated daemon automatically. A busy daemon stays until its runs finish; a later call retries replacement.
 Managed starts and defer are refused while it is outdated and busy. Only questions it still reports pending can be answered; late answers and corrections need the new daemon.

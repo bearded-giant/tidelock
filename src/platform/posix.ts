@@ -43,8 +43,6 @@ export const posix: Platform = {
         if (directory !== "" && (yield* exists(path.join(directory, command)))) return true;
       return false;
     }),
-  // npm links a global bin to its package with a symlink, which realpath already follows.
-  shimTarget: () => undefined,
   resolveCommand: (command, args) => Effect.succeed({ command, args, shell: false }),
   shellCommand: (line) => ({ command: "/bin/sh", args: ["-c", line], shell: false }),
   splitCommand: (line) =>
@@ -55,7 +53,6 @@ export const posix: Platform = {
   pathKey: (path) => path,
   enforcesModes: true,
   transientRenameFailures: [],
-  replacesRunningExecutable: true,
   defaultEditor: "vi",
   defaultPager: "less -R",
 };

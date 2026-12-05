@@ -27,7 +27,6 @@ Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, s
 | [`guide`](#guide) | Print the workflow or a contract template |
 | [`skill install`](#skill-install) | Install the Claude Code skill |
 | [`daemon`](#daemon) | Run or stop the daemon |
-| [`update`](#update) | Update foreman |
 | [`mcp-question`](#mcp-question) | Internal |
 
 ## Run commands
@@ -190,14 +189,6 @@ foreman daemon stop
 
 `foreman daemon` runs the supervisor in the foreground; run commands normally start it for you. If another daemon already owns the home, it exits 0. `foreman daemon stop` stops an idle daemon without starting a replacement, succeeds when none is running, and exits 8 while runs, preflight or queued answers need it.
 
-### update
-
-```sh
-foreman update [--check]
-```
-
-Installs the latest release with the npm, bun or pnpm global install that installed foreman, checking the registry through npm. `--check` only reports. Project dependencies, `npx` and source builds get instructions instead. On Windows, which can't replace a running `foreman.exe`, it prints the install command to run from a new shell after `foreman daemon stop`. An idle daemon switches to the new build on the next run command.
-
 ### mcp-question
 
 Internal. foreman attaches `foreman mcp-question --run <name>` to each agy session as the MCP server behind `ask_orchestrator`; agy starts it, and you don't run it yourself.
@@ -229,7 +220,6 @@ Finished, failed and interrupted turns include their hand-off when one exists. D
 | 8 | Run conflict, including a refused steer, unsafe archive cleanup, or unreadable or unsupported run data |
 | 9 | Invalid worktree or missing dependencies |
 | 10 | Repo hook trust not confirmed |
-| 11 | Update failed: the registry check or install didn't complete |
 | 130 | Interrupted |
 
 On failure stdout is empty and the error is printed once on stderr. With `--json`, the last stderr line is a JSON error envelope; for an unknown model it includes a `candidates` list.

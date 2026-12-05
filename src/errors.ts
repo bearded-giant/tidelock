@@ -46,8 +46,6 @@ export class ModelUnresolved extends Schema.TaggedError<ModelUnresolved>()("Mode
   candidates: Schema.optional(Schema.Array(ModelCandidate)),
 }) {}
 
-export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()("UpdateFailed", detail) {}
-
 export const errorClasses = [
   Usage,
   InvalidConfig,
@@ -63,7 +61,6 @@ export const errorClasses = [
   WorktreeInvalid,
   RepoHooksUntrusted,
   InputError,
-  UpdateFailed,
   ModelUnresolved,
 ] as const;
 export type AppError = InstanceType<(typeof errorClasses)[number]>;
@@ -115,7 +112,6 @@ export const errorTable = {
     retryable: false,
   },
   InputError: { code: 2, message: "The input file can't be read.", retryable: false },
-  UpdateFailed: { code: 11, message: "foreman could not update itself.", retryable: true },
   ModelUnresolved: {
     code: 2,
     message: "The model doesn't match one provider's catalog. Run foreman models.",

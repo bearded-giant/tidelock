@@ -141,18 +141,6 @@ export const windows: Platform = {
       : findExecutable(command, { PATH: searchPath }).pipe(
           Effect.map((found) => found !== undefined),
         ),
-  // npm installs a global bin as <prefix>\foreman.cmd (and .ps1) beside <prefix>\node_modules.
-  shimTarget: (file) =>
-    /\.(?:cmd|ps1)$/i.test(file)
-      ? win32.join(
-          win32.dirname(file),
-          "node_modules",
-          "@steamfield",
-          "foreman",
-          "npm",
-          "foreman.cjs",
-        )
-      : undefined,
   resolveCommand: (command, args, env) =>
     Effect.gen(function* () {
       const target = (yield* findExecutable(command, env)) ?? command;
@@ -170,7 +158,6 @@ export const windows: Platform = {
   pathKey: (path) => win32.resolve(path).toLowerCase(),
   enforcesModes: false,
   transientRenameFailures: ["PermissionDenied", "Busy"],
-  replacesRunningExecutable: false,
   defaultEditor: "notepad",
   defaultPager: "more",
 };

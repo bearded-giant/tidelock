@@ -20,7 +20,6 @@ import {
   waitCommand,
 } from "./commands/runs";
 import { skillCommand } from "./commands/skill";
-import { updateCommand } from "./commands/update";
 import { Output } from "./services/output";
 
 export const cli = (name: string, monitor = monitorCommand) =>
@@ -59,7 +58,6 @@ export const cli = (name: string, monitor = monitorCommand) =>
       guideCommand,
       skillCommand,
       daemonCommand,
-      updateCommand,
       mcpQuestionCommand,
     ]),
     Command.provideEffectDiscard(({ json }) =>

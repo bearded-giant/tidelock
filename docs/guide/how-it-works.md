@@ -81,4 +81,4 @@ The CLI compares its build with the running daemon's on every run command:
 
 While an outdated daemon is busy, managed starts and `defer` are refused, and only questions it still reports as pending can be answered. Finish those runs first. Replacement follows whichever build calls, not version order, so stop polling loops that still use an old executable: they can swap a new idle daemon back to the old build.
 
-`foreman update` installs the latest release with the npm, bun or pnpm global install that installed foreman. For a source build on macOS, copy the new binary to a new file and rename it over the old one; overwriting it in place can get it killed with exit 137. Run `foreman skill install` afterwards. See [Configuration](configuration.md) for where logs and state live.
+To upgrade, rebuild from source, copy the new binary to a new file and rename it over the old one; on macOS, overwriting it in place can get it killed with exit 137. Run `foreman skill install` afterwards. See [Configuration](configuration.md) for where logs and state live.

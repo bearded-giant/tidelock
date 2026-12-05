@@ -228,15 +228,6 @@ describe("shell and guidance", () => {
     });
   });
 
-  it("maps a Windows npm shim to the launcher it runs, and nothing on POSIX", () => {
-    assert.strictEqual(
-      windows.shimTarget("C:\\Users\\Me\\AppData\\Roaming\\npm\\foreman.cmd"),
-      "C:\\Users\\Me\\AppData\\Roaming\\npm\\node_modules\\@steamfield\\foreman\\npm\\foreman.cjs",
-    );
-    assert.strictEqual(windows.shimTarget("C:\\tools\\foreman.exe"), undefined);
-    assert.strictEqual(posix.shimTarget("/usr/local/bin/foreman"), undefined);
-  });
-
   it("compares Windows paths across separators and case, POSIX paths exactly", () => {
     assert.strictEqual(windows.pathKey("D:/a/Repo"), windows.pathKey("d:\\a\\repo"));
     assert.notStrictEqual(posix.pathKey("/a/Repo"), posix.pathKey("/a/repo"));

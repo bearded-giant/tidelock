@@ -1,41 +1,13 @@
 {
   "name": "@steamfield/foreman",
   "version": "0.6.0",
+  "private": true,
   "description": "Delegate coding tasks to Codex and supervise them from the command line",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/steamfield/foreman.git"
-  },
-  "homepage": "https://github.com/steamfield/foreman#readme",
-  "bugs": "https://github.com/steamfield/foreman/issues",
-  "keywords": [
-    "cli",
-    "codex",
-    "agents",
-    "worktree"
-  ],
-  "bin": {
-    "foreman": "npm/foreman.cjs"
-  },
-  "files": [
-    "npm/foreman.cjs",
-    "npm/targets.cjs",
-    "LICENSE",
-    "README.md"
-  ],
-  "optionalDependencies": {
-    "@steamfield/foreman-darwin-arm64": "0.6.0",
-    "@steamfield/foreman-darwin-x64": "0.6.0",
-    "@steamfield/foreman-linux-x64": "0.6.0",
-    "@steamfield/foreman-linux-arm64": "0.6.0",
-    "@steamfield/foreman-win32-x64": "0.6.0"
-  },
   "type": "module",
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "build": "bun scripts/build.ts",
-    "build:npm": "bun scripts/build.ts --all",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
@@ -46,7 +18,6 @@
     "e2e": "bun run build && bun test ./e2e",
     "smoke": "bun test --cwd ./smoke --no-env-file .",
     "check": "bun run lint && bun run typecheck && bun run test && bun run e2e",
-    "release": "bun scripts/release.ts",
     "clean": "rm -rf dist coverage logs .dev",
     "prepare": "bun scripts/prepare.ts"
   },

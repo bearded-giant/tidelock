@@ -306,16 +306,9 @@ test("merge wiring: CLI and daemon share a relative log override from the caller
 
 async function buildCopy(root: string) {
   const project = join(root, "build");
-  await mkdir(join(project, "npm"), { recursive: true });
   await mkdir(join(project, "scripts"), { recursive: true });
   await cp(resolve("src"), join(project, "src"), { recursive: true });
-  for (const file of [
-    "package.json",
-    "bun.lock",
-    "tsconfig.json",
-    "scripts/build.ts",
-    "npm/targets.cjs",
-  ]) {
+  for (const file of ["package.json", "bun.lock", "tsconfig.json", "scripts/build.ts"]) {
     await copyFile(resolve(file), join(project, file));
   }
   await symlink(resolve("node_modules"), join(project, "node_modules"), "junction");

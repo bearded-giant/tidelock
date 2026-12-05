@@ -2,32 +2,28 @@
 
 Install foreman, sign in to Codex or agy, install the Claude Code skill and run your first delegated task from a clean repository.
 
-You need git, a repository with at least one commit, and [Node 26 or newer](https://nodejs.org/en/download) for the npm launcher. You need at least one provider: Codex, agy, or both.
+You need git, a repository with at least one commit, and [Bun 1.4 or newer](https://bun.sh) to build foreman. You need at least one provider: Codex, agy, or both.
 
 ## Install foreman
 
+From a checkout of the foreman repository:
+
 ```sh
-npm i -g @steamfield/foreman
+bun install && bun run build
+mkdir -p "$HOME/.local/bin"
+cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/foreman.new" "$HOME/.local/bin/foreman"
 ```
 
-The package pulls in a native binary for Windows x64 and for macOS and Linux on arm64 or x64, so keep optional dependencies enabled. `bun add -g @steamfield/foreman` works too, and `npx @steamfield/foreman` runs it without installing. Check it with `foreman --version`.
+Copy to a new name and rename it into place, never overwrite the installed binary: on macOS that can get it killed with exit 137. Keep the directory on `PATH`, then check it with `foreman --version`.
 
 ### On Windows
 
-foreman runs on Windows x64 (Windows on Arm isn't packaged). Install [Git for Windows](https://git-scm.com/downloads/win), which Claude Code on Windows needs anyway for its Bash tool, and Node 26 or newer. Then install from PowerShell, Command Prompt or Git Bash:
-
-```powershell
-npm i -g @steamfield/foreman
-foreman --version
-```
-
-npm puts a `foreman.cmd` shim in its global folder (`%AppData%\npm` by default), which is already on `PATH` after a Node install. Everything else on this page works the same, with a few differences:
+foreman runs on Windows x64. Install [Git for Windows](https://git-scm.com/downloads/win), which Claude Code on Windows needs anyway for its Bash tool, and Bun. Build the same way from Git Bash; the binary is `dist/foreman.exe`. Everything else on this page works the same, with a few differences:
 
 - foreman keeps its state in `%USERPROFILE%\.foreman` and the skill in `%USERPROFILE%\.claude\skills\foreman\SKILL.md`. `FOREMAN_HOME` and `CODEX_HOME` still override them.
 - The daemon listens on a named pipe instead of a Unix socket; see [Configuration](configuration.md#foreman_home).
 - `--setup` commands run through `cmd.exe`, so `--setup "bun install"` works as is; write anything longer in `cmd` syntax.
 - The follow-up commands foreman prints for your agent, such as `FOREMAN_HOME=... foreman wait`, use `sh` syntax, which Claude Code's Bash tool (Git Bash) runs.
-- `foreman update` can't replace the running `foreman.exe`, so it prints the install command instead. Run `foreman daemon stop`, close any `foreman monitor`, then run that command from a new shell.
 - `foreman doctor` doesn't check home folder permissions; the folder inherits them from `%USERPROFILE%`.
 
 ## Sign in to a provider

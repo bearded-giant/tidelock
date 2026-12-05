@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. Keep this file under 
 
 ## Overview
 
-foreman 0.6.0 lets Claude Code delegate coding tasks to Codex or agy (Google's Antigravity CLI, serving Gemini models) in git worktrees and supervise them through a local daemon. The model a start names picks the provider. foreman drives `codex app-server` with the Codex CLI's ChatGPT login and `agy acp` (the Agent Client Protocol) with agy's own sign-in, both over JSON-RPC. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `foreman`; npm installs use `@steamfield/foreman`.
+foreman 0.6.0 lets Claude Code delegate coding tasks to Codex or agy (Google's Antigravity CLI, serving Gemini models) in git worktrees and supervise them through a local daemon. The model a start names picks the provider. foreman drives `codex app-server` with the Codex CLI's ChatGPT login and `agy acp` (the Agent Client Protocol) with agy's own sign-in, both over JSON-RPC. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `foreman`, built from source.
 
 The daemon owns turns, question deferral and late answers, budgets and repo hook enforcement. Mutation continuations wait on the named run; explicit `wait --all` supervises a repo group. `foreman monitor` is the human's live view and can act after confirmation; agents use `status --all`, `wait` and `events`. Agents learn the installed version through `foreman guide` and command `--help`; `foreman skill install` installs the thin entry point. Read [repo setup](README.md#one-time-repo-setup) before delegating into another repo and [architecture](docs/architecture.md) before changing supervision or storage.
 
@@ -26,10 +26,7 @@ Run these from the repo root. They are the only supported way to build, test, an
 | `bun run typecheck` | `tsc --noEmit` |
 | `bun run build` | Compile `dist/foreman` for this host |
 | `bun scripts/generate-skill.ts` | Regenerate the checked-in skill from `src/guide/skill.ts` |
-| `bun run build:npm` | Build the main and five platform npm packages under `dist/npm/` |
-| `bun run build --npm-host` | Build the main and host platform npm packages for packaging tests |
 | `bun run check` | lint, typecheck, test and e2e: the gate before a commit |
-| `bun run release <x.y.z>` | Prepare a release: bump every version reference and the lockfile (see Releasing) |
 | `bun run clean` | Remove `dist/`, `coverage/`, `logs/`, `.dev/` |
 | `stacks verify` | The scaffold's definition of done (every check above plus doc and hook checks) |
 
@@ -136,21 +133,6 @@ lefthook runs Biome on staged files at pre-commit (fixes are re-staged), `bun ru
 ## CI
 
 `.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. A `check` matrix runs frozen install, lint, typecheck, tests (coverage on Linux), then e2e on Linux, macOS and Windows under bash, uploading logs per OS on failure; the `ci-ok` job passes only when every leg did, and is the required check. Actions are pinned by commit SHA with the tag in a comment; Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for actions and bun dependencies, or resolve a new SHA with `git ls-remote --tags`.
-
-`.github/workflows/release.yml` runs on `v*` tags. The `verify` job checks the package version and that the tag is on `main`, then runs the full checks; `verify-windows` runs typecheck, tests and e2e on Windows. In parallel, `build` cross-compiles and packs all six packages into an artifact. The `publish` job then publishes the five platform packages before the main npm package with provenance. Only `publish` gets `id-token: write`. It runs one release at a time and authenticates through npm trusted publishing (OIDC).
-
-## Releasing
-
-Releases are tag-driven and the workflow publishes; agents never run `npm publish`. To cut `X.Y.Z` from a clean `main`:
-
-1. Run `node npm/release.cjs preflight`. If it names a package that has never been published (a new platform), stop and ask the user to publish it once by hand and configure its Trusted Publisher; the release workflow runs the same check and would fail.
-2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md` describing user-visible changes in prose bullets under Added, Changed or Fixed.
-3. `bun run release X.Y.Z` rewrites the version in `package.json` (and its five platform `optionalDependencies`), this file's overview, the `docs/architecture.md` title and `bun.lock`. It refuses uncommitted changes other than `CHANGELOG.md`, a branch other than `main`, an existing tag or a missing changelog section. It never commits or tags.
-4. `bun run check`, then `git add -A && git commit -m "chore(release): X.Y.Z"`.
-5. `git tag vX.Y.Z && git push origin main vX.Y.Z`. The pre-push hook takes a couple of minutes. The tag must equal the `package.json` version or the workflow stops.
-6. Watch it with `gh run watch <id> --exit-status` (find the id with `gh run list --workflow Release`), then confirm every package with `npm view @steamfield/foreman version`, repeated for `foreman-darwin-arm64`, `-darwin-x64`, `-linux-x64`, `-linux-arm64` and `-win32-x64`.
-
-If the publish job fails partway, fix the cause and rerun the failed job (`gh run rerun <id> --failed`): only `publish` runs again, with the same artifact. Every npm call has a timeout, and `npm view` retries registry 429/5xx, timeouts and network drops with jittered backoff (never auth errors or a 404, never `npm publish`), so a hiccup doesn't fail the job and a hang doesn't stall it. `npm/release.cjs` skips any version already on npm with the same integrity and fails on a mismatch, so a rerun never double-publishes. Never move or reuse a published version: bump the patch instead. Trusted publishing needs each of the six packages to list `steamfield/foreman` and `release.yml` as its Trusted Publisher on npmjs.com, with "Allow `npm publish`" ticked (without it npm answers the OIDC publish with a misleading 404); a new package must be published once by hand before it can be configured. The registry takes 3-5 minutes to show a new version, so the publish script waits for the platform packages before publishing the main one: expect a release run of 10-15 minutes. If the main package is still not visible when the wait ends, the run passes with a warning annotation; check `npm view @steamfield/foreman version` a few minutes later.
 
 ## Build workarounds
 

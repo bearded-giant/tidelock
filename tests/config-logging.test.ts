@@ -32,19 +32,6 @@ describe("real config and emitted logging", () => {
       expect(result).toEqual({ status: 0, stdout: `${Boolean(marker?.trim())}\n`, stderr: "" });
     },
   );
-  it.each([undefined, "", " \t ", "./npm/foreman.cjs"])(
-    "resolves launcher identity only from FOREMAN_LAUNCHER=%j",
-    async (launcher) => {
-      const result = await runCli(["--json"], {
-        env: { FOREMAN_LAUNCHER: launcher },
-        program: Effect.gen(function* () {
-          yield* (yield* Output).result((yield* AppConfig).launcher, "launcher");
-        }),
-      });
-      expect(result).toMatchObject({ status: 0, stderr: "" });
-      expect(JSON.parse(result.stdout)).toBe(launcher?.trim() ? resolve(launcher) : null);
-    },
-  );
   it("replaces an oversized CLI log record with a bounded omission record", async () => {
     const home = await tempDir();
     const log = join(home, "cli.jsonl");

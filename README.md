@@ -67,17 +67,19 @@ Without interactive stdin and stdout, with `--json`, or inside a Codex or agy de
 
 ## Install
 
-You need git, a repo with a commit and [Node 26 or newer](https://nodejs.org/en/download) for the npm launcher. Install Codex **0.171.0**, the version foreman's protocol is checked against, then sign in:
+You need git, a repo with a commit and Bun 1.4 or newer. Build foreman from this checkout, put it on `PATH`, then install Codex **0.171.0** (the version foreman's protocol is checked against) and sign in:
 
 ```sh
-npm i -g @steamfield/foreman
+bun install && bun run build
+mkdir -p "$HOME/.local/bin"
+cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/foreman.new" "$HOME/.local/bin/foreman"
 foreman skill install
 npm i -g @openai/codex@0.171.0
 codex login
 foreman doctor
 ```
 
-The package supplies a native binary for Windows x64 and for macOS and Linux on arm64 or x64. Keep optional dependencies enabled. You can also install with `bun add -g @steamfield/foreman` or run `npx @steamfield/foreman`.
+Copy to a new name and rename it into place, never overwrite the installed binary: on macOS that can get it killed (exit 137). Keep the directory on `PATH` in your shell's startup file.
 
 Read doctor's probes even when it exits 0. It checks config, each provider, hook trust and daemon state without starting a turn or starting or replacing the daemon. If a version-manager shim fails, set `CODEX_BIN` to the actual executable.
 
@@ -101,7 +103,7 @@ The binary installs its matching entry point for Claude Code:
 foreman skill install
 ```
 
-An identical installed file is unchanged; inspect a different copy before replacing it with `foreman skill install --force`. Other agents can read `foreman skill install --print` (or `npx @steamfield/foreman skill install --print`). Open Claude Code in the repo and ask: "Use the foreman skill to delegate this task to Codex, then review its work", or name a Gemini model for agy.
+An identical installed file is unchanged; inspect a different copy before replacing it with `foreman skill install --force`. Other agents can read `foreman skill install --print`. Open Claude Code in the repo and ask: "Use the foreman skill to delegate this task to Codex, then review its work", or name a Gemini model for agy.
 
 The [skill](skills/foreman/SKILL.md) requires `foreman guide` before the first command in a session. The guide ships the workflow and contract templates with the installed binary; `foreman <command> --help` owns arguments, flags, defaults, accepted states, exit codes and examples.
 
@@ -163,7 +165,6 @@ All commands accept `--json` and `--help`. Commands below follow `foreman`; angl
 | `wait <name>...` or `wait --all` | Wait for attention; accepts `--after <cursor>` and `--timeout <duration>` |
 | `doctor` | Inspect config, Codex and agy, hook trust, home permissions and daemon state |
 | `daemon` / `daemon stop` | Run in the foreground / stop when no runs or accepted answers need the daemon |
-| `update [--check]` | Install the latest release with the npm, bun or pnpm global install that installed this foreman; `--check` only reports. Other installs get instructions |
 
 `--worktree` and `--new-worktree` are mutually exclusive; `--from` and `--setup` require `--new-worktree`. A prepared worktree must be its git root, distinct from and inside the main checkout; when the main entry is a bare repository, any of its linked worktrees qualifies. With `package.json`, it needs `node_modules/` or `.pnp.cjs` unless you pass `--skip-deps-check`.
 
@@ -211,7 +212,6 @@ On `failed` or `lost`, read status, result, events and the worktree before conti
 | 8 | Run conflict, including unreadable or unsupported run data |
 | 9 | Invalid worktree or missing dependencies |
 | 10 | Repo hook trust not confirmed |
-| 11 | Update failed: the registry check or the install did not complete |
 | 130 | Interrupted CLI invocation |
 
 Failures leave stdout empty and report on stderr. With `--json`, the last stderr line is an error envelope.
@@ -240,7 +240,7 @@ Daemon diagnostics are in `logs/daemon.jsonl`, app-server stderr in `logs/app-se
 
 ## Upgrade
 
-Run `foreman update` for an npm, bun or pnpm global install; it checks the registry through npm and installs the exact latest version with the same package manager (`foreman update --check` only reports). For a source install, rebuild and replace the installed binary by copying to a new file in the same directory, then renaming it:
+Rebuild and replace the installed binary by copying to a new file in the same directory, then renaming it:
 
 ```sh
 bun install
@@ -284,12 +284,6 @@ Then run `foreman skill install`. To update the generated repository copy after 
 After building, `FOREMAN_SMOKE=1 bun run smoke` uses your real Codex login and plan in temporary repos, with low-effort turns and daemon cleanup. Without the flag it skips. Smoke is excluded from check, hooks and CI.
 
 Enable the question hold with `FOREMAN_SMOKE=1 FOREMAN_SMOKE_LONG=1 bun run smoke` (15-minute timeout, 16-minute hold), or use `FOREMAN_SMOKE_SHORT=1` instead of `FOREMAN_SMOKE_LONG=1` (one-minute timeout, two-minute hold). Its separate Bun config preserves the login. Typecheck with `bunx tsc --noEmit --project smoke/tsconfig.json`.
-
-### Releasing
-
-Write the `CHANGELOG.md` section for the new version, then run `bun run release X.Y.Z`. It bumps `package.json` (including the five platform `optionalDependencies`), the version mentioned in `AGENTS.md` and `docs/architecture.md`, and `bun.lock`. It prints the remaining steps to run `bun run check`, commit, and push `main` and a matching `vX.Y.Z` tag. The release workflow verifies the version and runs lint, typecheck, coverage and e2e while it builds all six packages. The publish job publishes the five platform packages before `@steamfield/foreman`, with npm provenance. Each package needs an npm Trusted Publisher for `steamfield/foreman` and `release.yml`. The full procedure and recovery notes are in [AGENTS.md](AGENTS.md#releasing).
-
-`bun run build:npm` builds six packages under `dist/npm/`. The `bun run build --npm-host` command builds the host platform package and the main package. Inspect each generated package with `npm publish --dry-run --access public` from its directory. The main package is `dist/npm/foreman`. Its manifest omits development dependencies and lifecycle scripts.
 
 ## License
 

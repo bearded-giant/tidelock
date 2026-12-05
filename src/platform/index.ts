@@ -58,11 +58,6 @@ export interface Platform {
     command: string,
     searchPath: string,
   ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path>;
-  /**
-   * The npm launcher script a package-manager shim at `file` runs, where the OS gets shims
-   * instead of symlinks (npm on Windows writes foreman.cmd next to node_modules), else undefined.
-   */
-  readonly shimTarget: (file: string) => string | undefined;
   /** How to spawn `command` with `args`; on Windows a .cmd or .bat shim runs through cmd.exe. */
   readonly resolveCommand: (
     command: string,
@@ -82,11 +77,6 @@ export interface Platform {
    * process holds open (a reader, a virus scanner, the search indexer) for a few moments.
    */
   readonly transientRenameFailures: ReadonlyArray<PlatformError.SystemErrorTag>;
-  /**
-   * Whether a package manager can replace foreman's binary while foreman runs. Windows refuses
-   * to overwrite or delete a running executable.
-   */
-  readonly replacesRunningExecutable: boolean;
   /** The editor and pager the monitor runs when VISUAL, EDITOR or PAGER is unset. */
   readonly defaultEditor: string;
   readonly defaultPager: string;

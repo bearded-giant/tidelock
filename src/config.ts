@@ -71,7 +71,6 @@ export class AppConfig extends Context.Service<
     agyBin: string;
     defaultModel: string | null;
     codexHome: string;
-    launcher: string | null;
     inDelegate: boolean;
     inheritedEnvironment: Readonly<Record<string, string | undefined>>;
   }
@@ -112,10 +111,6 @@ export class AppConfig extends Context.Service<
         const environmentCodexBin = yield* text("CODEX_BIN");
         const environmentAgyBin = yield* text("AGY_BIN");
         const codexHome = absolute(yield* text("CODEX_HOME", path.join(userHome ?? ".", ".codex")));
-        const launcherSetting = yield* read(
-          Config.schema(CodexBin, "FOREMAN_LAUNCHER").pipe(Config.withDefault("")),
-        ).pipe(Effect.orDie);
-        const launcher = launcherSetting === "" ? null : absolute(launcherSetting);
         const file = yield* Effect.cached(
           fs.readFileString(configFile).pipe(
             Effect.catch((error) =>
@@ -223,7 +218,6 @@ export class AppConfig extends Context.Service<
           agyBin,
           defaultModel,
           codexHome,
-          launcher,
           inDelegate:
             (yield* text("CODEX_DELEGATE")) !== "" || (yield* text("AGY_DELEGATE")) !== "",
           inheritedEnvironment: { ...env },
