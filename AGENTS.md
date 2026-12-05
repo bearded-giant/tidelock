@@ -58,7 +58,6 @@ e2e/             Bun tests against the compiled binary
 scripts/         build, dev and prepare scripts
 docs/            current architecture, historical RFC, area guidance, acceptance and harness notes
 biome-plugins/   Grit lint rules for the platform and schema boundaries
-site/           the landing page: a separate Astro project with its own AGENTS.md and toolchain
 ```
 
 argv flows `bin.ts` -> `main.ts` -> `cli.ts` -> `commands/*` -> `core/*` -> daemon client. The daemon dispatches to the supervisor, which owns the provider connections and persisted runs. Results go through Output to stdout; diagnostics use stderr and the log file.

@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://foreman.steamfield.io/sitemap-index.xml

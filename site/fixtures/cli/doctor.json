@@ -1,5 +1,0 @@
-{
-  "command": "foreman doctor",
-  "output": "foreman 0.4.1 (darwin, compiled: true)\nforeman on PATH is this binary: true\nCodex executable: codex\nConfig: ok\nConfig file: ~/.foreman/config.json\nHome: ~/.foreman\nHome permissions: ok\nCodex: 0.171.0\nProtocol matches: true\nLogged in: true\nRepo hooks:\n  pre_tool_use:0:0  trusted\n  pre_tool_use:1:0  trusted\n  pre_tool_use:1:1  trusted\n  post_compact:0:0  trusted\n  foreman start will accept runs here (hook trust).\nagy: 1.5.14 (agy)\n  Signed in: true\n  Protocol matches: true\n  Repo hooks: accepted\n  Models: 23\nDaemon: not running (normal before first use: the first run command, such as `foreman status`, starts it)\n",
-  "exitCode": 0
-}
