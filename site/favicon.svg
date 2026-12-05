@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="32" height="32" fill="none">
+  <rect x="4" y="4" width="92" height="92" rx="22" fill="#0E1117" />
+  <defs>
+    <mask id="tl-fav-mask">
+      <rect x="0" y="0" width="100" height="100" fill="white" />
+      <circle cx="71.2" cy="31.3" r="22.5" fill="black" />
+    </mask>
+  </defs>
+  <g transform="translate(14 14) scale(0.72)">
+    <circle cx="43.2" cy="54.3" r="29" fill="#E38354" mask="url(#tl-fav-mask)" />
+    <circle cx="71.2" cy="31.3" r="14.5" fill="#5C9BFF" />
+  </g>
+</svg>

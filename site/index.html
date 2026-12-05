@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tidelock · Claude Opus to Gemini 4 via Antigravity</title>
+    <meta name="description" content="Hand coding tasks from Claude Code to Gemini 4 Neon, Carbon, or Hydrogen through Antigravity, each in its own git worktree, and supervise them while they work." />
+    <meta property="og:title" content="tidelock · Claude Opus to Gemini 4 via Antigravity" />
+    <meta property="og:description" content="Hand coding tasks from Claude Code to Gemini 4 Neon, Carbon, or Hydrogen through Antigravity, each in its own git worktree, and supervise them while they work." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tidelock.beardedgiant.tools" />
+    <meta property="og:image" content="https://tidelock.beardedgiant.tools/assets/tidelock-social-card.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0B0D11;
+        --surface: #11151D;
+        --surface-2: #0E1118;
+        --border: #1E2432;
+        --text: #F4F6FA;
+        --muted: #939DB2;
+        --subtle: #697389;
+        --claude: #E38354;
+        --gemini: #5C9BFF;
+        --accent: #4F8BFF;
+        --accent-hover: #3D79EE;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.6;
+      }
+      h1, h2, h3, .font-display {
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        margin: 0;
+      }
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      a { color: inherit; text-decoration: none; }
+      .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+      /* Header */
+      header {
+        position: sticky; top: 0; z-index: 30;
+        border-bottom: 1px solid var(--border);
+        background: rgba(11, 13, 17, 0.92);
+        backdrop-filter: blur(8px);
+      }
+      .nav-inner {
+        height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 32px;
+      }
+      .brand { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+      nav { display: flex; align-items: center; gap: 28px; font-size: 14px; font-weight: 500; color: var(--muted); }
+      nav a { white-space: nowrap; transition: color 150ms ease; }
+      nav a:hover { color: var(--text); }
+      .btn-primary {
+        display: inline-flex; align-items: center; gap: 8px;
+        background: var(--accent); color: #fff;
+        padding: 9px 16px; border-radius: 8px;
+        font-size: 13px; font-weight: 500; border: 0; cursor: pointer;
+        white-space: nowrap; transition: background 150ms ease;
+      }
+      .btn-primary:hover { background: var(--accent-hover); }
+      .btn-ghost {
+        display: inline-flex; align-items: center; gap: 8px;
+        color: var(--muted); font-size: 14px; font-weight: 500;
+        padding: 9px 4px; transition: color 150ms ease;
+      }
+      .btn-ghost:hover { color: var(--text); }
+
+      /* Hero */
+      .hero { padding: 80px 0 88px; border-bottom: 1px solid var(--border); }
+      .hero-grid {
+        display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        gap: 56px; align-items: stretch;
+      }
+      .kicker {
+        font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      }
+      .hero h1 {
+        margin-top: 18px;
+        font-size: clamp(2.4rem, 4.3vw, 3.75rem);
+        line-height: 1.06; letter-spacing: -0.03em; font-weight: 600;
+        text-wrap: balance; max-width: 14ch;
+      }
+      .hero-lead {
+        margin-top: 22px; font-size: 16px; color: var(--muted); max-width: 54ch;
+      }
+      .hero-actions { margin-top: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+      .hero-meta {
+        margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border);
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+      }
+      .hero-meta dt { font-size: 12px; color: var(--subtle); }
+      .hero-meta dd { margin: 4px 0 0; font-size: 13px; color: var(--text); font-weight: 500; }
+
+      /* Stage Card */
+      .stage-panel {
+        border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2);
+        display: flex; flex-direction: column; overflow: hidden;
+      }
+      .stage-visual {
+        padding: 40px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        border-bottom: 1px solid var(--border); background: #0C1017; flex: 1;
+      }
+      .stage-caption { margin-top: 20px; font-size: 12px; color: var(--subtle); text-align: center; }
+      .stage-term { padding: 20px 24px; font-size: 12.5px; background: #090B10; }
+      .term-line { color: #CBD1DE; }
+      .term-claude { color: var(--claude); }
+      .term-gemini { color: var(--gemini); }
+      .term-dim { color: var(--subtle); }
+      .term-out { margin-top: 12px; padding-top: 12px; border-top: 1px solid #181D29; display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+
+      /* Sections */
+      section.block { padding: 84px 0; border-bottom: 1px solid var(--border); }
+      .section-kicker { font-size: 13px; color: var(--muted); }
+      .section-title {
+        margin-top: 10px; font-size: clamp(1.75rem, 2.8vw, 2.35rem);
+        letter-spacing: -0.025em; font-weight: 600; text-wrap: balance;
+      }
+      .section-sub { margin-top: 12px; color: var(--muted); max-width: 60ch; font-size: 15px; }
+
+      /* Asymmetric Bento */
+      .bento { margin-top: 40px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; }
+      .card {
+        border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+        padding: 28px; display: flex; flex-direction: column; justify-content: space-between;
+      }
+      .span-7 { grid-column: span 7; }
+      .span-5 { grid-column: span 5; }
+      .card h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+      .card p { margin: 10px 0 0; font-size: 14.5px; color: var(--muted); }
+      .diagram {
+        margin-top: 22px; padding: 14px 16px; border-radius: 8px; background: #0A0D13; border: 1px solid #1A202E;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px;
+      }
+
+      /* Architecture Strip */
+      .steps { margin-top: 40px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+      .step { border-top: 1px solid var(--border); padding-top: 20px; }
+      .step-num { font-size: 12px; color: var(--gemini); }
+      .step h3 { margin-top: 8px; font-size: 16px; font-weight: 600; }
+      .step p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+
+      /* Install */
+      .install-grid { margin-top: 36px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; }
+      .tabs { display: inline-flex; gap: 4px; background: #131720; padding: 4px; border-radius: 8px; }
+      .tab-btn {
+        border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500;
+        padding: 7px 12px; border-radius: 6px; cursor: pointer; font-family: inherit;
+      }
+      .tab-btn.active { background: #232A3A; color: var(--text); }
+      .code-box {
+        margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; background: #080A0F;
+        padding: 18px 20px; position: relative;
+      }
+      .code-box pre { margin: 0; overflow-x: auto; font-size: 13px; line-height: 1.7; color: #DCE2EE; }
+      .copy-btn {
+        position: absolute; top: 12px; right: 12px;
+        border: 1px solid #262E40; background: #141925; color: #CBD1DE;
+        border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+      }
+      .copy-btn:hover { color: #fff; border-color: #3B465F; }
+
+      /* Footer */
+      footer { padding: 40px 0; font-size: 13px; color: var(--subtle); }
+      .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+      .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+      .footer-links a:hover { color: var(--text); }
+
+      @media (max-width: 920px) {
+        .hero-grid, .install-grid, .steps { grid-template-columns: minmax(0, 1fr); }
+        .span-7, .span-5 { grid-column: span 12; }
+        nav { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav-inner">
+        <a href="#top" class="brand font-display">tidelock</a>
+        <nav aria-label="Primary navigation">
+          <a href="#features">Features</a>
+          <a href="#architecture">How It Works</a>
+          <a href="#install">Install</a>
+        </nav>
+        <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer" class="btn-primary">View on GitHub</a>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="kicker">
+              <span>Claude Code orchestrates</span>
+              <span aria-hidden="true">·</span>
+              <span>Antigravity delegates</span>
+              <span aria-hidden="true">·</span>
+              <span>Gemini 4 (Neon · Carbon · Hydrogen)</span>
+            </div>
+            <h1>Keep Gemini 4 locked to Claude Code.</h1>
+            <p class="hero-lead">
+              A tidally locked moon always faces its planet. tidelock hands coding tasks from Claude
+              Code to Gemini 4 through agy, Google's Antigravity CLI, and gives each task its own git
+              worktree. The delegate keeps facing Claude while it works: it asks questions, takes
+              steers, and ends with a hand-off Claude reviews and lands. It runs on your agy sign-in,
+              so there's no API key to manage.
+            </p>
+            <div class="hero-actions">
+              <a href="#install" class="btn-primary">Install tidelock</a>
+              <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer" class="btn-ghost">Explore bearded-giant/tidelock →</a>
+            </div>
+            <dl class="hero-meta">
+              <div>
+                <dt>Orchestrator</dt>
+                <dd>Claude Code</dd>
+              </div>
+              <div>
+                <dt>Delegate</dt>
+                <dd>agy (Antigravity CLI)</dd>
+              </div>
+              <div>
+                <dt>Gemini 4 models</dt>
+                <dd>Neon · Carbon · Hydrogen</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="stage-panel">
+            <div class="stage-visual">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="144" height="144" fill="none" role="img" aria-label="tidelock logo: a moon eclipsing its planet">
+                <defs>
+                  <mask id="hero-eclipse-mask">
+                    <rect x="0" y="0" width="100" height="100" fill="white" />
+                    <circle cx="71.2" cy="31.3" r="22.5" fill="black" />
+                  </mask>
+                </defs>
+                <circle cx="43.2" cy="54.3" r="29" fill="#E38354" mask="url(#hero-eclipse-mask)" />
+                <circle cx="71.2" cy="31.3" r="14.5" fill="#5C9BFF" />
+              </svg>
+              <div class="stage-caption mono">Claude Code (planet) ⇄ tidelock ⇄ agy ⇄ Gemini 4 (moon)</div>
+            </div>
+            <div class="stage-term mono">
+              <div class="term-line"><span class="term-claude">~</span> $ tidelock start fix-auth --new-worktree --write --model gemini-4-neon --contract contract.md</div>
+              <div class="term-out">
+                <div><span class="term-dim">worktree</span>  .claude/worktrees/fix-auth · branch tidelock/fix-auth</div>
+                <div><span class="term-dim">waiting</span>   <span class="term-gemini">gemini-4-neon</span> asked q1 · Claude answers or defers</div>
+                <div><span class="term-dim">idle</span>      hand-off ready · Claude reviews the diff, runs checks, lands it</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="block">
+        <div class="container">
+          <div class="section-kicker">Capabilities</div>
+          <h2 class="section-title">Built for one agent driving another</h2>
+          <p class="section-sub">
+            Claude Code stays in charge of the work. Gemini 4 does the coding in an isolated
+            worktree, and tidelock keeps the two talking until the task is done.
+          </p>
+
+          <div class="bento">
+            <article class="card span-7">
+              <div>
+                <h3>01. Claude stays the orchestrator</h3>
+                <p>
+                  Claude writes the contract, answers or defers the delegate's questions, reviews the
+                  diff, runs the repo's checks and lands the work. tidelock never commits or merges
+                  anything. A local daemon owns each turn, so the delegate keeps working after the
+                  command that started it exits.
+                </p>
+              </div>
+              <div class="diagram mono">
+                <span class="term-claude">Claude Code</span>
+                <span class="term-dim">⇄</span>
+                <span>tidelock daemon</span>
+                <span class="term-dim">⇄</span>
+                <span class="term-gemini">agy acp · Gemini 4</span>
+              </div>
+            </article>
+
+            <article class="card span-5">
+              <div>
+                <h3>02. Pick the Gemini 4 model per task</h3>
+                <p>
+                  Neon is the default. Pass <span class="mono">--model gemini-4-carbon</span> or
+                  <span class="mono">gemini-4-hydrogen</span>, and <span class="mono">--effort</span>
+                  for the reasoning level. <span class="mono">tidelock models</span> lists what your
+                  agy sign-in offers.
+                </p>
+              </div>
+            </article>
+
+            <article class="card span-5">
+              <div>
+                <h3>03. Questions, steers and budgets</h3>
+                <p>
+                  The delegate asks through an <span class="mono">ask_orchestrator</span> tool and the
+                  run waits for Claude. An unanswered question defers itself after 100 seconds.
+                  <span class="mono">steer</span> changes a running turn, and every turn gets a budget
+                  that ends in a read-only hand-off.
+                </p>
+              </div>
+            </article>
+
+            <article class="card span-7">
+              <div>
+                <h3>04. Worktrees in, JSON out</h3>
+                <p>
+                  <span class="mono">--new-worktree</span> creates a fresh worktree and branch per run,
+                  in plain checkouts and bare-repo layouts alike, and
+                  <span class="mono">archive</span> removes them once they're clean and merged. Every
+                  command prints JSON with <span class="mono">--json</span>, and
+                  <span class="mono">tidelock monitor</span> is the live view for humans.
+                </p>
+              </div>
+              <div class="diagram mono">
+                <span class="term-dim">tidelock status --all --json</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="block">
+        <div class="container">
+          <div class="section-kicker">Architecture</div>
+          <h2 class="section-title">How the harness stays in lock</h2>
+          <div class="steps">
+            <div class="step">
+              <div class="step-num mono">01</div>
+              <h3>Claude writes the contract</h3>
+              <p>A Markdown contract names the goal, what to read first, a <span class="mono">- May change:</span> scope line, the checks to run and the hand-off Claude expects. <span class="mono">tidelock guide contract</span> prints a template.</p>
+            </div>
+            <div class="step">
+              <div class="step-num mono">02</div>
+              <h3>agy works in its own worktree</h3>
+              <p><span class="mono">tidelock start</span> creates the worktree, runs an optional <span class="mono">--setup</span> command and hands the contract to agy over the Agent Client Protocol, with your agy sign-in.</p>
+            </div>
+            <div class="step">
+              <div class="step-num mono">03</div>
+              <h3>Claude reviews and lands</h3>
+              <p><span class="mono">tidelock wait</span> wakes Claude on a question or a finished turn. Claude answers, steers or reads the hand-off with <span class="mono">tidelock result</span>, reviews the diff, runs the checks and commits.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="install" class="block">
+        <div class="container">
+          <div class="section-kicker">Get Started</div>
+          <h2 class="section-title">Build it from source</h2>
+          <p class="section-sub">Runs on macOS and Linux. You need Bun 1.4.2, git, and agy signed in with a Google account.</p>
+
+          <div class="install-grid">
+            <div>
+              <div class="tabs" role="tablist">
+                <button class="tab-btn active" type="button" data-tab="clone">From GitHub</button>
+                <button class="tab-btn" type="button" data-tab="skill">Claude Code skill</button>
+              </div>
+              <div class="code-box">
+                <button class="copy-btn" type="button" id="copy-install">Copy</button>
+                <pre class="mono" id="install-code">git clone https://github.com/bearded-giant/tidelock.git
+cd tidelock
+bun install --frozen-lockfile
+bun run build
+mkdir -p ~/.local/bin
+cp dist/tidelock ~/.local/bin/tidelock.tmp
+mv -f ~/.local/bin/tidelock.tmp ~/.local/bin/tidelock
+agy            # once, to sign in
+tidelock doctor</pre>
+              </div>
+            </div>
+
+            <div>
+              <div class="section-kicker" style="padding: 9px 0 6px;">First delegation</div>
+              <div class="code-box" style="margin-top: 6px;">
+                <button class="copy-btn" type="button" id="copy-usage">Copy</button>
+                <pre class="mono" id="usage-code"># Write a contract from the template
+tidelock guide contract &gt; contract.md
+
+# Hand it to Gemini 4 Neon in a fresh worktree
+tidelock start fix-auth --new-worktree --write --model gemini-4-neon --contract contract.md
+
+# Block until it needs you, then follow the printed next: command
+tidelock wait fix-auth
+tidelock answer fix-auth q1 "keep the old token format readable"
+tidelock result fix-auth
+tidelock archive fix-auth</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <span class="brand font-display" style="color: var(--text);">tidelock</span>
+        <div class="footer-links">
+          <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="#features">Features</a>
+          <a href="#architecture">How It Works</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/steamfield/foreman" target="_blank" rel="noopener noreferrer">Based on foreman</a>
+          <span class="mono">tidelock.beardedgiant.tools</span>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const snippets = {
+        clone: document.getElementById('install-code').textContent,
+        skill: '# Teach Claude Code the delegation workflow\ntidelock skill install\ntidelock guide'
+      };
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById('install-code').textContent = snippets[btn.dataset.tab];
+        });
+      });
+      function wireCopy(btnId, preId) {
+        const btn = document.getElementById(btnId);
+        btn.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(document.getElementById(preId).textContent);
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+        });
+      }
+      wireCopy('copy-install', 'install-code');
+      wireCopy('copy-usage', 'usage-code');
+    </script>
+  </body>
+</html>
