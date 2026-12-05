@@ -181,6 +181,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and agy ex
     }
     expect(await run(["wait", "--all", "--timeout", "0ms"])).toMatchObject({ _tag: "Waited" });
   };
+  let finished = false;
   try {
     // Start one daemon before racing clients, then exercise three simultaneous starts.
     await run(["status"]);
@@ -237,11 +238,17 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and agy ex
       await run(["wait", "--all", "--timeout", "1s"]);
       await consistent();
     }
+    finished = true;
   } finally {
     await captureLockOwner();
     await captureFakePids();
     try {
-      await execute(bun, [entry, "daemon", "stop"], { cwd: repo, env, timeout: 5000 });
+      // A failed body leaves runs active, so its stop refusal must not hide the real failure.
+      await execute(bun, [entry, "daemon", "stop"], { cwd: repo, env, timeout: 5000 }).catch(
+        (error: unknown) => {
+          if (finished) throw error;
+        },
+      );
     } finally {
       for (const pid of pids) if (alive(pid)) process.kill(pid, "SIGKILL");
       await Promise.all([...pids].map(exited));
