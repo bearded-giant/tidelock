@@ -31,7 +31,7 @@ async function main(args: string[]) {
   Schema.decodeUnknownSync(PackageInfo)(JSON.parse(await readFile("package.json", "utf8")));
   await mkdir("dist", { recursive: true });
   const build = await buildIdentity(process.cwd(), Bun.version);
-  await compile("dist/foreman", build);
+  await compile("dist/tidelock", build);
 }
 
 if (import.meta.main) await main(process.argv.slice(2));

@@ -12,7 +12,7 @@ import { defaults, now } from "./helpers/monitor";
 
 const row: HistoryView["rows"][number] = {
   name: "fix-hooks",
-  repo: "foreman",
+  repo: "tidelock",
   task: "Repair hooks",
   outcome: "idle",
   tone: "done",
@@ -79,7 +79,7 @@ it.each([100, 140])(
     ]);
     for (const value of [
       "fix-hooks",
-      "foreman",
+      "tidelock",
       "idle",
       "2h ago",
       "12m",

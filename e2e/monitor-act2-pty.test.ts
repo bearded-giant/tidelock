@@ -79,7 +79,7 @@ function monitor(repo: string, env: Record<string, string>) {
       // Ink paints incremental updates; resizing obtains a fresh, complete visible frame.
       const wider = output.length;
       terminal.resize(101, 30);
-      await waitFor("foreman", wider);
+      await waitFor("tidelock", wider);
       const restored = output.length;
       terminal.resize(100, 30);
       await waitFor(text, restored);
@@ -102,7 +102,7 @@ function monitor(repo: string, env: Record<string, string>) {
 }
 
 // Every prompt (the start, a steer merged into its turn, a follow-up) holds its turn open until
-// foreman cancels it, so s is eligible and the session accepts the interrupted turn's follow-up.
+// tidelock cancels it, so s is eligible and the session accepts the interrupted turn's follow-up.
 const openTurns = (): AcpScenario => ({ rules: [{ ...held([]), repeat: true }] });
 
 const PromptParams = Schema.Struct({
@@ -122,7 +122,7 @@ async function runningRun(
   const repo = join(root, "repo");
   const env = {
     HOME: root,
-    FOREMAN_HOME: join(root, "d"),
+    TIDELOCK_HOME: join(root, "d"),
     ...acpEnvironment(root, join(root, "scenario.json")),
     PATH: `${root}:/usr/bin:/bin`,
     LOG_LEVEL: "none",
@@ -263,7 +263,7 @@ test("compiled monitor steers, interrupts with attribution, then follows up on t
       _tag: "Digests",
       digests: [{ name: "unit", state: "interrupted", turn: 1, interruptedBy: "monitor" }],
     });
-    expect(await run(["status", "unit"])).toContain("from foreman monitor");
+    expect(await run(["status", "unit"])).toContain("from tidelock monitor");
     expect(await requests(Method.cancel)).toHaveLength(1);
 
     // Wait for the monitor's feed as well as CLI status before opening follow-up.

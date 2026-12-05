@@ -128,7 +128,7 @@ describe("daemon ownership regressions", () => {
             .exists(path)
             .pipe(
               Effect.tap((exists) =>
-                path === join(dataDir, "foreman.sock") && !exists
+                path === join(dataDir, "tidelock.sock") && !exists
                   ? Deferred.succeed(checked, undefined)
                   : Effect.void,
               ),
@@ -217,7 +217,7 @@ describe("daemon ownership regressions", () => {
       };
       const env = {
         HOME: root,
-        FOREMAN_HOME: dataDir,
+        TIDELOCK_HOME: dataDir,
         PATH: process.env.PATH ?? "",
         ...acpEnvironment(root, join(root, "scenario.json")),
       };

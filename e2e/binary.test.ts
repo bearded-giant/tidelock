@@ -57,7 +57,7 @@ test("monitor prints the cross-repo snapshot without a TTY and help stays indepe
       cwd: root,
       env: {
         HOME: root,
-        FOREMAN_HOME: join(root, "d"),
+        TIDELOCK_HOME: join(root, "d"),
         LOG_LEVEL: "none",
         DEV: "true",
         NO_COLOR: "1",
@@ -133,17 +133,17 @@ const pong = async (dataDir: string) => {
   });
 };
 
-test("starts the daemon in the same home directory when FOREMAN_HOME is relative", async () => {
+test("starts the daemon in the same home directory when TIDELOCK_HOME is relative", async () => {
   const root = await mkdtemp(join(testTempRoot(), "fm-relative-"));
   const env = {
     HOME: root,
-    FOREMAN_HOME: "data",
+    TIDELOCK_HOME: "data",
     LOG_LEVEL: "none",
   };
   const run = async (dataDir: string, args: string[]) => {
     const child = Bun.spawn([binary, ...args], {
       cwd: root,
-      env: { ...env, FOREMAN_HOME: dataDir },
+      env: { ...env, TIDELOCK_HOME: dataDir },
       stdout: "pipe",
       stderr: "pipe",
       timeout: 15_000,
@@ -171,9 +171,9 @@ test("starts the daemon in the same home directory when FOREMAN_HOME is relative
   }
 }, 20_000);
 
-test("keeps a complete run under ~/.foreman with only HOME configured", async () => {
+test("keeps a complete run under ~/.tidelock with only HOME configured", async () => {
   const root = await mkdtemp(join(testTempRoot(), "fm-home-"));
-  const home = join(root, ".foreman");
+  const home = join(root, ".tidelock");
   const repo = join(root, "repo");
   const worktree = join(repo, "work");
   await mkdir(repo);
@@ -243,10 +243,10 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     expect((await readdir(home)).sort()).toEqual([
       "daemon.guard.sqlite",
       "daemon.lock",
-      "foreman.sock",
       "logs",
       "providers",
       "runs",
+      "tidelock.sock",
     ]);
     const doctor = Schema.decodeUnknownSync(DoctorResult)(
       JSON.parse(await run(["doctor", "--json"])),
@@ -278,8 +278,8 @@ test("merge wiring: CLI and daemon share a relative log override from the caller
       cwd: root,
       env: {
         HOME: root,
-        FOREMAN_HOME: dataDir,
-        FOREMAN_LOG_FILE: "logs/shared.jsonl",
+        TIDELOCK_HOME: dataDir,
+        TIDELOCK_LOG_FILE: "logs/shared.jsonl",
         LOG_LEVEL: "debug",
       },
       stdout: "pipe",
@@ -336,7 +336,7 @@ test("compiled identities survive identical rebuilds and replace idle daemons af
   const root = await mkdtemp(join(testTempRoot(), "fm-b-"));
   const env = {
     HOME: root,
-    FOREMAN_HOME: join(root, "d"),
+    TIDELOCK_HOME: join(root, "d"),
     LOG_LEVEL: "none",
   };
   const { project, rebuild } = await buildCopy(root);
@@ -359,33 +359,33 @@ test("compiled identities survive identical rebuilds and replace idle daemons af
   try {
     compiled = await rebuild();
     expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-    const first = await pong(env.FOREMAN_HOME);
+    const first = await pong(env.TIDELOCK_HOME);
     expect(first.build).toMatch(/^[a-f0-9]{64}$/);
     compiled = await rebuild();
     expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-    expect(await pong(env.FOREMAN_HOME)).toEqual(first);
+    expect(await pong(env.TIDELOCK_HOME)).toEqual(first);
     const source = join(project, "src/bin.ts");
     await writeFile(source, `${await readFile(source, "utf8")}\n// Changed build input.\n`);
     compiled = await rebuild();
     expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-    const second = await pong(env.FOREMAN_HOME);
+    const second = await pong(env.TIDELOCK_HOME);
     expect(second.pid).not.toBe(first.pid);
     expect(second.build).not.toBe(first.build);
     await waitForExit(first.pid);
     expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-    const dev = await pong(env.FOREMAN_HOME);
+    const dev = await pong(env.TIDELOCK_HOME);
     expect(dev.build).toBe(`dev-${second.build}`);
     await waitForExit(second.pid);
     expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-    expect(await pong(env.FOREMAN_HOME)).toEqual(dev);
+    expect(await pong(env.TIDELOCK_HOME)).toEqual(dev);
     await writeFile(source, `${await readFile(source, "utf8")}\n// Changed dev input.\n`);
     expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-    const editedDev = await pong(env.FOREMAN_HOME);
+    const editedDev = await pong(env.TIDELOCK_HOME);
     expect(editedDev.pid).not.toBe(dev.pid);
     expect(editedDev.build).not.toBe(dev.build);
     await waitForExit(dev.pid);
   } finally {
-    const stopped = await pong(env.FOREMAN_HOME);
+    const stopped = await pong(env.TIDELOCK_HOME);
     expect((await run(["daemon", "stop"])).status).toBe(0);
     await waitForExit(stopped.pid);
     await rm(root, { recursive: true, force: true });
@@ -400,16 +400,16 @@ test.each(["compiled", "path", "development"])(
     const worktree = join(repo, "work");
     const buildDir = join(root, "build path's");
     await mkdir(buildDir);
-    const executable = join(buildDir, "foreman");
+    const executable = join(buildDir, "tidelock");
     await copyFile(binary, executable);
-    if (mode === "path") await symlink(executable, join(root, "foreman"));
+    if (mode === "path") await symlink(executable, join(root, "tidelock"));
     // `bun run dev` resolves bun on PATH without consulting a user's version manager.
     await linkRuntime(root, "bun");
     const env = {
       HOME: root,
       PATH: `${root}:/usr/bin:/bin`,
       ...acpEnvironment(root, join(root, "scenario.json")),
-      FOREMAN_HOME: mode === "development" ? "" : join(root, "home path's"),
+      TIDELOCK_HOME: mode === "development" ? "" : join(root, "home path's"),
       LOG_LEVEL: "none",
     };
     await mkdir(repo);
@@ -448,16 +448,16 @@ test.each(["compiled", "path", "development"])(
       invoke([
         ...(mode === "development"
           ? [process.execPath, "run", "--silent", "dev"]
-          : [mode === "path" ? "foreman" : executable]),
+          : [mode === "path" ? "tidelock" : executable]),
         ...args,
       ]);
     const runPrinted = async (command: string) => {
-      const previous = env.FOREMAN_HOME;
-      env.FOREMAN_HOME = join(root, "wrong-home");
+      const previous = env.TIDELOCK_HOME;
+      env.TIDELOCK_HOME = join(root, "wrong-home");
       try {
         return await invoke(["/bin/sh", "-c", command], worktree);
       } finally {
-        env.FOREMAN_HOME = previous;
+        env.TIDELOCK_HOME = previous;
       }
     };
     const next = (stdout: string) => {
@@ -469,7 +469,7 @@ test.each(["compiled", "path", "development"])(
       if (mode === "development") {
         const developmentHome = join(await realpath(repo), ".dev", "home");
         for (const override of ["", " \t "]) {
-          env.FOREMAN_HOME = override;
+          env.TIDELOCK_HOME = override;
           const diagnostic = await run(["doctor", "--json"]);
           expect(diagnostic).toMatchObject({ status: 0, stderr: "" });
           expect(
@@ -479,7 +479,7 @@ test.each(["compiled", "path", "development"])(
             configFile: join(developmentHome, "config.json"),
           });
         }
-        env.FOREMAN_HOME = "";
+        env.TIDELOCK_HOME = "";
       }
       const started = await run(["start", "unit", "--worktree", worktree, "--contract", contract]);
       expect(started).toMatchObject({ status: 0, stderr: "" });
@@ -498,7 +498,7 @@ test.each(["compiled", "path", "development"])(
       ]);
       let upgrade: { busy: Extract<DaemonResult, { _tag: "Pong" }>; binary: string } | undefined;
       if (mode === "compiled") {
-        const busy = await pong(env.FOREMAN_HOME);
+        const busy = await pong(env.TIDELOCK_HOME);
         const { project, rebuild } = await buildCopy(root);
         const source = join(project, "src/bin.ts");
         await writeFile(source, `${await readFile(source, "utf8")}\n// Busy upgrade build.\n`);
@@ -515,7 +515,7 @@ test.each(["compiled", "path", "development"])(
           _tag: "Digests",
           digests: [{ name: "unit", state: "waiting" }],
         });
-        expect(await pong(env.FOREMAN_HOME)).toEqual(busy);
+        expect(await pong(env.TIDELOCK_HOME)).toEqual(busy);
         upgrade = { busy, binary: upgraded };
       }
       const status = await run(["status"]);
@@ -558,11 +558,11 @@ test.each(["compiled", "path", "development"])(
         stderr: "",
       });
       if (upgrade !== undefined) {
-        const replacement = join(buildDir, "foreman.next");
+        const replacement = join(buildDir, "tidelock.next");
         await copyFile(upgrade.binary, replacement);
         await rename(replacement, executable);
         expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-        const replaced = await pong(env.FOREMAN_HOME);
+        const replaced = await pong(env.TIDELOCK_HOME);
         expect(replaced.pid).not.toBe(upgrade.busy.pid);
         expect(replaced.build).not.toBe(upgrade.busy.build);
         await waitForExit(upgrade.busy.pid);
@@ -618,7 +618,7 @@ test("one question delegation takes exactly two calls using printed attention", 
     HOME: root,
     PATH: `${root}:/usr/bin:/bin`,
     ...acpEnvironment(root, join(root, "scenario.json")),
-    FOREMAN_HOME: join(root, "d"),
+    TIDELOCK_HOME: join(root, "d"),
     LOG_LEVEL: "none",
   };
   await mkdir(repo);
@@ -685,9 +685,9 @@ test("one question delegation takes exactly two calls using printed attention", 
 
 test("compiled output, config precedence, log records, errors, and no dotenv autoload", async () => {
   const home = await mkdtemp(join(tmpdir(), "cli-binary-"));
-  const prefix = "FOREMAN";
+  const prefix = "TIDELOCK";
   try {
-    const config = join(home, ".foreman");
+    const config = join(home, ".tidelock");
     const log = join(home, "cli.jsonl");
     const emptyPath = join(home, "empty-bin");
     await mkdir(emptyPath);
@@ -721,7 +721,7 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
     const result = await run(["doctor", "--json"]);
     expect(result.status).toBe(0);
     expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout))).toMatchObject({
-      name: "foreman",
+      name: "tidelock",
       version: metadata.version ?? "dev",
       compiled: true,
       configError: null,
@@ -772,7 +772,7 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       expect(output.status).toBe(0);
       expect(output.stderr).toBe("");
       expect(output.stdout).toContain(
-        args[0] === "--version" ? (metadata.version ?? "dev") : "foreman",
+        args[0] === "--version" ? (metadata.version ?? "dev") : "tidelock",
       );
       if (args[0] === "--help") {
         for (const command of [

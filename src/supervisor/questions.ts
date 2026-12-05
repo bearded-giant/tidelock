@@ -47,7 +47,7 @@ export const makeQuestions = Effect.fn("supervisor.questions")(function* (regist
     const question = lines.find((line) => line._tag === "Asked" && line.id === id);
     if (question?._tag !== "Asked")
       return yield* new RunNotFound({
-        detail: `No question ${id} in run ${run.record.name}; run foreman status ${run.record.name} to see its questions.`,
+        detail: `No question ${id} in run ${run.record.name}; run tidelock status ${run.record.name} to see its questions.`,
       });
     const pending = Store.pendingQuestions(lines);
     const open = pending.some((question) => question.id === id);
@@ -113,7 +113,7 @@ export const makeQuestions = Effect.fn("supervisor.questions")(function* (regist
     const lines = yield* Store.readQuestions(run.dir);
     if (!lines.some((line) => line._tag === "Asked" && line.id === id))
       return yield* new RunNotFound({
-        detail: `No question ${id} in run ${run.record.name}; run foreman status ${run.record.name} to see its questions.`,
+        detail: `No question ${id} in run ${run.record.name}; run tidelock status ${run.record.name} to see its questions.`,
       });
     const held = run.calls.get(id);
     if (
@@ -122,7 +122,7 @@ export const makeQuestions = Effect.fn("supervisor.questions")(function* (regist
       !Store.pendingQuestions(lines).some((q) => q.id === id)
     )
       return yield* new RunConflict({
-        detail: `${id} in run ${run.record.name} is no longer pending; run foreman status ${run.record.name} before retrying.`,
+        detail: `${id} in run ${run.record.name} is no longer pending; run tidelock status ${run.record.name} before retrying.`,
       });
     const delivered = yield* Effect.gen(function* () {
       const sent = yield* held.call.respond(text).pipe(
@@ -155,7 +155,7 @@ export const makeQuestions = Effect.fn("supervisor.questions")(function* (regist
     yield* cancelEnded(registry, run, id);
     if (by === "timeout") return;
     return yield* new RunConflict({
-      detail: `${id} in run ${run.record.name} was cancelled: the agent's tool call ended before the answer arrived, so nothing was delivered. Run foreman answer ${run.record.name} ${id} "<answer>" again to send it as a late answer.`,
+      detail: `${id} in run ${run.record.name} was cancelled: the agent's tool call ended before the answer arrived, so nothing was delivered. Run tidelock answer ${run.record.name} ${id} "<answer>" again to send it as a late answer.`,
     });
   });
   /**

@@ -56,7 +56,7 @@ export function edit(file: string, text: string): Step[] {
   ];
 }
 
-/** agy asks before a tool call (default mode); the fake waits for foreman's decision. */
+/** agy asks before a tool call (default mode); the fake waits for tidelock's decision. */
 export function permission(label: string, kind: string, title: string, name: string): Step[] {
   return [
     {
@@ -163,7 +163,7 @@ export function refusedEdit(): AcpScenario {
   };
 }
 
-/** A long command that only ends when foreman cancels the session. */
+/** A long command that only ends when tidelock cancels the session. */
 export function cancellableTurn(): AcpScenario {
   return {
     rules: [
@@ -227,7 +227,7 @@ export function allowAlwaysOnly(): AcpScenario {
   };
 }
 
-const ASK_TOOL = "mcp_foreman_ask_orchestrator";
+const ASK_TOOL = "mcp_tidelock_ask_orchestrator";
 const ASK_SUMMARY = "Ask the orchestrator";
 
 const askArguments = (question: string, kind?: string) => ({
@@ -247,7 +247,7 @@ const askCall = (label: string, question: string, kind?: string) => ({
 });
 
 /**
- * agy calls ask_orchestrator through foreman's MCP bridge: the tool call starts, foreman
+ * agy calls ask_orchestrator through tidelock's MCP bridge: the tool call starts, tidelock
  * approves it, and the fake calls the tool with agy's extra `toolSummary` argument. The call
  * stays open while later steps play; finish it with `askEnd`.
  */
@@ -338,7 +338,7 @@ export function askAfterTurn(question: string): AcpScenario {
 }
 
 /**
- * A turn that works until foreman cancels it (the budget), then a hand-off turn in which agy
+ * A turn that works until tidelock cancels it (the budget), then a hand-off turn in which agy
  * asks permission to call ask_orchestrator before writing its hand-off.
  */
 export function askInHandoff(question: string): AcpScenario {
@@ -355,7 +355,7 @@ export function askInHandoff(question: string): AcpScenario {
 }
 
 /**
- * A turn that runs `ls` and waits for foreman to steer it. The steer's prompt merges into the
+ * A turn that runs `ls` and waits for tidelock to steer it. The steer's prompt merges into the
  * turn (the fake replies end_turn to the first prompt), runs `git log`, waits at `held` until
  * the test opens it, then writes the closing message. A repeating rule takes follow-ups.
  */
@@ -385,7 +385,7 @@ export function commandBurst(count: number): Step[] {
 }
 
 /**
- * A turn that asks (the test lets the question time out into a deferral), then floods foreman
+ * A turn that asks (the test lets the question time out into a deferral), then floods tidelock
  * with `burst` commands so the supervisor is still applying them when the prompt replies, and
  * writes `marker` just before the reply. A repeating rule takes the follow-up.
  */
@@ -405,7 +405,7 @@ export function lateAnswerAfterTurn(question: string, marker: string, burst: num
 }
 
 /**
- * A turn that works until foreman cancels it (the budget), then a hand-off turn in which agy
+ * A turn that works until tidelock cancels it (the budget), then a hand-off turn in which agy
  * runs `git status` (asking first), writes its hand-off, and then asks to edit a file.
  */
 export function editInHandoff(): AcpScenario {

@@ -1,5 +1,5 @@
 // Model routing rules and their errors (docs/rfcs/0002-providers.md "Model routing and its
-// errors") against fixture catalogs, near-miss ranking, the refresh-once rule, and `foreman
+// errors") against fixture catalogs, near-miss ranking, the refresh-once rule, and `tidelock
 // models` in both output formats.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -154,7 +154,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.',
         candidates: [neonCandidate],
       }),
     ],
@@ -164,7 +164,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run foreman models to see the available models.',
+          'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run tidelock models to see the available models.',
       }),
     ],
     [
@@ -254,7 +254,7 @@ describe("model routing", () => {
       catalogs({ agy: agyBroken }),
       new ModelUnresolved({
         detail:
-          'Can\'t check model "gemini-4-neon": agy is unavailable (`agy models` exited with code 1). Run foreman doctor.',
+          'Can\'t check model "gemini-4-neon": agy is unavailable (`agy models` exited with code 1). Run tidelock doctor.',
       }),
     ],
     [
@@ -263,7 +263,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neon-hihg": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neon-hihg": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.',
         candidates: [neonCandidate],
       }),
     ],
@@ -273,7 +273,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gemini-4-neon-hig": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neon-hig": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.',
         candidates: [neonCandidate],
       }),
     ],
@@ -283,7 +283,7 @@ describe("model routing", () => {
       catalogs(),
       new ModelUnresolved({
         detail:
-          'Unknown model "gpt-6.1-sol": agy doesn\'t list it. Run foreman models to see the available models.',
+          'Unknown model "gpt-6.1-sol": agy doesn\'t list it. Run tidelock models to see the available models.',
       }),
     ],
   ])("refuses %s", ([, request, given, expected]) =>
@@ -390,17 +390,17 @@ describe("refreshing agy's catalog for an unknown model", () => {
   );
 });
 
-describe("foreman models", () => {
-  /** foreman's home, with agy uninstalled, or installed and listing two models. */
+describe("tidelock models", () => {
+  /** tidelock's home, with agy uninstalled, or installed and listing two models. */
   async function setup(options: { agy: boolean; defaultModel?: string }) {
     const home = await tempDir();
-    const foremanHome = join(home, "foreman");
+    const tidelockHome = join(home, "tidelock");
     const bin = join(home, "bin");
-    await mkdir(foremanHome, { recursive: true });
+    await mkdir(tidelockHome, { recursive: true });
     await mkdir(bin, { recursive: true });
     if (options.defaultModel !== undefined)
       await writeFile(
-        join(foremanHome, "config.json"),
+        join(tidelockHome, "config.json"),
         JSON.stringify({ defaultModel: options.defaultModel }),
       );
     if (options.agy) {
@@ -416,7 +416,7 @@ else if (process.argv[2] === "models") {
         { mode: 0o755 },
       );
     }
-    const env = { FOREMAN_HOME: foremanHome, PATH: bin };
+    const env = { TIDELOCK_HOME: tidelockHome, PATH: bin };
     return (args: readonly string[]) => runCli(["models", ...args], { home, env });
   }
 

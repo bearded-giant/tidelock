@@ -30,7 +30,7 @@ it("maps every declared tag to its stable code and safe envelope", () => {
     expect(failure(Cause.fail(error))).toBeInstanceOf(Class);
   }
 });
-it("carries foreman's own detail in both renderings", () => {
+it("carries tidelock's own detail in both renderings", () => {
   const error = new WorktreeInvalid({
     detail: "/repo is the main checkout, not a linked worktree",
   });
@@ -49,7 +49,7 @@ it("leads a usage error with what was wrong and a suggestion when one is close",
         Cause.fail(
           new CliError.UnknownSubcommand({
             subcommand: "statu",
-            parent: ["foreman"],
+            parent: ["tidelock"],
             suggestions: ["status"],
           }),
         ),
@@ -62,13 +62,13 @@ it("leads a usage error with what was wrong and a suggestion when one is close",
         Cause.fail(
           new CliError.UnknownSubcommand({
             subcommand: "remove",
-            parent: ["foreman", "skill"],
+            parent: ["tidelock", "skill"],
             suggestions: [],
           }),
         ),
       ),
     ),
-  ).toBe('Unknown command "remove" for "foreman skill".\nRun --help for usage.');
+  ).toBe('Unknown command "remove" for "tidelock skill".\nRun --help for usage.');
 });
 it("keeps defects and interruptions distinct", () => {
   expect(failure(Cause.die(new Error("private")))._tag).toBe("Defect");

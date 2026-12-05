@@ -1,10 +1,10 @@
 # Command reference
 
-Every foreman command with its arguments, main flags and defaults, the outcomes wait reports, and what each exit code means.
+Every tidelock command with its arguments, main flags and defaults, the outcomes wait reports, and what each exit code means.
 
-Every command accepts `--json`, which prints one JSON value on stdout, and `--help`, which prints its arguments, flags, defaults, accepted states, exit codes and examples. `foreman --version` prints the version. The help text from your installed binary is the final word on flags; this page groups them for reading.
+Every command accepts `--json`, which prints one JSON value on stdout, and `--help`, which prints its arguments, flags, defaults, accepted states, exit codes and examples. `tidelock --version` prints the version. The help text from your installed binary is the final word on flags; this page groups them for reading.
 
-Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit, and are global within `FOREMAN_HOME`. Durations are whole numbers with `ms`, `s`, `m` or `h`, such as `90s` or `45m`.
+Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit, and are global within `TIDELOCK_HOME`. Durations are whole numbers with `ms`, `s`, `m` or `h`, such as `90s` or `45m`.
 
 ## Commands at a glance
 
@@ -34,13 +34,13 @@ Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, s
 ### start
 
 ```sh
-foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [flags]
+tidelock start <name> (--new-worktree | --worktree <path>) --contract <file> [flags]
 ```
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--new-worktree` | | Create `.claude/worktrees/<name>` on `foreman/<name>` at `HEAD` or `--from` |
-| `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout (or beside a bare one); never removed by foreman |
+| `--new-worktree` | | Create `.claude/worktrees/<name>` on `tidelock/<name>` at `HEAD` or `--from` |
+| `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout (or beside a bare one); never removed by tidelock |
 | `--from <ref>` | `HEAD` | Base for the new worktree; requires `--new-worktree` |
 | `--setup <cmd>` | | Shell command (`/bin/sh`) run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
 | `--contract <file>` | | The task contract |
@@ -57,7 +57,7 @@ foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [fla
 ### status
 
 ```sh
-foreman status [<name>] [--all]
+tidelock status [<name>] [--all]
 ```
 
 A named run prints its full digest. No name prints one line per run in the current repo group, plus orphaned worktrees. `--all` lists cached live activity across every repo and can't take a name. JSON returns `Digests`, or `Overview` with `--all`. Use `wait` for outcomes instead of polling status.
@@ -65,7 +65,7 @@ A named run prints its full digest. No name prints one line per run in the curre
 ### monitor
 
 ```sh
-foreman monitor [<name>] [--line [--once]]
+tidelock monitor [<name>] [--line [--once]]
 ```
 
 Opens the live terminal list, or one run's detail. `--line` streams a compact passive line; `--once` prints one update and exits. Without interactive streams, with `--json` or inside a delegate, it prints the `status --all` (or `status <name>`) snapshot. See [Watching runs](monitor.md).
@@ -73,7 +73,7 @@ Opens the live terminal list, or one run's detail. `--line` streams a compact pa
 ### events
 
 ```sh
-foreman events <name> [--after <n>] [--limit <n>] [--verbose] [--follow]
+tidelock events <name> [--after <n>] [--limit <n>] [--verbose] [--follow]
 ```
 
 Reads stored events in pages of up to `--limit` (default 100), after sequence number `--after`. Text hides protocol chatter and token usage unless `--verbose`; JSON includes the whole page. `--follow` streams text until the run becomes inactive or you press Ctrl-C (exit 130), and can't be combined with `--json`. Follow is passive: without a compatible daemon it prints saved events and one note on stderr, then exits 0.
@@ -81,8 +81,8 @@ Reads stored events in pages of up to `--limit` (default 100), after sequence nu
 ### wait
 
 ```sh
-foreman wait <name>... [--after <cursor>] [--timeout <duration>]
-foreman wait --all [--after <cursor>] [--timeout <duration>]
+tidelock wait <name>... [--after <cursor>] [--timeout <duration>]
+tidelock wait --all [--after <cursor>] [--timeout <duration>]
 ```
 
 Waits until any named run, or with `--all` any run in the current repo group, needs attention. `--after` takes the opaque cursor from a previous `next:` line; it is not an event sequence number. Default timeout is 60 minutes. See [wait outcomes](#wait-outcomes).
@@ -90,7 +90,7 @@ Waits until any named run, or with `--all` any run in the current repo group, ne
 ### answer
 
 ```sh
-foreman answer <name> <question-id> [<text> | --file <path>] [--wait] [--timeout <duration>]
+tidelock answer <name> <question-id> [<text> | --file <path>] [--wait] [--timeout <duration>]
 ```
 
 Answers a pending question through its held call, or sends a late answer to a deferred, cancelled or superseded one. Answering an already answered id sends a correction. If another question is pending, answer that one first.
@@ -98,7 +98,7 @@ Answers a pending question through its held call, or sends a late answer to a de
 ### defer
 
 ```sh
-foreman defer <name> <question-id> [<note>] [--wait] [--timeout <duration>]
+tidelock defer <name> <question-id> [<note>] [--wait] [--timeout <duration>]
 ```
 
 Releases a pending question so the delegate continues independent work and reports the decision under Open. Accepts only a pending question. Answer the same id later.
@@ -106,7 +106,7 @@ Releases a pending question so the delegate continues independent work and repor
 ### steer
 
 ```sh
-foreman steer <name> [<message> | --file <path>] [--wait] [--timeout <duration>]
+tidelock steer <name> [<message> | --file <path>] [--wait] [--timeout <duration>]
 ```
 
 Sends instructions to a `running` turn and supersedes unanswered questions. Refuses when a question is pending, and for `starting`, `waiting`, `unknown` and inactive runs. A refused steer exits 8: wait for the turn, then follow up.
@@ -114,7 +114,7 @@ Sends instructions to a `running` turn and supersedes unanswered questions. Refu
 ### followup
 
 ```sh
-foreman followup <name> [<message> | --file <path>] [--budget <duration>] [--effort <level>] [--wait] [--timeout <duration>]
+tidelock followup <name> [<message> | --file <path>] [--budget <duration>] [--effort <level>] [--wait] [--timeout <duration>]
 ```
 
 Starts a turn on an inactive run (`idle`, `failed`, `interrupted` or `lost`) on its saved session and worktree, keeping its model and contract scope. `--budget` (default 60m) applies to this turn; `--effort` persists for later turns. Refuses active runs and queued answers.
@@ -122,7 +122,7 @@ Starts a turn on an inactive run (`idle`, `failed`, `interrupted` or `lost`) on 
 ### interrupt
 
 ```sh
-foreman interrupt <name> [--wait] [--timeout <duration>]
+tidelock interrupt <name> [--wait] [--timeout <duration>]
 ```
 
 Requests interruption of the active turn and cancels its pending questions, or cancels start preflight (which returns `Ok` without a cursor, even with `--wait`). Read `status` afterwards: the request isn't proof the writer stopped.
@@ -130,7 +130,7 @@ Requests interruption of the active turn and cancels its pending questions, or c
 ### result
 
 ```sh
-foreman result <name>
+tidelock result <name>
 ```
 
 Prints the digest and the latest available hand-off, naming its turn. Exits 0 even when there is no hand-off.
@@ -138,7 +138,7 @@ Prints the digest and the latest available hand-off, naming its turn. Exits 0 ev
 ### archive
 
 ```sh
-foreman archive <name> [--keep-worktree]
+tidelock archive <name> [--keep-worktree]
 ```
 
 Archives an inactive run, preserving its records under `runs/.archive/` and freeing the name. Removes a managed worktree and branch only when the branch is the expected one, the worktree has no dirty or untracked files, and the branch has no new commits or is merged into its source ref; otherwise exits 8. `--keep-worktree` keeps them. Prepared worktrees are always kept.
@@ -150,15 +150,15 @@ Archives an inactive run, preserving its records under `runs/.archive/` and free
 ### doctor
 
 ```sh
-foreman doctor
+tidelock doctor
 ```
 
-Checks config, the foreman executable, agy install, sign-in, protocol, repo hook trust and model count, home permissions, orphaned worktrees and the daemon build. Never starts a turn or a daemon, and never edits hooks. Exits 0 with the report even when probes fail, so read every line.
+Checks config, the tidelock executable, agy install, sign-in, protocol, repo hook trust and model count, home permissions, orphaned worktrees and the daemon build. Never starts a turn or a daemon, and never edits hooks. Exits 0 with the report even when probes fail, so read every line.
 
 ### models
 
 ```sh
-foreman models
+tidelock models
 ```
 
 Lists agy's models, their efforts and default effort, and the default model. When agy is unavailable, it says why.
@@ -166,7 +166,7 @@ Lists agy's models, their efforts and default effort, and the default model. Whe
 ### guide
 
 ```sh
-foreman guide [<topic...>]
+tidelock guide [<topic...>]
 ```
 
 Prints the delegation workflow, or a topic: `contract`, `contract tests`, `supervise`, `review` or `recover`. Runs without a daemon or agy. An unknown topic exits 2.
@@ -174,23 +174,23 @@ Prints the delegation workflow, or a topic: `contract`, `contract tests`, `super
 ### skill install
 
 ```sh
-foreman skill install [--force] [--print]
+tidelock skill install [--force] [--print]
 ```
 
-Installs the bundled skill at `$HOME/.claude/skills/foreman/SKILL.md`. An identical file is left unchanged; a different one needs `--force` (otherwise exit 2). `--print` writes the skill to stdout without touching files.
+Installs the bundled skill at `$HOME/.claude/skills/tidelock/SKILL.md`. An identical file is left unchanged; a different one needs `--force` (otherwise exit 2). `--print` writes the skill to stdout without touching files.
 
 ### daemon
 
 ```sh
-foreman daemon
-foreman daemon stop
+tidelock daemon
+tidelock daemon stop
 ```
 
-`foreman daemon` runs the supervisor in the foreground; run commands normally start it for you. If another daemon already owns the home, it exits 0. `foreman daemon stop` stops an idle daemon without starting a replacement, succeeds when none is running, and exits 8 while runs, preflight or queued answers need it.
+`tidelock daemon` runs the supervisor in the foreground; run commands normally start it for you. If another daemon already owns the home, it exits 0. `tidelock daemon stop` stops an idle daemon without starting a replacement, succeeds when none is running, and exits 8 while runs, preflight or queued answers need it.
 
 ### mcp-question
 
-Internal. foreman attaches `foreman mcp-question --run <name>` to each agy session as the MCP server behind `ask_orchestrator`; agy starts it, and you don't run it yourself.
+Internal. tidelock attaches `tidelock mcp-question --run <name>` to each agy session as the MCP server behind `ask_orchestrator`; agy starts it, and you don't run it yourself.
 
 ## Wait outcomes
 

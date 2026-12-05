@@ -72,7 +72,7 @@ function pageDiff<R>(
         if (diff.truncated)
           return yield* Effect.fail(new Error("Diff exceeds the 16 MB pager limit."));
         const directory = yield* Effect.acquireRelease(
-          fs.makeTempDirectory({ prefix: "foreman-pager-" }),
+          fs.makeTempDirectory({ prefix: "tidelock-pager-" }),
           (directory) =>
             fs.remove(directory, { recursive: true, force: true }).pipe(Effect.catch(recover)),
         );

@@ -75,7 +75,7 @@ test("compiled monitor paints saved state in a PTY and quits without starting a 
     cwd: root,
     env: {
       HOME: root,
-      FOREMAN_HOME: home,
+      TIDELOCK_HOME: home,
       LOG_LEVEL: "none",
       NO_COLOR: "1",
       TERM: "xterm-256color",
@@ -101,7 +101,7 @@ test("compiled monitor paints saved state in a PTY and quits without starting a 
     expect(output).toContain("\x1b[?1049h");
     expect(output).toContain("\x1b[?1049l");
     expect(output).not.toContain("Internal error.");
-    await expect(lstat(join(home, "foreman.sock"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(lstat(join(home, "tidelock.sock"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     child.kill();
     await child.exited;
@@ -126,7 +126,7 @@ test("compiled monitor handles selection, panes, follow, help and filtering thro
     cwd: root,
     env: {
       HOME: root,
-      FOREMAN_HOME: home,
+      TIDELOCK_HOME: home,
       LOG_LEVEL: "none",
       FORCE_COLOR: "3",
       TERM: "xterm-256color",
@@ -198,7 +198,7 @@ test("compiled monitor handles selection, panes, follow, help and filtering thro
     expect(status, output).toBe(0);
     expect(output.split("\x1b[?1049l")).toHaveLength(2);
     expect(output).not.toContain("Internal error.");
-    await expect(lstat(join(home, "foreman.sock"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(lstat(join(home, "tidelock.sock"))).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     child.kill();
     await child.exited;

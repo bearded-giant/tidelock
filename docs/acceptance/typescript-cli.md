@@ -2,7 +2,7 @@
 
 The shipped `tests/config-logging.test.ts` implements this matrix; the manifest runs it independently of
 hook tests. Use the real parser, AppLayer, configuration reader and logger through
-`runCli`, with files under temporary HOME/FOREMAN_HOME directories. Do not mock config or
+`runCli`, with files under temporary HOME/TIDELOCK_HOME directories. Do not mock config or
 assert only the decoded setting: assert records actually emitted and suppressed.
 
 | Input | Required observation |
@@ -16,7 +16,7 @@ assert only the decoded setting: assert records actually emitted and suppressed.
 | Invalid file level | Doctor still reports the config problem and uses the safe fallback |
 | Two invocations with different files/levels | No level, config or buffered-log state leaks |
 | AGY_BIN / file agyBin set, absent or blank env | Environment wins over file, file over default `agy`; doctor reports the resolved executable |
-| FOREMAN_HOME set, relative, absent or blank | Explicit env selects the home; relative paths resolve at the caller's cwd; absent or blank uses `$HOME/.foreman`; config.json and all state use that home; legacy XDG and FOREMAN_DATA_DIR settings are ignored |
+| TIDELOCK_HOME set, relative, absent or blank | Explicit env selects the home; relative paths resolve at the caller's cwd; absent or blank uses `$HOME/.tidelock`; config.json and all state use that home; legacy XDG and TIDELOCK_DATA_DIR settings are ignored |
 
 Exercise file/env/default precedence for `agyBin` through `doctor --json` too. If a command exposes an explicit setting flag, assert its
 precedence over env and file; do not add a logging flag just for these tests.

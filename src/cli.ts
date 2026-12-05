@@ -28,8 +28,8 @@ export const cli = (name: string, monitor = monitorCommand) =>
       "Delegate coding tasks to agy in git worktrees and supervise their questions, progress and hand-offs. Run guide before your first delegation. Exits 0 for help, 2 for usage, 6 when output is refused, 130 when interrupted, 1 on an internal error.",
     ),
     Command.withExamples([
-      { command: "foreman guide", description: "Read the agent delegation workflow" },
-      { command: "foreman skill install", description: "Install the bundled agent entry point" },
+      { command: "tidelock guide", description: "Read the agent delegation workflow" },
+      { command: "tidelock skill install", description: "Install the bundled agent entry point" },
     ]),
     Command.withSharedFlags({
       json: Flag.Boolean("json").pipe(

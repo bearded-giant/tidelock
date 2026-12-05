@@ -67,7 +67,7 @@ const tokens = {
 };
 
 function fullDigest(): Digest {
-  return buildDigest({ ...run, tokens }, events, questions, "~/.foreman/runs/unit-a", now, {
+  return buildDigest({ ...run, tokens }, events, questions, "~/.tidelock/runs/unit-a", now, {
     filesWritten: ["src/cli.ts", "src/commands/run.ts", "tests/cli.test.ts"],
     outsideMayChange: [],
     newInGitStatus: ["?? src/commands/run.ts"],
@@ -150,7 +150,7 @@ describe("digest data", () => {
     expect(budget.interruptedBy).toBe("budget");
     expect(renderStatus(budget)).toContain("interrupted  turn 2 (handoff)  12m04s  budget expired");
     expect(renderDigest(budget)).toContain(
-      "interrupted: turn budget expired; foreman result shows the hand-off",
+      "interrupted: turn budget expired; tidelock result shows the hand-off",
     );
     const byOrchestrator = buildDigest(
       { ...run, state: "interrupted" },
@@ -271,7 +271,7 @@ describe("human digest", () => {
     expect(renderDigest(fullDigest())).toBe(
       [
         "run:       unit-a  running  12m04s  (gpt-6.1-sol, high, write)",
-        "dir:       ~/.foreman/runs/unit-a",
+        "dir:       ~/.tidelock/runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      2 (followup)",
         "question:  q2 (blocked) pending 1m10s: lint rejects the CLI-help test's runtime imports under src/",

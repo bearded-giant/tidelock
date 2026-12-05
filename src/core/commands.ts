@@ -14,7 +14,7 @@ import {
 import { Host } from "../services/host";
 import { Output } from "../services/output";
 import { durationMs, type MessageInput, messageText, readText, realPath } from "./command-input";
-import { foremanExecutable, renderEventLines } from "./command-output";
+import { renderEventLines, tidelockExecutable } from "./command-output";
 import { modelCatalogs } from "./models";
 import * as Store from "./runs/store";
 import { validateStartMode } from "./start-mode";
@@ -63,7 +63,7 @@ const afterAccepted = Effect.fnUntraced(function* (
       after: result.cursor,
       timeout: options.timeout,
     });
-  const executable = yield* foremanExecutable();
+  const executable = yield* tidelockExecutable();
   return {
     ...result,
     next: `${executable.command} wait ${name} --after ${result.cursor}`,
@@ -190,7 +190,7 @@ export const followEvents = Effect.fn("commands.followEvents")(function* (input:
       if (page.events.length === 0) break;
     }
     yield* output.note(
-      `No live daemon is supervising this run, so follow stopped (${reason}). Run foreman status ${input.name} to start one.`,
+      `No live daemon is supervising this run, so follow stopped (${reason}). Run tidelock status ${input.name} to start one.`,
     );
   });
   const checked = yield* probe(config.home, true).pipe(Effect.result);
@@ -307,16 +307,16 @@ export const wait = Effect.fn("commands.wait")(function* (
     cwd: yield* realPath("."),
   });
   if (result._tag !== "Waited") return result;
-  const executable = yield* foremanExecutable();
+  const executable = yield* tidelockExecutable();
   return {
     ...result,
     next:
-      result.next.replace(/^foreman(?= )/, () => executable.command) +
-      (input.timeout === undefined || !result.next.startsWith("foreman wait ")
+      result.next.replace(/^tidelock(?= )/, () => executable.command) +
+      (input.timeout === undefined || !result.next.startsWith("tidelock wait ")
         ? ""
         : ` --timeout ${input.timeout}`),
     ...(result.alternative === undefined
       ? {}
-      : { alternative: result.alternative.replace(/^foreman(?= )/, () => executable.command) }),
+      : { alternative: result.alternative.replace(/^tidelock(?= )/, () => executable.command) }),
   };
 });

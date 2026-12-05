@@ -16,7 +16,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -59,7 +59,7 @@ it.effect("acting without a daemon creates neither a socket nor a daemon owner",
     });
     const error = yield* openActing(home).pipe(Effect.flip);
     assert(error._tag === "DaemonUnavailable");
-    expect(error.detail).toContain("foreman status <name>");
+    expect(error.detail).toContain("tidelock status <name>");
     expect(yield* fs.readDirectory(home)).toEqual([]);
   }).pipe(Effect.provide(platform)),
 );
@@ -77,12 +77,12 @@ it.effect("acting against a refused socket does not replace or remove it", () =>
     );
     yield* Scope.close(scope, Exit.void);
     // A stale path can also be left by a failed daemon startup.
-    yield* fs.writeFileString(`${home}/foreman.sock`, "stale");
+    yield* fs.writeFileString(`${home}/tidelock.sock`, "stale");
     const error = yield* openActing(home).pipe(Effect.flip);
     assert(error._tag === "DaemonUnavailable");
-    expect(error.detail).toContain("foreman status <name>");
-    expect(yield* fs.readFileString(`${home}/foreman.sock`)).toBe("stale");
-    expect(yield* fs.readDirectory(home)).toEqual(["foreman.sock"]);
+    expect(error.detail).toContain("tidelock status <name>");
+    expect(yield* fs.readFileString(`${home}/tidelock.sock`)).toBe("stale");
+    expect(yield* fs.readDirectory(home)).toEqual(["tidelock.sock"]);
   }).pipe(Effect.provide(platform)),
 );
 
@@ -92,7 +92,7 @@ it.effect("acting refuses another build and leaves the original daemon running",
     const before = yield* probe(server.home, true);
     const error = yield* Effect.scoped(openActing(server.home)).pipe(Effect.flip);
     assert(error._tag === "DaemonUnavailable");
-    expect(error.detail).toContain("foreman status <name>");
+    expect(error.detail).toContain("tidelock status <name>");
     expect(yield* probe(server.home, true)).toEqual(before);
     assert.isUndefined(server.running.pollUnsafe());
   }).pipe(Effect.provide(platform)),

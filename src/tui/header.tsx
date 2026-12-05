@@ -6,7 +6,7 @@ import type { Theme } from "./theme";
 /** Fits the header, dropping the acting note before daemon status and defaults. */
 export function monitorHeader(model: ViewModel, colors: Theme) {
   const mark = colors.paint("››", "fg") + colors.paint("›", "signal");
-  const left = `${mark} ${colors.paint("foreman", "fg", true)} ${colors.paint(model.header.version, "muted")}   ${ModeChip({ act: model.act, colors })}`;
+  const left = `${mark} ${colors.paint("tidelock", "fg", true)} ${colors.paint(model.header.version, "muted")}   ${ModeChip({ act: model.act, colors })}`;
   const counts = model.header.counts
     .map((count) => {
       const state =

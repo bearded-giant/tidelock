@@ -19,7 +19,7 @@ export function QuestionNote({
   const rule = heavy ? "━" : "─";
   let action = "";
   if (width < 100)
-    action = note.command.startsWith("foreman answer") ? " a answer " : ` ${note.command} `;
+    action = note.command.startsWith("tidelock answer") ? " a answer " : ` ${note.command} `;
   const lines = [
     colors.paint(`${side} `, "line") +
       colors.paint(pad(truncate(note.text, width - 4), width - 4), "muted") +

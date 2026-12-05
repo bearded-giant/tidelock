@@ -37,7 +37,7 @@ const unusedConnection: ProviderConnection = {
 const services = Layer.mergeAll(
   NodeServices.layer,
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -67,7 +67,7 @@ const setup = Effect.fnUntraced(function* (provider: ProviderId) {
   };
   const dir = yield* Store.createRun(home, record, "contract");
   const config = yield* AppConfig.pipe(
-    Effect.provide(AppConfig.layer({ HOME: home, FOREMAN_HOME: home })),
+    Effect.provide(AppConfig.layer({ HOME: home, TIDELOCK_HOME: home })),
   );
   const registry = yield* makeRegistry(home);
   const connections = yield* makeConnections(
@@ -152,7 +152,7 @@ it.effect("an undecodable update leaves one compatibility warning and journals n
     yield* apply(inbound);
 
     expect(run.record.warnings).toEqual([
-      "agy session/update notification could not be decoded; run foreman doctor to check compatibility.",
+      "agy session/update notification could not be decoded; run tidelock doctor to check compatibility.",
     ]);
     expect(yield* journaled).toEqual(before);
   }).pipe(Effect.scoped, Effect.provide(services)),

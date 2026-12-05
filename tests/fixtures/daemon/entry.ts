@@ -21,7 +21,7 @@ if (mode === "legacy") {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       if (mode === "environment")
-        yield* fs.writeFileString(`${dataDir}/log-file`, process.env.FOREMAN_TEST_LOG_FILE ?? "");
+        yield* fs.writeFileString(`${dataDir}/log-file`, process.env.TIDELOCK_TEST_LOG_FILE ?? "");
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const path = yield* Path.Path;
       const busy = Effect.gen(function* () {

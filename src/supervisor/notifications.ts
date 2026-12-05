@@ -37,7 +37,7 @@ const recordDecodeIssue = Effect.fnUntraced(function* (
   yield* Effect.logWarning("supervisor.notification.invalid").pipe(
     Effect.annotateLogs({ method: issue.method }),
   );
-  const warning = `agy ${issue.method} notification could not be decoded; run foreman doctor to check compatibility.`;
+  const warning = `agy ${issue.method} notification could not be decoded; run tidelock doctor to check compatibility.`;
   if (!run.record.warnings.includes(warning))
     yield* registry.save(run, { warnings: [...run.record.warnings, warning] });
 });

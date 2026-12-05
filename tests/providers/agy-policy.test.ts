@@ -10,7 +10,7 @@ import {
 import type { TurnKind } from "../../src/schemas/daemon";
 import type { Access } from "../../src/schemas/provider";
 
-const ASK = "mcp_foreman_ask_orchestrator";
+const ASK = "mcp_tidelock_ask_orchestrator";
 const ACCESSES: Access[] = ["write", "read-only"];
 const TURN_KINDS: TurnKind[] = ["start", "followup", "handoff"];
 
@@ -47,7 +47,7 @@ describe("permission policy", () => {
     },
   );
 
-  it("rejects every request from a session foreman did not open", () => {
+  it("rejects every request from a session tidelock did not open", () => {
     for (const access of ACCESSES)
       for (const turnKind of TURN_KINDS)
         expect(decidePermission({ kind: "read", name: null, access, turnKind, known: false })).toBe(
@@ -104,7 +104,7 @@ describe("option picking", () => {
 describe("refusal message", () => {
   it("names a read-only run", () => {
     expect(refusalMessage("Edit src/a.ts", "edit", "start")).toBe(
-      "foreman refused Edit src/a.ts (edit) in a read-only run; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.",
+      "tidelock refused Edit src/a.ts (edit) in a read-only run; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.",
     );
   });
 
@@ -139,9 +139,9 @@ describe("agy environment", () => {
     });
   });
 
-  it("drops foreman and Claude variables and keeps the rest", () => {
+  it("drops tidelock and Claude variables and keeps the rest", () => {
     const env = agyEnvironment(
-      { FOREMAN_HOME: "/h", CLAUDE_CODE_X: "1", LOG_LEVEL: "debug", EDITOR: "vi" },
+      { TIDELOCK_HOME: "/h", CLAUDE_CODE_X: "1", LOG_LEVEL: "debug", EDITOR: "vi" },
       ssh,
       platform,
     );
@@ -151,7 +151,7 @@ describe("agy environment", () => {
   it("matches child environment names exactly", () => {
     const inherited = {
       Claude_Test: "claude",
-      Foreman_Home: "foreman",
+      Tidelock_Home: "tidelock",
       Log_Level: "trace",
       Gemini_Api_Key: "test-value",
       Agy_Delegate: "0",

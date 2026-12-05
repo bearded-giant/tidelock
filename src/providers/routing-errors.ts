@@ -53,10 +53,10 @@ export interface NearMissOption {
 const MAX_EDIT_DISTANCE = 2;
 // Enough choices for an agent to act on; a short prefix could otherwise match every model.
 const MAX_NEAR_MISSES = 5;
-const MODELS_HINT = "Run foreman models to see the available models.";
-const NEAR_MISS_HINT = "Run foreman models to see every model.";
+const MODELS_HINT = "Run tidelock models to see the available models.";
+const NEAR_MISS_HINT = "Run tidelock models to see every model.";
 const INSTALL_HINT = "Install agy or set AGY_BIN.";
-const DOCTOR_HINT = "Run foreman doctor.";
+const DOCTOR_HINT = "Run tidelock doctor.";
 
 /** The Levenshtein distance between two strings: inserts, deletes and substitutions. */
 function editDistance(left: string, right: string): number {

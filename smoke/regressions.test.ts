@@ -6,22 +6,23 @@ import { Schema } from "effect";
 import { cleanupFixture } from "./cleanup";
 import { fixture, nextCommand } from "./helpers";
 
-const enabled = process.env.FOREMAN_SMOKE === "1";
+const enabled = process.env.TIDELOCK_SMOKE === "1";
 const regression = test.skipIf(!enabled);
-if (!enabled) console.log("Harness regressions skipped: enable with FOREMAN_SMOKE=1 bun run smoke");
+if (!enabled)
+  console.log("Harness regressions skipped: enable with TIDELOCK_SMOKE=1 bun run smoke");
 regression("continuations accept shell-quoted executable paths", () => {
   expect(
     nextCommand(
-      "next: '/tmp/build path'\\''s/foreman' wait smoke --after cursor",
-      "/tmp/build path's/foreman",
+      "next: '/tmp/build path'\\''s/tidelock' wait smoke --after cursor",
+      "/tmp/build path's/tidelock",
     ),
   ).toEqual(["wait", "smoke", "--after", "cursor"]);
 });
 regression("continuations accept a quoted home assignment before the executable", () => {
   expect(
     nextCommand(
-      "next: FOREMAN_HOME='/tmp/home path' '/tmp/build path/foreman' wait smoke --after cursor",
-      "/tmp/build path/foreman",
+      "next: TIDELOCK_HOME='/tmp/home path' '/tmp/build path/tidelock' wait smoke --after cursor",
+      "/tmp/build path/tidelock",
     ),
   ).toEqual(["wait", "smoke", "--after", "cursor"]);
 });
@@ -30,14 +31,14 @@ regression.each(["answer smoke q1 '<answer>'", "defer smoke q1"])(
   (command) => {
     expect(
       nextCommand(
-        `question smoke q1\ncursor: cursor\nnext: FOREMAN_HOME='/tmp/home path' foreman ${command}\nor: foreman defer smoke q1\n`,
-        "/tmp/foreman",
+        `question smoke q1\ncursor: cursor\nnext: TIDELOCK_HOME='/tmp/home path' tidelock ${command}\nor: tidelock defer smoke q1\n`,
+        "/tmp/tidelock",
       ),
     ).toEqual(["wait", "smoke", "--after", "cursor"]);
   },
 );
 regression("question continuations refuse polling without a printed cursor", () => {
-  expect(() => nextCommand("next: foreman answer smoke q1 '<answer>'", "/tmp/foreman")).toThrow(
+  expect(() => nextCommand("next: tidelock answer smoke q1 '<answer>'", "/tmp/tidelock")).toThrow(
     "Missing printed cursor",
   );
 });

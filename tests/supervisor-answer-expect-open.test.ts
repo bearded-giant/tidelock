@@ -12,7 +12,7 @@ const question = Schema.decodeUnknownSync(QuestionId)("q1");
 const fixture = Effect.fnUntraced(function* () {
   const f = yield* eventsFixture({ rules: [...questionTurn("Use A or B?").rules, readTurn(true)] });
   yield* f.untilState("waiting");
-  const dir = `${f.env.FOREMAN_HOME}/runs/unit`;
+  const dir = `${f.env.TIDELOCK_HOME}/runs/unit`;
   const answer = (expectOpen?: true) =>
     f.request({
       _tag: "Answer",
@@ -34,7 +34,7 @@ const fixture = Effect.fnUntraced(function* () {
     dir,
     answer,
     snapshot,
-    home: f.env.FOREMAN_HOME,
+    home: f.env.TIDELOCK_HOME,
   };
 });
 
@@ -79,7 +79,7 @@ it.live.each([
     const error = yield* f.answer(true).pipe(Effect.flip);
     expect(error).toMatchObject({
       _tag: "RunConflict",
-      detail: `Question q1 in run unit was resolved as ${resolution}; nothing was sent. Use foreman answer unit q1 "<text>" to send a late answer or correction.`,
+      detail: `Question q1 in run unit was resolved as ${resolution}; nothing was sent. Use tidelock answer unit q1 "<text>" to send a late answer or correction.`,
     });
     expect(yield* f.snapshot).toEqual(before);
   }).pipe(Effect.provide(platform)),

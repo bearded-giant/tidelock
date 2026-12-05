@@ -46,7 +46,7 @@ const sockets = DaemonSockets.layer({
 });
 const host = (executable: ReadonlyArray<string> = [process.execPath]) =>
   Host.layer({
-    name: "foreman-test",
+    name: "tidelock-test",
     version: "test",
     build: "test",
     platform: "node",
@@ -170,7 +170,7 @@ describe("daemon lifecycle and protocol", () => {
           ),
         );
         yield* ready(dataDir).pipe(Effect.timeout("3 seconds"));
-        yield* fs.remove(join(dataDir, "foreman.sock"));
+        yield* fs.remove(join(dataDir, "tidelock.sock"));
         yield* fs.writeFileString(
           join(dataDir, "daemon.lock"),
           JSON.stringify({ pid: process.pid }),
@@ -193,7 +193,7 @@ describe("daemon lifecycle and protocol", () => {
       const fs = yield* FileSystem.FileSystem;
       assert.isTrue(yield* takeLock(dataDir));
       yield* daemon(options(dataDir));
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
     }).pipe(Effect.provide(platform)),
   );
   it.live("reclaims a fresh lock immediately after its recorded owner exits", () =>
@@ -471,7 +471,7 @@ describe("daemon lifecycle and protocol", () => {
       assert.instanceOf(error, DaemonUnavailable);
       assert.include(detailFor(error), "decode daemon reply to Ping");
       assert.include(detailFor(error), "command was not sent");
-      assert.include(detailFor(error), "foreman doctor");
+      assert.include(detailFor(error), "tidelock doctor");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -619,7 +619,7 @@ describe("daemon lifecycle and protocol", () => {
       const result = yield* Effect.promise(() =>
         runCli(["daemon", "stop"], {
           home: dataDir,
-          env: { FOREMAN_HOME: dataDir },
+          env: { TIDELOCK_HOME: dataDir },
         }),
       );
       assert.deepStrictEqual(result, { status: 0, stdout: "Daemon stopped.\n", stderr: "" });
@@ -655,7 +655,7 @@ describe("daemon lifecycle and protocol", () => {
       });
       yield* Fiber.join(running).pipe(Effect.timeout("2 seconds"));
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
       assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
   );
@@ -679,7 +679,7 @@ describe("daemon lifecycle and protocol", () => {
       assert.isTrue(yield* shutdown(dataDir));
       yield* Fiber.join(running).pipe(Effect.timeout("1 second"));
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
       assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
   );
@@ -771,7 +771,7 @@ describe("daemon lifecycle and protocol", () => {
       yield* call({ _tag: "Shutdown" }, { dataDir, connectOnly: true });
       yield* Fiber.join(running).pipe(Effect.timeout("1 second"));
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
       assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
   );
@@ -790,7 +790,7 @@ describe("daemon lifecycle and protocol", () => {
         yield* shutdown(dataDir).pipe(Effect.provide(host([process.execPath, launcher]))),
       );
       assert.isFalse(yield* fs.exists(marker));
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
       assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
   );
@@ -931,7 +931,7 @@ describe("daemon lifecycle and protocol", () => {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.writeFileString(join(dataDir, "daemon.lock"), "");
       yield* fs.utimes(join(dataDir, "daemon.lock"), 0, 0);
-      yield* fs.writeFileString(join(dataDir, "foreman.sock"), "leftover");
+      yield* fs.writeFileString(join(dataDir, "tidelock.sock"), "leftover");
       yield* start(options(dataDir));
       assert.strictEqual((yield* ping(dataDir))._tag, "Pong");
     }).pipe(Effect.provide(platform)),
@@ -1045,7 +1045,7 @@ describe("daemon lifecycle and protocol", () => {
           error: {
             tag: "DaemonUnavailable",
             detail:
-              "Request not understood; daemon build test. The command was not accepted. Run foreman doctor, finish any active runs, then run foreman daemon stop and retry with the same foreman build for all clients.",
+              "Request not understood; daemon build test. The command was not accepted. Run tidelock doctor, finish any active runs, then run tidelock daemon stop and retry with the same tidelock build for all clients.",
           },
         },
       );
@@ -1056,7 +1056,7 @@ describe("daemon lifecycle and protocol", () => {
           error: {
             tag: "DaemonUnavailable",
             detail:
-              "Request not understood; daemon build test. The command was not accepted. Run foreman doctor, finish any active runs, then run foreman daemon stop and retry with the same foreman build for all clients.",
+              "Request not understood; daemon build test. The command was not accepted. Run tidelock doctor, finish any active runs, then run tidelock daemon stop and retry with the same tidelock build for all clients.",
           },
         },
       );
@@ -1199,7 +1199,7 @@ describe("daemon lifecycle and protocol", () => {
         assert.strictEqual(closed.failure.reason._tag, "SocketCloseError");
       }
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
     }).pipe(Effect.provide(platform)),
   );
 
@@ -1213,7 +1213,7 @@ describe("daemon lifecycle and protocol", () => {
         yield* TestClock.adjust(2000);
         yield* Fiber.join(running);
         const fs = yield* FileSystem.FileSystem;
-        assert.isFalse(yield* fs.exists(join(dataDir, "foreman.sock")));
+        assert.isFalse(yield* fs.exists(join(dataDir, "tidelock.sock")));
         assert.isFalse(yield* fs.exists(join(dataDir, "daemon.lock")));
       }).pipe(
         Effect.provide(observation.layer),

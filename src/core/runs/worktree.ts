@@ -69,7 +69,7 @@ const filesNewerThan = Effect.fnUntraced(function* (worktree: string, mark: stri
   const markTime = (yield* fs.stat(mark)).mtime;
   if (Option.isNone(markTime))
     return yield* new WorktreeInvalid({
-      detail: `The filesystem reports no modification time for ${mark}, so changed files can't be listed. Move FOREMAN_HOME to a local filesystem and retry.`,
+      detail: `The filesystem reports no modification time for ${mark}, so changed files can't be listed. Move TIDELOCK_HOME to a local filesystem and retry.`,
     });
   const since = markTime.value.getTime();
   const found: string[] = [];

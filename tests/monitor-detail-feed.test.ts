@@ -62,7 +62,7 @@ const record: RunRecord = {
 const platform = Layer.mergeAll(
   NodeServices.layer,
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -399,7 +399,7 @@ it.effect(
       }
       yield* feed.waiting(SAVED_PROBE_MS);
       assert.strictEqual(yield* Queue.size(feed.values), 0);
-      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+      assert.isFalse(yield* f.fs.exists(join(f.home, "tidelock.sock")));
       assert.deepStrictEqual((yield* f.fs.readDirectory(f.home)).sort(), ["runs"]);
       yield* f.fs.remove(f.dir, { recursive: true });
       yield* TestClock.adjust(SAVED_PROBE_MS);

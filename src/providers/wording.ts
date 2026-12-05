@@ -5,6 +5,6 @@
 export const providerWording = {
   /** What the supervisor talks to. */
   server: "agy",
-  /** The log files under foreman's home that explain a failure, as a phrase. */
+  /** The log files under tidelock's home that explain a failure, as a phrase. */
   logs: "logs/agy-acp.log and logs/agy-stderr.log",
 } as const;

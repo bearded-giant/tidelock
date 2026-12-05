@@ -1,6 +1,6 @@
 /**
  * The environment every provider's child starts from: the daemon's inherited environment
- * without foreman's and Claude's own variables, plus the delegate markers and a working SSH
+ * without tidelock's and Claude's own variables, plus the delegate markers and a working SSH
  * agent socket. Each provider adds the credentials it drops and its own marker.
  *
  * The caller probes SSH and supplies the launchd socket; nothing here performs I/O.
@@ -34,7 +34,7 @@ export function providerEnvironment(
     if (
       value === undefined ||
       name.startsWith("CLAUDE_") ||
-      name.startsWith("FOREMAN_") ||
+      name.startsWith("TIDELOCK_") ||
       omitted.has(name)
     )
       continue;

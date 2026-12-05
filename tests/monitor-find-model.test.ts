@@ -300,7 +300,7 @@ describe("monitor command palette", () => {
       view(edited)
         .palette?.items.filter((i) => !i.heading)
         .map((i) => i.label),
-    ).toEqual(["steer", "copy command: foreman steer fix-hooks --file <path>"]);
+    ).toEqual(["steer", "copy command: tidelock steer fix-hooks --file <path>"]);
     expect(key(edited, "escape").palette).toBeNull();
   });
   it("moves through actionable items, clamps, and executes the highlighted key", () => {
@@ -389,20 +389,20 @@ describe("monitor command palette", () => {
     });
   });
   it.each([
-    ["answer", "foreman answer subject q2 --file <path>"],
-    ["steer", "foreman steer subject --file <path>"],
-    ["followup", "foreman followup subject --file <path>"],
-    ["interrupt", "foreman interrupt subject"],
-    ["status", "foreman status subject"],
+    ["answer", "tidelock answer subject q2 --file <path>"],
+    ["steer", "tidelock steer subject --file <path>"],
+    ["followup", "tidelock followup subject --file <path>"],
+    ["interrupt", "tidelock interrupt subject"],
+    ["status", "tidelock status subject"],
   ])(
     "copies a %s command without entering acting and gives repeat requests distinct ids",
     (command, text) => {
       const state = start([run("subject", { state: "waiting", questions })]);
-      const first = choose(state, `copy command: foreman ${command}`);
+      const first = choose(state, `copy command: tidelock ${command}`);
       expect(first.clipboard).toEqual({ id: 1, text });
       expect(view(first).act.notice).toMatchObject({ ok: true, text: `copied: ${text}` });
       expect(first.act).toMatchObject({ mode: "watching", overlay: null, inFlight: null });
-      expect(choose(first, `copy command: foreman ${command}`).clipboard).toEqual({ id: 2, text });
+      expect(choose(first, `copy command: tidelock ${command}`).clipboard).toEqual({ id: 2, text });
     },
   );
   it("offers general commands without a selected run and does nothing on no matches", () => {
@@ -423,11 +423,11 @@ describe("monitor command palette", () => {
         .palette?.items.filter((item) => item.label.startsWith("copy command:"))
         .map((item) => item.label),
     ).toEqual([
-      "copy command: foreman answer fix-hooks <q> --file <path>",
-      "copy command: foreman steer fix-hooks --file <path>",
-      "copy command: foreman followup fix-hooks --file <path>",
-      "copy command: foreman interrupt fix-hooks",
-      "copy command: foreman status fix-hooks",
+      "copy command: tidelock answer fix-hooks <q> --file <path>",
+      "copy command: tidelock steer fix-hooks --file <path>",
+      "copy command: tidelock followup fix-hooks --file <path>",
+      "copy command: tidelock interrupt fix-hooks",
+      "copy command: tidelock status fix-hooks",
     ]);
   });
   it.each([

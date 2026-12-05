@@ -31,17 +31,17 @@ const installCommand = Command.make(
     }),
 ).pipe(
   Command.withDescription(
-    "Install the bundled agent entry point at $HOME/.claude/skills/foreman/SKILL.md. An identical file succeeds unchanged; a different file requires --force. Other agents can copy --print output. Independent of run state; never contacts agy or a daemon. Exits 0 when written, unchanged or printed, 2 for usage or a conflicting target, 6 when HOME is unset or the target cannot be written (including linked install directories or files), 130 when interrupted, 1 on an internal error.",
+    "Install the bundled agent entry point at $HOME/.claude/skills/tidelock/SKILL.md. An identical file succeeds unchanged; a different file requires --force. Other agents can copy --print output. Independent of run state; never contacts agy or a daemon. Exits 0 when written, unchanged or printed, 2 for usage or a conflicting target, 6 when HOME is unset or the target cannot be written (including linked install directories or files), 130 when interrupted, 1 on an internal error.",
   ),
-  Command.withShortDescription("Install the bundled foreman agent skill."),
+  Command.withShortDescription("Install the bundled tidelock agent skill."),
   Command.withExamples([
-    { command: "foreman skill install", description: "Install the skill for Claude Code" },
+    { command: "tidelock skill install", description: "Install the skill for Claude Code" },
     {
-      command: "foreman skill install --force",
+      command: "tidelock skill install --force",
       description: "Replace an inspected older or edited skill",
     },
     {
-      command: "foreman skill install --print",
+      command: "tidelock skill install --print",
       description: "Print the entry point for another agent",
     },
   ]),
@@ -53,8 +53,8 @@ export const skillCommand = Command.make("skill").pipe(
   ),
   Command.withShortDescription("Manage the bundled agent skill."),
   Command.withExamples([
-    { command: "foreman skill install", description: "Install the entry point for your user" },
-    { command: "foreman skill install --print", description: "Read the bundled entry point" },
+    { command: "tidelock skill install", description: "Install the entry point for your user" },
+    { command: "tidelock skill install --print", description: "Read the bundled entry point" },
   ]),
   Command.withSubcommands([installCommand]),
 );

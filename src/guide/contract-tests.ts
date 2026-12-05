@@ -3,11 +3,11 @@ export const contractTestsText = `# Contract: acceptance tests for {TITLE}
 
 <!-- Claude: copy outside the worktree, fill task placeholders and remove this comment.
 Leave REVIEW DIR for the delegate's mktemp output.
-Choose a model from foreman models and pass it to foreman start --model. Fill REVIEW MODEL and REVIEW EFFORT
+Choose a model from tidelock models and pass it to tidelock start --model. Fill REVIEW MODEL and REVIEW EFFORT
 with the model and effort the digest's run: header shows ("<model>, <effort>": the family,
 without any agy: prefix or effort suffix), and check them there. When the effort is none (a
 model with a fixed effort), delete --effort "{REVIEW EFFORT}" from the review command.
-Use foreman start <name> --worktree <path> --contract
+Use tidelock start <name> --worktree <path> --contract
 <this-file> --write --model <model>, then background the printed next: wait command and follow
 each next:.
 agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/ itself, walking from the

@@ -45,7 +45,7 @@ const socketFailure = (socketPath: string, error: Socket.SocketError) => {
       detail: `Cannot connect to daemon socket ${socketPath}. Check the socket and directory permissions, then retry.`,
     });
   return new DaemonUnavailable({
-    detail: `Could not connect to daemon socket ${socketPath} (${Predicate.hasProperty(cause, "code") && typeof cause.code === "string" ? cause.code : error.reason._tag}). Check the socket, daemon process and FOREMAN_HOME/logs/daemon.jsonl, then retry.`,
+    detail: `Could not connect to daemon socket ${socketPath} (${Predicate.hasProperty(cause, "code") && typeof cause.code === "string" ? cause.code : error.reason._tag}). Check the socket, daemon process and TIDELOCK_HOME/logs/daemon.jsonl, then retry.`,
   });
 };
 
@@ -62,7 +62,7 @@ const spawn = Effect.fn("daemon.spawn")(
     const [executable, ...args] = host.executable;
     if (executable === undefined) {
       return yield* new DaemonUnavailable({
-        detail: "No executable configured to start the daemon; reinstall foreman and retry.",
+        detail: "No executable configured to start the daemon; reinstall tidelock and retry.",
       });
     }
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -73,7 +73,7 @@ const spawn = Effect.fn("daemon.spawn")(
             ChildProcess.make(executable, [...args, "daemon"], {
               cwd: dataDir,
               env: overrideEnvironment(platform, processEnvironment(), {
-                FOREMAN_HOME: dataDir,
+                TIDELOCK_HOME: dataDir,
                 ...(options.agyBin === undefined ? {} : { AGY_BIN: options.agyBin }),
                 ...(options.logFile === undefined
                   ? {}
@@ -90,7 +90,7 @@ const spawn = Effect.fn("daemon.spawn")(
             Effect.mapError(
               () =>
                 new DaemonUnavailable({
-                  detail: `Could not spawn daemon executable ${JSON.stringify(executable)}. Check that it is executable or reinstall foreman, then retry.`,
+                  detail: `Could not spawn daemon executable ${JSON.stringify(executable)}. Check that it is executable or reinstall tidelock, then retry.`,
                 }),
             ),
           );
@@ -122,7 +122,7 @@ const validateSocketPath = (socketPath: string) =>
   new TextEncoder().encode(socketPath).length > 104
     ? Effect.fail(
         new DaemonUnavailable({
-          detail: `Socket path exceeds 104 bytes: ${socketPath}. Set FOREMAN_HOME to a shorter absolute path.`,
+          detail: `Socket path exceeds 104 bytes: ${socketPath}. Set TIDELOCK_HOME to a shorter absolute path.`,
         }),
       )
     : Effect.void;
@@ -146,7 +146,7 @@ const endpoint = Effect.fnUntraced(function* (dataDir: string) {
 
 const noEndpoint = (dataDir: string) =>
   new DaemonUnavailable({
-    detail: `Could not connect to daemon in ${dataDir} (ENOENT). Check the daemon process and FOREMAN_HOME/logs/daemon.jsonl, then retry.`,
+    detail: `Could not connect to daemon in ${dataDir} (ENOENT). Check the daemon process and TIDELOCK_HOME/logs/daemon.jsonl, then retry.`,
   });
 
 const openExisting = Effect.fnUntraced(function* (dataDir: string) {
@@ -183,7 +183,7 @@ const connect = Effect.fn("daemon.connect")(
         orElse: () =>
           Effect.fail(
             new DaemonUnavailable({
-              detail: `Daemon did not connect or start within ${options.startupTimeoutMs ?? 10_000} ms: ${socketPath ?? options.dataDir}. Inspect FOREMAN_HOME/logs/daemon.jsonl and the daemon process; the command was not sent.`,
+              detail: `Daemon did not connect or start within ${options.startupTimeoutMs ?? 10_000} ms: ${socketPath ?? options.dataDir}. Inspect TIDELOCK_HOME/logs/daemon.jsonl and the daemon process; the command was not sent.`,
             }),
           ),
       }),
@@ -193,7 +193,7 @@ const connect = Effect.fn("daemon.connect")(
 const connectionClosed = "Daemon connection closed during the request.";
 const closedRequest = (body: DaemonRequestBody) =>
   new DaemonUnavailable({
-    detail: `${connectionClosed} ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}: ${body._tag === "Ping" ? "the command was not sent" : "the request may have been accepted; confirm its state before retrying"}. Run foreman doctor and inspect the daemon log.`,
+    detail: `${connectionClosed} ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}: ${body._tag === "Ping" ? "the command was not sent" : "the request may have been accepted; confirm its state before retrying"}. Run tidelock doctor and inspect the daemon log.`,
   });
 
 // Diagnostics never launch or replace a daemon; only a missing/refused socket is absence.
@@ -232,7 +232,7 @@ const exchange = Effect.fn("daemon.exchange")(
         return Effect.fail(
           known ??
             new DaemonUnavailable({
-              detail: `Daemon returned an unrecognized error to ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. ${body._tag === "Ping" ? "The command was not sent." : "The request may have been accepted; confirm its state before retrying."} Run foreman doctor and inspect the daemon log.`,
+              detail: `Daemon returned an unrecognized error to ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. ${body._tag === "Ping" ? "The command was not sent." : "The request may have been accepted; confirm its state before retrying."} Run tidelock doctor and inspect the daemon log.`,
             }),
         );
       }),
@@ -250,7 +250,7 @@ const exchange = Effect.fn("daemon.exchange")(
       Effect.catchTag("SchemaError", () =>
         Effect.fail(
           new DaemonUnavailable({
-            detail: `Could not decode daemon reply to ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. ${body._tag === "Ping" ? "The command was not sent." : "The request may have been accepted; confirm its state before retrying."} Run foreman doctor and inspect the daemon log.`,
+            detail: `Could not decode daemon reply to ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. ${body._tag === "Ping" ? "The command was not sent." : "The request may have been accepted; confirm its state before retrying."} Run tidelock doctor and inspect the daemon log.`,
           }),
         ),
       ),
@@ -263,7 +263,7 @@ const exchange = Effect.fn("daemon.exchange")(
             orElse: () =>
               Effect.fail(
                 new DaemonUnavailable({
-                  detail: `${body._tag} reply timed out after 10 seconds. Inspect FOREMAN_HOME/logs/daemon.jsonl and the daemon process; ${body._tag === "Shutdown" ? "shutdown may have been accepted. Confirm daemon state before retrying." : "the command was not sent."}`,
+                  detail: `${body._tag} reply timed out after 10 seconds. Inspect TIDELOCK_HOME/logs/daemon.jsonl and the daemon process; ${body._tag === "Shutdown" ? "shutdown may have been accepted. Confirm daemon state before retrying." : "the command was not sent."}`,
                 }),
               ),
           }),
@@ -468,7 +468,7 @@ export const outdated = (
 };
 
 const actingRequirement =
-  "Acting needs a running foreman daemon of this build; foreman status <name> starts supervision.";
+  "Acting needs a running tidelock daemon of this build; tidelock status <name> starts supervision.";
 
 const activeConnection = Effect.fn("daemon.activeConnection")(function* (home: string) {
   const host = yield* Host;
@@ -529,7 +529,7 @@ export const call = Effect.fn("daemon.call")(function* (
     const pong = yield* exchange({ _tag: "Ping" }, connection.socket, connection.reader);
     if (pong._tag !== "Pong")
       return yield* new DaemonUnavailable({
-        detail: `Daemon returned ${pong._tag} to Ping at ${connection.socketPath}; the command was not sent. Run foreman doctor and inspect the daemon log before retrying.`,
+        detail: `Daemon returned ${pong._tag} to Ping at ${connection.socketPath}; the command was not sent. Run tidelock doctor and inspect the daemon log before retrying.`,
       });
     // Diagnostics must inspect an old daemon without replacing or launching one, and the agy
     // question bridge must never stop the daemon supervising the run that launched it.
@@ -589,7 +589,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
     const result = yield* exchange({ _tag: "Shutdown" }, socket, reader);
     if (result._tag !== "Ok")
       return yield* new DaemonUnavailable({
-        detail: `Daemon returned ${result._tag} to Shutdown at ${socketPath}; shutdown may have been accepted. Run foreman doctor and inspect the daemon log before retrying.`,
+        detail: `Daemon returned ${result._tag} to Shutdown at ${socketPath}; shutdown may have been accepted. Run tidelock doctor and inspect the daemon log before retrying.`,
       });
     yield* Effect.gen(function* () {
       while (true) {
@@ -619,7 +619,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
         orElse: () =>
           Effect.fail(
             new DaemonUnavailable({
-              detail: `Daemon accepted shutdown but did not finish cleanup within 10 seconds in ${dataDir}. Run foreman doctor and inspect the daemon process and ${path.join(dataDir, "logs", "daemon.jsonl")} before retrying.`,
+              detail: `Daemon accepted shutdown but did not finish cleanup within 10 seconds in ${dataDir}. Run tidelock doctor and inspect the daemon process and ${path.join(dataDir, "logs", "daemon.jsonl")} before retrying.`,
             }),
           ),
       }),
@@ -631,7 +631,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
       Effect.catchTag("PlatformError", (error) =>
         Effect.fail(
           new DaemonUnavailable({
-            detail: `Could not confirm daemon shutdown cleanup in ${dataDir}: ${error.reason.method} (${error.reason._tag})${"pathOrDescriptor" in error.reason ? `: ${error.reason.pathOrDescriptor}` : ""}. Run foreman doctor and inspect the daemon process before retrying.`,
+            detail: `Could not confirm daemon shutdown cleanup in ${dataDir}: ${error.reason.method} (${error.reason._tag})${"pathOrDescriptor" in error.reason ? `: ${error.reason.pathOrDescriptor}` : ""}. Run tidelock doctor and inspect the daemon process before retrying.`,
           }),
         ),
       ),

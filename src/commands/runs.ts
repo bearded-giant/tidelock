@@ -1,7 +1,7 @@
 import { Clock, Effect, Option, Schema } from "effect";
 import { Argument, CliError, Command, Flag } from "effect/cli";
 import { durationMs, realPath } from "../core/command-input";
-import { foremanExecutable, renderResult } from "../core/command-output";
+import { renderResult, tidelockExecutable } from "../core/command-output";
 import * as programs from "../core/commands";
 import { mainCheckout } from "../core/main-checkout";
 import { redactDiagnosticText } from "../logging";
@@ -13,7 +13,7 @@ import { Output } from "../services/output";
 const name = Argument.String("name").pipe(
   Argument.withSchema(RunName),
   Argument.withDescription(
-    "Run name, global within FOREMAN_HOME: 1 to 64 lowercase letters, digits, dots, underscores or hyphens; start with a letter or digit.",
+    "Run name, global within TIDELOCK_HOME: 1 to 64 lowercase letters, digits, dots, underscores or hyphens; start with a letter or digit.",
   ),
 );
 const optionalText = (flag: string, description: string) =>
@@ -77,8 +77,8 @@ export const print = Effect.fnUntraced(function* <E, R>(
   const output = yield* Output;
   const executable =
     result._tag === "Started" || result._tag === "Events" || result._tag === "Overview"
-      ? (yield* foremanExecutable()).command
-      : "foreman";
+      ? (yield* tidelockExecutable()).command
+      : "tidelock";
   yield* output.result(
     encoded,
     renderResult(
@@ -111,12 +111,12 @@ export const startCommand = Command.make(
     name,
     worktree: optionalText(
       "worktree",
-      "Use a prepared linked worktree at its Git root, inside and distinct from the main checkout. Requires dependencies if package.json exists; never removed by foreman. Choose this or --new-worktree.",
+      "Use a prepared linked worktree at its Git root, inside and distinct from the main checkout. Requires dependencies if package.json exists; never removed by tidelock. Choose this or --new-worktree.",
     ),
     newWorktree: Flag.Boolean("new-worktree").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
-        "Create .claude/worktrees/<name> on foreman/<name> at the caller's HEAD (or --from). Choose this or --worktree.",
+        "Create .claude/worktrees/<name> on tidelock/<name> at the caller's HEAD (or --from). Choose this or --worktree.",
       ),
     ),
     from: optionalText(
@@ -138,7 +138,7 @@ export const startCommand = Command.make(
     ),
     model: optionalText(
       "model",
-      "Run this agy model, an id or family from foreman models; agy:<model> means the same. Default: defaultModel from config.json, else gemini-4-neon.",
+      "Run this agy model, an id or family from tidelock models; agy:<model> means the same. Default: defaultModel from config.json, else gemini-4-neon.",
     ),
     effort: optionalText(
       "effort",
@@ -167,16 +167,16 @@ export const startCommand = Command.make(
   Command.withExamples([
     {
       command:
-        'foreman start doctor-help --new-worktree --setup "bun install" --contract /tmp/doctor-help.md --write --wait',
+        'tidelock start doctor-help --new-worktree --setup "bun install" --contract /tmp/doctor-help.md --write --wait',
       description: "Start implementation and wait in a background task",
     },
     {
-      command: "foreman start audit --worktree .claude/worktrees/audit --contract /tmp/audit.md",
+      command: "tidelock start audit --worktree .claude/worktrees/audit --contract /tmp/audit.md",
       description: "Audit an installed prepared worktree read-only",
     },
     {
       command:
-        "foreman start parser --new-worktree --from main --contract /tmp/parser.md --write --budget 45m --json",
+        "tidelock start parser --new-worktree --from main --contract /tmp/parser.md --write --budget 45m --json",
       description: "Start from main with a bounded turn and get start metadata",
     },
   ]),
@@ -204,9 +204,9 @@ export const statusCommand = Command.make(
   ),
   Command.withShortDescription("Show a run digest or one line per run in the current group."),
   Command.withExamples([
-    { command: "foreman status", description: "Inspect this repo's runs and orphan worktrees" },
+    { command: "tidelock status", description: "Inspect this repo's runs and orphan worktrees" },
     {
-      command: "foreman status doctor-help --json",
+      command: "tidelock status doctor-help --json",
       description: "Read one run's state and questions",
     },
   ]),
@@ -254,17 +254,17 @@ export const eventsCommand = Command.make(
   ),
   Command.withShortDescription("Read run events; text omits protocol chatter unless --verbose."),
   Command.withExamples([
-    { command: "foreman events doctor-help", description: "Read the first page of progress" },
+    { command: "tidelock events doctor-help", description: "Read the first page of progress" },
     {
-      command: "foreman events doctor-help --follow",
+      command: "tidelock events doctor-help --follow",
       description: "Watch a run live in a terminal",
     },
     {
-      command: "foreman events doctor-help --after 100 --limit 50 --verbose",
+      command: "tidelock events doctor-help --after 100 --limit 50 --verbose",
       description: "Inspect another page including protocol events",
     },
     {
-      command: "foreman events doctor-help --json",
+      command: "tidelock events doctor-help --json",
       description: "Get the complete selected event page",
     },
   ]),
@@ -279,11 +279,11 @@ export const steerCommand = Command.make("steer", { name, ...message, ...waiting
   Command.withShortDescription("Send a change to the active turn."),
   Command.withExamples([
     {
-      command: 'foreman steer doctor-help "Mention hook trust in the description" --wait',
+      command: 'tidelock steer doctor-help "Mention hook trust in the description" --wait',
       description: "Correct a running turn and wait in the background",
     },
     {
-      command: "foreman steer doctor-help --file /tmp/revised-scope.md",
+      command: "tidelock steer doctor-help --file /tmp/revised-scope.md",
       description: "Send instructions from a file",
     },
   ]),
@@ -308,11 +308,11 @@ export const followupCommand = Command.make(
   ),
   Command.withExamples([
     {
-      command: 'foreman followup doctor-help "Fix the review findings and rerun lint" --wait',
+      command: 'tidelock followup doctor-help "Fix the review findings and rerun lint" --wait',
       description: "Return findings after the previous turn ends",
     },
     {
-      command: "foreman followup doctor-help --file /tmp/followup.md --budget 30m --effort high",
+      command: "tidelock followup doctor-help --file /tmp/followup.md --budget 30m --effort high",
       description: "Continue with a written follow-up contract",
     },
   ]),
@@ -327,11 +327,11 @@ export const interruptCommand = Command.make("interrupt", { name, ...waiting }, 
   Command.withShortDescription("Interrupt the active turn or cancel start preflight."),
   Command.withExamples([
     {
-      command: "foreman interrupt doctor-help --wait",
+      command: "tidelock interrupt doctor-help --wait",
       description: "Stop a turn and wait for its resulting state in the background",
     },
     {
-      command: "foreman interrupt parser --json",
+      command: "tidelock interrupt parser --json",
       description: "Request cancellation and inspect the acceptance result",
     },
   ]),
@@ -367,15 +367,15 @@ export const answerCommand = Command.make(
   ),
   Command.withExamples([
     {
-      command: 'foreman answer doctor-help q1 "Keep the existing public API" --wait',
+      command: 'tidelock answer doctor-help q1 "Keep the existing public API" --wait',
       description: "Answer a pending or deferred question and wait in the background",
     },
     {
-      command: 'foreman answer doctor-help q1 "Correction: rename only the internal helper"',
+      command: 'tidelock answer doctor-help q1 "Correction: rename only the internal helper"',
       description: "Correct the same question after an earlier answer",
     },
     {
-      command: "foreman answer doctor-help q2 --file /tmp/owner-decision.md",
+      command: "tidelock answer doctor-help q2 --file /tmp/owner-decision.md",
       description: "Deliver a longer decision from the owner",
     },
   ]),
@@ -404,11 +404,11 @@ export const deferCommand = Command.make(
   Command.withShortDescription("Release a pending question and leave the decision unanswered."),
   Command.withExamples([
     {
-      command: 'foreman defer doctor-help q1 "Waiting for the owner" --wait',
+      command: 'tidelock defer doctor-help q1 "Waiting for the owner" --wait',
       description: "Let independent work continue while a person decides",
     },
     {
-      command: "foreman defer parser q2",
+      command: "tidelock defer parser q2",
       description: "Defer without an extra note; answer q2 later",
     },
   ]),
@@ -423,11 +423,11 @@ export const resultCommand = Command.make("result", { name }, ({ name }) =>
   Command.withShortDescription("Read the digest and latest available hand-off."),
   Command.withExamples([
     {
-      command: "foreman result doctor-help",
+      command: "tidelock result doctor-help",
       description: "Read the hand-off before reviewing the diff",
     },
     {
-      command: "foreman result parser --json",
+      command: "tidelock result parser --json",
       description: "Inspect which turn supplied the latest hand-off",
     },
   ]),
@@ -455,15 +455,15 @@ export const archiveCommand = Command.make(
   Command.withShortDescription("Archive an inactive run and print its archive path."),
   Command.withExamples([
     {
-      command: "foreman archive doctor-help",
+      command: "tidelock archive doctor-help",
       description: "Clean up after merging and checking the worktree is clean",
     },
     {
-      command: "foreman archive parser --merged-into deliver/orders",
+      command: "tidelock archive parser --merged-into deliver/orders",
       description: "Clean up a lane merged into a landing branch rather than its source ref",
     },
     {
-      command: "foreman archive parser --keep-worktree",
+      command: "tidelock archive parser --keep-worktree",
       description: "Free the run name while keeping unfinished work",
     },
   ]),
@@ -498,15 +498,15 @@ export const waitCommand = Command.make(
   Command.withShortDescription("Wait for attention; default timeout is 60 minutes."),
   Command.withExamples([
     {
-      command: "foreman wait doctor-help --timeout 9m",
+      command: "tidelock wait doctor-help --timeout 9m",
       description: "Wait for one run's attention in a background task",
     },
     {
-      command: "foreman wait doctor-help parser --json",
+      command: "tidelock wait doctor-help parser --json",
       description: "Supervise two independent runs",
     },
     {
-      command: "foreman wait --all",
+      command: "tidelock wait --all",
       description: "Watch this repository and its linked worktrees",
     },
   ]),

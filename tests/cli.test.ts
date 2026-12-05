@@ -43,7 +43,7 @@ it("documents monitor line flags and both tmux examples", async () => {
   expect(result).toMatchObject({ status: 0, stderr: "" });
   expect(result.stdout).toContain("--line");
   expect(result.stdout).toContain("--once");
-  expect(result.stdout).toContain("foreman monitor --line --once");
+  expect(result.stdout).toContain("tidelock monitor --line --once");
   expect(result.stdout).toContain("tmux status-right");
   expect(result.stdout).toContain("one-row pane");
 });
@@ -199,13 +199,13 @@ describe("events --follow", () => {
       try {
         const result = await runCli(["events", "unit", "--follow", "--limit", "1"], {
           home,
-          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+          env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
         });
         expect(result).toEqual({
           status: 0,
           stderr:
             disconnect !== "none"
-              ? "No live daemon is supervising this run, so follow stopped (daemon connection lost). Run foreman status unit to start one.\n"
+              ? "No live daemon is supervising this run, so follow stopped (daemon connection lost). Run tidelock status unit to start one.\n"
               : "",
           stdout: [1, 2, 3]
             .map((seq) => `${seq} 2026-11-05T20:00:00.000Z AgentMessage message ${seq}\n`)
@@ -249,8 +249,8 @@ describe("events --follow", () => {
     try {
       const result = await runCli(["events", "unit", "--follow"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
-        executable: ["/does-not-exist/foreman"],
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
+        executable: ["/does-not-exist/tidelock"],
       });
       expect(result.status).toBe(code);
       expect(result.stdout).toBe("");
@@ -375,7 +375,7 @@ describe("events --follow", () => {
           const page = yield* f.request({ _tag: "Events", name: f.name, after: 2 });
           assert(page._tag === "Events");
           const fs = yield* FileSystem.FileSystem;
-          const socket = `${f.env.FOREMAN_HOME}/foreman.sock`;
+          const socket = `${f.env.TIDELOCK_HOME}/tidelock.sock`;
           if (mode === "absent") {
             yield* f.request({ _tag: "Shutdown" });
             // Poll rather than fs.watch: macOS starts a directory watcher asynchronously,
@@ -387,7 +387,7 @@ describe("events --follow", () => {
               env: f.env,
               home: f.root,
               signal,
-              executable: ["/does-not-exist/foreman"],
+              executable: ["/does-not-exist/tidelock"],
             }),
           ).pipe(Effect.timeout("3 seconds"));
           expect(result.status).toBe(0);
@@ -398,7 +398,7 @@ describe("events --follow", () => {
               .map((line) => Number(line.split(" ")[0])),
           ).toEqual(page.events.map(({ seq }) => seq));
           expect(result.stderr).toBe(
-            `No live daemon is supervising this run, so follow stopped (${reason}). Run foreman status unit to start one.\n`,
+            `No live daemon is supervising this run, so follow stopped (${reason}). Run tidelock status unit to start one.\n`,
           );
           if (mode === "absent") expect(yield* fs.exists(socket)).toBe(false);
           else expect((yield* f.request({ _tag: "Ping" }))._tag).toBe("Pong");
@@ -417,7 +417,7 @@ describe("stdout and error contracts", () => {
     try {
       const result = await runCli(["status", "--json"], {
         home,
-        env: { FOREMAN_HOME: join(parent, "data"), LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: join(parent, "data"), LOG_LEVEL: "none" },
       });
       expect(result.status).toBe(6);
       expect(result.stdout).toBe("");
@@ -447,7 +447,7 @@ describe("stdout and error contracts", () => {
   it.each([
     new CliError.DuplicateOption({
       option: "json",
-      parentCommand: "foreman",
+      parentCommand: "tidelock",
       childCommand: "status",
     }),
     new CliError.UserError({
@@ -480,7 +480,7 @@ describe("stdout and error contracts", () => {
     await writeFile(data, "file");
     const result = await runCli(["daemon", "stop", "--json"], {
       home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: data, LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
@@ -495,7 +495,7 @@ describe("stdout and error contracts", () => {
     await mkdir(file, { recursive: true });
     const result = await runCli(["status", "--json"], {
       home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: data, LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(3);
     expect(result.stdout).toBe("");
@@ -512,7 +512,7 @@ describe("stdout and error contracts", () => {
     await mkdir(lock, { recursive: true });
     const result = await runCli(["daemon", "--json"], {
       home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: data, LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
@@ -524,21 +524,21 @@ describe("stdout and error contracts", () => {
     const data = join(home, "é".repeat(55));
     const result = await runCli(["daemon", "--json"], {
       home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: data, LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(data);
     expect(result.stderr).toContain("shorter");
-    expect(result.stderr).toContain("FOREMAN_HOME");
+    expect(result.stderr).toContain("TIDELOCK_HOME");
   });
   it("names the daemon executable when spawning it fails", async () => {
     const home = await tempDir();
-    const executable = join(home, "missing-foreman");
+    const executable = join(home, "missing-tidelock");
     const result = await runCli(["status", "--json"], {
       home,
       executable: [executable],
-      env: { FOREMAN_HOME: join(home, "data"), LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: join(home, "data"), LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
@@ -552,7 +552,7 @@ describe("stdout and error contracts", () => {
     const result = await runCli(["status", "--json"], {
       home,
       executable: [],
-      env: { FOREMAN_HOME: join(home, "data"), LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: join(home, "data"), LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
@@ -564,11 +564,11 @@ describe("stdout and error contracts", () => {
     const data = join(home, "data");
     const result = await runCli(["status", "--json"], {
       home,
-      env: { FOREMAN_HOME: data, LOG_LEVEL: "none" },
+      env: { TIDELOCK_HOME: data, LOG_LEVEL: "none" },
     });
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(JSON.stringify(join(data, "foreman.sock")).slice(1, -1));
+    expect(result.stderr).toContain(JSON.stringify(join(data, "tidelock.sock")).slice(1, -1));
     expect(result.stderr).toContain("logs/daemon.jsonl");
     expect(result.stderr).toContain("not sent");
   }, 20000);
@@ -751,7 +751,7 @@ describe("stdout and error contracts", () => {
     })),
   )("help and version survive broken config %j", async ({ args }) => {
     const home = await tempDir();
-    const dir = join(home, ".foreman");
+    const dir = join(home, ".tidelock");
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "config.json"), "broken");
     const result = await runCli(args, { home, env: { LOG_LEVEL: "none" } });

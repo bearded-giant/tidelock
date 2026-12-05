@@ -23,7 +23,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -51,7 +51,7 @@ describe("daemon file logging", () => {
       yield* fs.makeDirectory(join(home, "daemon.guard.sqlite"));
       const result = yield* Effect.promise(() =>
         runCli(["daemon", "--json"], {
-          env: { FOREMAN_HOME: home, TEST_CLI_LOG_FILE: file },
+          env: { TIDELOCK_HOME: home, TEST_CLI_LOG_FILE: file },
         }),
       );
       expect(result.status).toBe(4);
@@ -80,8 +80,8 @@ describe("daemon file logging", () => {
           AppLayer(
             {
               HOME: root,
-              FOREMAN_HOME: join(root, "home"),
-              FOREMAN_LOG_FILE: log,
+              TIDELOCK_HOME: join(root, "home"),
+              TIDELOCK_LOG_FILE: log,
             },
             false,
             async () => {},
@@ -113,7 +113,7 @@ describe("daemon file logging", () => {
           prefix: "fm-fatal-",
         });
         const app = AppLayer(
-          { HOME: root, FOREMAN_HOME: root },
+          { HOME: root, TIDELOCK_HOME: root },
           false,
           async () => {},
           async () => {},
@@ -176,7 +176,7 @@ describe("daemon file logging", () => {
         if (kind === "platform") yield* fs.makeDirectory(questions);
         else yield* fs.writeFileString(questions, "PRIVATE_SECRET=do-not-record\n");
         const app = AppLayer(
-          { HOME: root, FOREMAN_HOME: root },
+          { HOME: root, TIDELOCK_HOME: root },
           false,
           async () => {},
           async () => {},
@@ -224,7 +224,7 @@ describe("daemon file logging", () => {
       yield* fs.makeDirectory(join(root, "runs/broken"), { recursive: true });
       yield* fs.writeFileString(join(root, "runs/broken/run.json"), "corrupt\n");
       const app = AppLayer(
-        { HOME: root, FOREMAN_HOME: root },
+        { HOME: root, TIDELOCK_HOME: root },
         false,
         async () => {},
         async () => {},
@@ -272,7 +272,7 @@ describe("daemon file logging", () => {
           prefix: "fm-log-",
         });
         const app = AppLayer(
-          { HOME: root, FOREMAN_HOME: root },
+          { HOME: root, TIDELOCK_HOME: root },
           false,
           async () => {},
           async () => {},
@@ -330,7 +330,7 @@ describe("daemon file logging", () => {
         prefix: "fm-log-",
       });
       const app = AppLayer(
-        { HOME: root, FOREMAN_HOME: root },
+        { HOME: root, TIDELOCK_HOME: root },
         false,
         async () => {},
         async () => {},

@@ -4,21 +4,21 @@ import { now, overview, run } from "./helpers/monitor";
 
 describe("status --all", () => {
   it.each([
-    ["monitor", "interrupted: from foreman monitor"],
+    ["monitor", "interrupted: from tidelock monitor"],
     ["orchestrator", "interrupted: by the orchestrator"],
-    ["budget", "interrupted: turn budget expired; foreman result shows the hand-off"],
+    ["budget", "interrupted: turn budget expired; tidelock result shows the hand-off"],
   ] as const)("says who interrupted a run (%s)", (by, flag) => {
     const text = renderOverview(
       overview([run("halted", { state: "interrupted", interruptedBy: by })]),
       "/repo",
-      "foreman",
+      "tidelock",
       now,
     );
     expect(text.split("\n")[3]).toContain(`  ${flag}`);
   });
 
   it("adds no interruption flag to a run nobody interrupted", () => {
-    const text = renderOverview(overview([run("busy")]), "/repo", "foreman", now);
+    const text = renderOverview(overview([run("busy")]), "/repo", "tidelock", now);
     expect(text).not.toContain("interrupted:");
   });
 });

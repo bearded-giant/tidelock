@@ -38,17 +38,17 @@ export function executableOnPath(name: string) {
 export const bunExecutable = () =>
   process.versions.bun ? process.execPath : executableOnPath("bun");
 
-/** Give launcher-identity tests an executable foreman entry on their isolated PATH. */
-export function foremanAlias(directory: string) {
-  symlinkSync(process.execPath, join(directory, "foreman"));
+/** Give launcher-identity tests an executable tidelock entry on their isolated PATH. */
+export function tidelockAlias(directory: string) {
+  symlinkSync(process.execPath, join(directory, "tidelock"));
   return process.execPath;
 }
 
 const shellQuote = (text: string) =>
   /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 
-export const nextPrefix = (home: string, executable: readonly string[] = ["foreman"]) =>
-  `FOREMAN_HOME=${shellQuote(home)} ${executable.map(shellQuote).join(" ")}`;
+export const nextPrefix = (home: string, executable: readonly string[] = ["tidelock"]) =>
+  `TIDELOCK_HOME=${shellQuote(home)} ${executable.map(shellQuote).join(" ")}`;
 
 export const nodeSetup = (code: string) =>
   `"${process.execPath}" -e "eval(Buffer.from('${Buffer.from(code).toString("base64")}','base64').toString())"`;

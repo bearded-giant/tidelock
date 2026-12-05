@@ -40,7 +40,7 @@ import {
 import { acpEnvironment } from "./helpers/agy";
 import { testTempRoot } from "./helpers/platform";
 
-/** The fake's usage on every prompt reply, as foreman's token totals. */
+/** The fake's usage on every prompt reply, as tidelock's token totals. */
 const oneReply = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
 const FINISHED = new SteerRefused({ reason: "the agy turn already finished" });
 
@@ -64,7 +64,7 @@ const fakeAgy = Effect.fnUntraced(function* (scenario: AcpScenario) {
     home: join(root, "home"),
     env: { PATH: dirname(process.execPath), ...env },
     version: "test-version",
-    executable: ["/opt/foreman/bin/foreman"],
+    executable: ["/opt/tidelock/bin/tidelock"],
     stderr: () => Effect.void,
   });
   const received = fs.readFileString(env.FAKE_ACP_LOG).pipe(
@@ -298,10 +298,10 @@ it.effect("resumes a session with the bridge, then the model and mode, and loads
             cwd: agy.worktree,
             mcpServers: [
               {
-                name: "foreman",
-                command: "/opt/foreman/bin/foreman",
+                name: "tidelock",
+                command: "/opt/tidelock/bin/tidelock",
                 args: ["mcp-question", "--run", "unit"],
-                env: [{ name: "FOREMAN_HOME", value: join(agy.root, "home") }],
+                env: [{ name: "TIDELOCK_HOME", value: join(agy.root, "home") }],
               },
             ],
           },
@@ -337,7 +337,7 @@ it.effect("reports a session agy can't resume with the run and a next step", () 
       expect(error).toEqual(
         new AgyUnavailable({
           detail:
-            "agy could not resume session sess-1 for run unit (session not found); start a new run with foreman start, or run foreman doctor if this keeps happening.",
+            "agy could not resume session sess-1 for run unit (session not found); start a new run with tidelock start, or run tidelock doctor if this keeps happening.",
         }),
       );
       expect(agy.connection.isLoaded("sess-1")).toBe(false);

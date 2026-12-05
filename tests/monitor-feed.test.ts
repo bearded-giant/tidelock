@@ -40,7 +40,7 @@ import { acpEnvironment } from "./helpers/agy";
 import { claimFixtureEndpoint, daemonEndpoint, testTempRoot } from "./helpers/platform";
 
 const host = {
-  name: "foreman",
+  name: "tidelock",
   version: "test",
   build: "test",
   platform: "node",
@@ -154,7 +154,7 @@ const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
   const env = {
     HOME: root,
     PATH: process.env.PATH ?? "",
-    FOREMAN_HOME: home,
+    TIDELOCK_HOME: home,
     ...acpEnvironment(root, scenarioFile),
   };
   const polling = yield* Queue.unbounded<number>();
@@ -250,7 +250,7 @@ it.live(
       assert.strictEqual(saved.reason, "no-daemon");
       assert.strictEqual(saved.overview.runs[0]?.state, "idle");
       assert.strictEqual(saved.overview.runs[0]?.activity?.text, "Created result.txt.");
-      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+      assert.isFalse(yield* f.fs.exists(join(f.home, "tidelock.sock")));
       yield* Fiber.interrupt(feed.fiber);
     }).pipe(Effect.provide(platform)),
   30_000,
@@ -304,7 +304,7 @@ it.effect(
         assert.strictEqual(saved.detail.run.name, "unit");
         assert.deepStrictEqual(saved.events, []);
       }
-      assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+      assert.isFalse(yield* f.fs.exists(join(f.home, "tidelock.sock")));
       yield* Fiber.interrupt(feed.fiber);
     }).pipe(Effect.provide(platform)),
 );
@@ -346,7 +346,7 @@ it.effect("lets a real supervisor daemon idle out while the overview feed is pol
     assert.strictEqual(yield* Queue.take(f.polling), 0);
     yield* TestClock.adjust(1100);
     yield* Fiber.join(server.serving);
-    assert.isFalse(yield* f.fs.exists(join(f.home, "foreman.sock")));
+    assert.isFalse(yield* f.fs.exists(join(f.home, "tidelock.sock")));
     assert.strictEqual((yield* feed.next)._tag, "Reconnecting");
     yield* feed.waiting(RECONNECT_INITIAL_MS);
     yield* TestClock.adjust(RECONNECT_INITIAL_MS);
@@ -393,7 +393,7 @@ it.effect(
         changed.overview.runs.map((run) => run.name),
         ["saved"],
       );
-      for (const file of ["foreman.sock", "daemon.lock", "daemon.guard.sqlite"])
+      for (const file of ["tidelock.sock", "daemon.lock", "daemon.guard.sqlite"])
         assert.isFalse(yield* f.fs.exists(join(f.home, file)));
       yield* feed.waiting(SAVED_PROBE_MS);
       const server = yield* f.launch();
@@ -663,9 +663,9 @@ it.effect.each(["missing", "corrupt", "unreadable"] as const)(
       const watch = connection(f.home, host.build);
       assert.strictEqual(yield* watch.check, "outdated");
       // Move the socket before shutdown so closing the listener leaves its inode behind.
-      yield* f.fs.rename(join(f.home, "foreman.sock"), join(f.home, "abandoned.sock"));
+      yield* f.fs.rename(join(f.home, "tidelock.sock"), join(f.home, "abandoned.sock"));
       yield* server.stop;
-      yield* f.fs.rename(join(f.home, "abandoned.sock"), join(f.home, "foreman.sock"));
+      yield* f.fs.rename(join(f.home, "abandoned.sock"), join(f.home, "tidelock.sock"));
       if (kind === "corrupt") yield* f.fs.writeFileString(join(f.home, "daemon.lock"), "invalid");
       if (kind === "unreadable") yield* f.fs.makeDirectory(join(f.home, "daemon.lock"));
       assert.strictEqual(yield* watch.check, "no-daemon");

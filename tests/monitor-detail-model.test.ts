@@ -108,7 +108,7 @@ describe("monitor detail model", () => {
     expect(selected.split("\n").find((line) => line.includes("\u001b[7m"))).toContain("b ");
     state = key(state, "enter");
     expect(frame(state)).toContain("Opening run detail");
-    expect(frame(state)).toContain("foreman status b");
+    expect(frame(state)).toContain("tidelock status b");
     expect(frame(key(state, "escape"))).toBe(selected);
   });
   it("scrolls only the focused pane and pauses follow without moving the viewport", () => {
@@ -179,12 +179,12 @@ describe("monitor detail model", () => {
       { type: "detail-feed", name: data.run.name, value: detailLive(data) },
     );
     expect(pane(state, "commands")?.lines.map((line) => line.text)).toEqual([
-      "foreman answer local q1 --file <path>",
+      "tidelock answer local q1 --file <path>",
       ...(["starting", "running", "waiting", "unknown"].includes(status)
-        ? ["foreman interrupt local"]
+        ? ["tidelock interrupt local"]
         : []),
-      "foreman result local",
-      "foreman events local --follow",
+      "tidelock result local",
+      "tidelock events local --follow",
     ]);
   });
   it("replaces other-group mutations and includes all question statuses and live digest data", () => {
@@ -201,8 +201,8 @@ describe("monitor detail model", () => {
     state = reduce(state, { type: "detail-feed", name: data.run.name, value: detailLive(data) });
     expect(pane(state, "commands")?.lines.map((line) => line.text)).toEqual([
       "other repo: its own session supervises it",
-      "foreman result other",
-      "foreman events other --follow",
+      "tidelock result other",
+      "tidelock events other --follow",
     ]);
     for (const status of ["pending", "deferred", "resolved", "cancelled"])
       expect(pane(state, "questions")?.lines.some((line) => line.text.includes(status))).toBe(true);

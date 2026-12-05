@@ -187,7 +187,7 @@ describe("monitor detail frames", () => {
     [1, "Digest", "750 cached (75% hit)"],
     [2, "Questions", "q1 · question · pending"],
     [3, "Hand-off", "Updated the hooks."],
-    [4, "Commands", "foreman answer fix-hooks q1 --file <path>"],
+    [4, "Commands", "tidelock answer fix-hooks q1 --file <path>"],
     [5, "Files", "loading changes…"],
     [6, "Feed", "following"],
     [7, "Task", "# Fix hook handling"],

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { ProviderId } from "./provider";
 
-// Model catalogs as `foreman models` reports them, and the candidates a ModelUnresolved error
+// Model catalogs as `tidelock models` reports them, and the candidates a ModelUnresolved error
 // suggests. docs/rfcs/0002-providers.md "Model routing and its errors" is the design.
 
 /** A model an agent can pass to --model, with the efforts it accepts. */
@@ -12,7 +12,7 @@ export const ModelCandidate = Schema.Struct({
 });
 export type ModelCandidate = typeof ModelCandidate.Type;
 
-/** One catalog entry in `foreman models`. */
+/** One catalog entry in `tidelock models`. */
 export const ModelEntry = Schema.Struct({
   model: Schema.String,
   efforts: Schema.Array(Schema.String),
@@ -31,7 +31,7 @@ export const ProviderModels = Schema.Struct({
 });
 export type ProviderModels = typeof ProviderModels.Type;
 
-/** The `foreman models --json` result. */
+/** The `tidelock models --json` result. */
 export const ModelsResult = Schema.Struct({
   providers: Schema.Array(ProviderModels),
 });

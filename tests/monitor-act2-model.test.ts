@@ -112,7 +112,7 @@ describe("monitor phase 2 acting model", () => {
       const next = key(state, action.key);
       expect(next.act.overlay).toBeNull();
       expect(view(next).act.notice?.text).toBe(
-        "Acting needs a running foreman daemon of this build; foreman status <run> starts supervision.",
+        "Acting needs a running tidelock daemon of this build; tidelock status <run> starts supervision.",
       );
     });
     it(`${action.key} targets the detail run before the list selection`, () => {
@@ -190,7 +190,7 @@ describe("monitor phase 2 acting model", () => {
       for (const action of actions) {
         const next = key(state, action.key);
         expect(next.act.overlay).toBeNull();
-        expect(view(next).act.notice?.text).toContain("Acting needs a running foreman daemon");
+        expect(view(next).act.notice?.text).toContain("Acting needs a running tidelock daemon");
       }
     },
   );
@@ -363,7 +363,7 @@ describe("monitor phase 2 acting model", () => {
       "The open command bun run check · running 20s, will be killed",
       "used 12m of 1h00m · 12 commands",
       "2 files outside scope",
-      "The session that started this run will see it as interrupted from foreman monitor.",
+      "The session that started this run will see it as interrupted from tidelock monitor.",
     ]);
     expect(view(key(start([row]), "i")).act.confirm?.lines).toContain("used 12m of 1h00m");
     const bare = view(

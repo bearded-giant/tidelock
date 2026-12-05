@@ -40,9 +40,9 @@ it("introduces first runs in board order and counts down the next daemon probe a
   const content = [
     "No runs on this machine yet.",
     "Runs are started by your coding agent. Ask it to delegate, for example:",
-    "“Use foreman to have agy fix the flaky hook test.”",
-    "Check this repo is ready     foreman doctor",
-    "Teach your agent foreman     foreman skill install",
+    "“Use tidelock to have agy fix the flaky hook test.”",
+    "Check this repo is ready     tidelock doctor",
+    "Teach your agent tidelock     tidelock skill install",
     "What you will see here",
     ...meanings,
     "━━━─── budget     time used of the turn's limit, not progress",
@@ -68,13 +68,13 @@ it("introduces first runs with a live daemon without a probe countdown", () => {
   const output = plain(frame(view(state())));
   for (const text of [
     "No runs on this machine yet.",
-    "foreman doctor",
-    "foreman skill install",
+    "tidelock doctor",
+    "tidelock skill install",
     ...meanings,
   ])
     expect(output).toContain(text);
   expect(output).not.toContain("Checking for a daemon");
-  expect(output).not.toContain("foreman start");
+  expect(output).not.toContain("tidelock start");
 });
 it("keeps counting down repeated saved-state probes when unchanged content emits no new feed value", () => {
   const current = state(saved);
@@ -113,7 +113,7 @@ it("shows the same glyph meanings in first run and help and lists all v1 key gro
     "n/p hunk",
     "f follow",
     "copy command",
-    "foreman status --all",
+    "tidelock status --all",
   ])
     expect(help).toContain(text);
 });
@@ -161,7 +161,7 @@ it("compacts notes, pinned rows, flags and freshness into the 80x24 board", () =
   const heading = lines.findIndex((line) => line.includes("╭─ ■"));
   expect(lines[heading + 1]).toContain("Keep the existing hook API?");
   expect(lines[heading + 2]).toMatch(/╰ a answer ─+╯/);
-  expect(output).not.toContain("foreman answer");
+  expect(output).not.toContain("tidelock answer");
   expect(output).toContain("× lint-sweep failed 8m  ▲ migrate-config 90% budget");
   for (const [name, flag] of [
     ["fix-hooks", "q2"],

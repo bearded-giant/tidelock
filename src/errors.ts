@@ -3,7 +3,7 @@ import { CliError } from "effect/cli";
 import { redactDiagnosticText } from "./diagnostic-redaction";
 import { ModelCandidate } from "./schemas/models";
 
-// `detail` is text foreman writes (which check failed, which run), never text from agy.
+// `detail` is text tidelock writes (which check failed, which run), never text from agy.
 const detail = { detail: Schema.optional(Schema.String) };
 export class Usage extends Schema.TaggedError<Usage>()("Usage", detail) {}
 export class InvalidConfig extends Schema.TaggedError<InvalidConfig>()("InvalidConfig", detail) {}
@@ -81,7 +81,7 @@ export const errorTable = {
   },
   AgyUnavailable: {
     code: 5,
-    message: "agy is unavailable, not signed in, or not the version foreman was built for.",
+    message: "agy is unavailable, not signed in, or not the version tidelock was built for.",
     retryable: true,
   },
   RunNotFound: { code: 7, message: "No such run or question.", retryable: false },
@@ -97,13 +97,13 @@ export const errorTable = {
   },
   RepoHooksUntrusted: {
     code: 10,
-    message: "agy can't load the repo's hooks. Fix the hooks file, then run foreman doctor.",
+    message: "agy can't load the repo's hooks. Fix the hooks file, then run tidelock doctor.",
     retryable: false,
   },
   InputError: { code: 2, message: "The input file can't be read.", retryable: false },
   ModelUnresolved: {
     code: 2,
-    message: "The model doesn't match one provider's catalog. Run foreman models.",
+    message: "The model doesn't match one provider's catalog. Run tidelock models.",
     retryable: false,
   },
 } as const satisfies Record<

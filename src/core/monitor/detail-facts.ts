@@ -32,12 +32,12 @@ export function detailCommands(state: State, data: Detail): string[] {
       ? [
           ...data.questions
             .filter((q) => q.status === "pending")
-            .map((q) => `foreman answer ${run.name} ${q.id} --file <path>`),
-          ...(activeStates.has(run.state) ? [`foreman interrupt ${run.name}`] : []),
+            .map((q) => `tidelock answer ${run.name} ${q.id} --file <path>`),
+          ...(activeStates.has(run.state) ? [`tidelock interrupt ${run.name}`] : []),
         ]
       : ["other repo: its own session supervises it"]),
-    `foreman result ${run.name}`,
-    `foreman events ${run.name} --follow`,
+    `tidelock result ${run.name}`,
+    `tidelock events ${run.name} --follow`,
   ];
 }
 
@@ -52,14 +52,14 @@ export function detailConnection(detail: NonNullable<State["detail"]>) {
         ? "Saved state · daemon is outdated"
         : "Saved state · daemon not running",
       "The monitor checks again automatically; start work in another terminal.",
-      `foreman status ${detail.name}`,
+      `tidelock status ${detail.name}`,
     ];
   } else if (detail.feed?._tag === "Reconnecting") {
     connection = "reconnecting";
     message = [
       "Reconnecting to daemon",
       oneLine(detail.feed.reason),
-      `foreman status ${detail.name}`,
+      `tidelock status ${detail.name}`,
     ];
   }
   return { connection, message };

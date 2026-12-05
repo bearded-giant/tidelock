@@ -113,7 +113,7 @@ describe("monitor acting model", () => {
         expect(next.act.overlay).toBeNull();
         expect(next.act.inFlight).toBeNull();
         expect(view(next).act.notice?.text).toBe(
-          "Acting needs a running foreman daemon of this build; foreman status <run> starts supervision.",
+          "Acting needs a running tidelock daemon of this build; tidelock status <run> starts supervision.",
         );
       }
     },

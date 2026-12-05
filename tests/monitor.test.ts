@@ -452,7 +452,7 @@ describe("overview projection", () => {
       const text = renderOverview(
         { _tag: "Overview", version: 1, daemon: metadata, runs: [foreign, local] },
         "/repo",
-        "FOREMAN_HOME=/home /bin/foreman",
+        "TIDELOCK_HOME=/home /bin/tidelock",
         600000,
       );
       expect(text).toBe(
@@ -461,8 +461,8 @@ describe("overview projection", () => {
           "",
           "repo (/repo)",
           "run-0  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",
-          '  next: FOREMAN_HOME=/home /bin/foreman answer run-0 q1 "<answer>"',
-          "  next: FOREMAN_HOME=/home /bin/foreman events run-0",
+          '  next: TIDELOCK_HOME=/home /bin/tidelock answer run-0 q1 "<answer>"',
+          "  next: TIDELOCK_HOME=/home /bin/tidelock events run-0",
           "",
           "foreign (/foreign) · other repo: its own session supervises it",
           "foreign  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",

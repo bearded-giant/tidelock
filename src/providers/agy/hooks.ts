@@ -1,6 +1,6 @@
 /**
  * agy's repo hooks: where a worktree's `hooks.json` lives and whether a start can trust it.
- * agy loads workspace hooks with no trust step and reports no hook runs over ACP, so foreman
+ * agy loads workspace hooks with no trust step and reports no hook runs over ACP, so tidelock
  * checks the file decodes.
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
@@ -60,7 +60,7 @@ export const findAgyHooks = Effect.fn("agy.findAgyHooks")(function* (worktree: s
       Effect.mapError(
         (error) =>
           new PermissionDenied({
-            detail: `Cannot inspect agy hooks at ${candidate} (${error.message}). Fix the permissions, then run foreman doctor.`,
+            detail: `Cannot inspect agy hooks at ${candidate} (${error.message}). Fix the permissions, then run tidelock doctor.`,
           }),
       ),
     );
@@ -71,7 +71,7 @@ export const findAgyHooks = Effect.fn("agy.findAgyHooks")(function* (worktree: s
 
 const untrusted = (hooksPath: string, reason: string) =>
   new RepoHooksUntrusted({
-    detail: `agy can't load ${hooksPath}: ${reason}. Fix the file, then run foreman doctor.`,
+    detail: `agy can't load ${hooksPath}: ${reason}. Fix the file, then run tidelock doctor.`,
   });
 
 const checkHooksFileDecodes = Effect.fnUntraced(function* (hooksPath: string) {

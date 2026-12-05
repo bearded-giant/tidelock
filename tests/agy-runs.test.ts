@@ -103,15 +103,15 @@ it.live(
         cwd: expect.stringMatching(/[\\/]repo[\\/]work[\\/]unit$/),
         mcpServers: [
           {
-            name: "foreman",
+            name: "tidelock",
             command: expect.stringMatching(/bun(?:\.exe)?$/),
             args: [
-              expect.stringMatching(/tests[\\/]fixtures[\\/]foreman-cli[\\/]entry\.ts$/),
+              expect.stringMatching(/tests[\\/]fixtures[\\/]tidelock-cli[\\/]entry\.ts$/),
               "mcp-question",
               "--run",
               "unit",
             ],
-            env: [{ name: "FOREMAN_HOME", value: f.home }],
+            env: [{ name: "TIDELOCK_HOME", value: f.home }],
           },
         ],
       });
@@ -145,7 +145,7 @@ it.live(
         env: expect.objectContaining({ AGY_DELEGATE: "1", STACKS_DELEGATE: "1" }),
       });
       expect(launch).not.toHaveProperty("env.GEMINI_API_KEY");
-      expect(launch).not.toHaveProperty("env.FOREMAN_HOME");
+      expect(launch).not.toHaveProperty("env.TIDELOCK_HOME");
     }).pipe(Effect.provide(platform)),
   30_000,
 );
@@ -158,7 +158,7 @@ it.live(
       yield* f.start(false);
       const digest = yield* f.until("failed");
       expect(digest.failure?.message).toContain(
-        "foreman refused File result.txt (edit) in a read-only run",
+        "tidelock refused File result.txt (edit) in a read-only run",
       );
       expect(digest.warnings).toContainEqual(
         expect.stringContaining("read-only on agy blocks agy's edit tools but not shell commands"),
@@ -234,7 +234,7 @@ it.live(
       const error = yield* f.start(true).pipe(Effect.flip);
       expect(error).toMatchObject({
         _tag: "AgyUnavailable",
-        detail: expect.stringContaining("agy speaks ACP protocol 2; foreman supports 1"),
+        detail: expect.stringContaining("agy speaks ACP protocol 2; tidelock supports 1"),
       });
     }).pipe(Effect.provide(platform)),
   30_000,
@@ -316,7 +316,7 @@ it.live("a refused managed start that holds work retains its worktree and says s
       })
       .pipe(Effect.flip);
 
-    const worktree = ".claude/worktrees/unit (foreman/unit)";
+    const worktree = ".claude/worktrees/unit (tidelock/unit)";
     expect(error).toMatchObject({
       _tag: "RunConflict",
       detail: expect.stringContaining(

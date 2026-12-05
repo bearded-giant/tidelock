@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 // Both runners load this before application modules, including when Bun loaded .env.
 for (const key of Object.keys(process.env)) {
-  if (/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|ACCESS_KEY|AUTH|_URL$|LOG_|^FOREMAN_/.test(key))
+  if (/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|ACCESS_KEY|AUTH|_URL$|LOG_|^TIDELOCK_/.test(key))
     delete process.env[key];
 }
 // Git hooks export these (`git rev-parse --local-env-vars`); inherited, they point the
@@ -29,7 +29,7 @@ for (const key of [
   delete process.env[key];
 // Tests never run a real agy: an unknown model that reaches agy's catalog finds no agy here.
 // Tests that need agy point AGY_BIN at tests/fixtures/fake-acp-agent.
-process.env.AGY_BIN = "/nonexistent/foreman-tests/agy";
+process.env.AGY_BIN = "/nonexistent/tidelock-tests/agy";
 const home = mkdtempSync(join(tmpdir(), "cli-isolation-"));
 process.env.HOME = home;
 delete process.env.XDG_CONFIG_HOME;

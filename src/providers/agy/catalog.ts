@@ -1,6 +1,6 @@
 /**
  * The agy model catalog: `agy models` parsed into model families and effort suffixes, cached
- * under foreman's home for a day and refreshed when agy's version changes.
+ * under tidelock's home for a day and refreshed when agy's version changes.
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { commandResult } from "../../core/process";
@@ -73,7 +73,7 @@ export interface ReadAgyCatalogOptions {
   readonly agyBin: string;
   /** The provider environment `agy` runs with. */
   readonly env: Record<string, string>;
-  /** foreman's home; the cache is `<home>/providers/agy/models.json`. */
+  /** tidelock's home; the cache is `<home>/providers/agy/models.json`. */
   readonly home: string;
   /** Epoch milliseconds, for the 24 hour cache age. */
   readonly now: number;
@@ -116,7 +116,7 @@ const runAgy = Effect.fnUntraced(function* (options: ReadAgyCatalogOptions, args
   return result.stdout;
 });
 
-/** The cache file's path under foreman's home. */
+/** The cache file's path under tidelock's home. */
 const cachePath = (path: Path.Path, home: string) =>
   path.join(home, "providers", "agy", "models.json");
 

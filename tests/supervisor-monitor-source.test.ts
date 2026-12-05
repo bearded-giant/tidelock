@@ -199,10 +199,10 @@ it.live.each([undefined, "monitor"] as const)(
         const result = yield* Effect.promise(() => runCli(args, { env: f.env }));
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
-        expect(result.stdout).toContain(source ? "from foreman monitor" : "by the orchestrator");
+        expect(result.stdout).toContain(source ? "from tidelock monitor" : "by the orchestrator");
       }
       const status = yield* f.request({ _tag: "Status", name: f.name, cwd: `${f.root}/repo` });
       assert(status._tag === "Digests" && status.digests[0] !== undefined);
-      if (source) expect(renderStatus(status.digests[0])).toContain("from foreman monitor");
+      if (source) expect(renderStatus(status.digests[0])).toContain("from tidelock monitor");
     }).pipe(Effect.provide(platform)),
 );

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-/** What `foreman doctor` learned about agy; probes are null when agy isn't installed. */
+/** What `tidelock doctor` learned about agy; probes are null when agy isn't installed. */
 export const AgyDoctor = Schema.Struct({
   installed: Schema.Boolean,
   bin: Schema.String,
@@ -25,7 +25,7 @@ export const DoctorResult = Schema.Struct({
   version: Schema.String,
   platform: Schema.String,
   compiled: Schema.Boolean,
-  foremanOnPath: Schema.Boolean,
+  tidelockOnPath: Schema.Boolean,
   configFile: Schema.String,
   home: Schema.String,
   homePermissions: Schema.Struct({

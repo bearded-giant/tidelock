@@ -1,6 +1,6 @@
 /**
  * The `ask_orchestrator` tool agy's agent calls: the arguments a call carries and the tool's
- * name, description and JSON Schema, served by the `foreman mcp-question` MCP server.
+ * name, description and JSON Schema, served by the `tidelock mcp-question` MCP server.
  */
 import { Schema } from "effect";
 

@@ -11,7 +11,7 @@ import { AcpScenario } from "./scenario.ts";
 const scenario = Schema.decodeUnknownSync(Schema.fromJsonString(AcpScenario))(
   readFileSync(process.env.FAKE_ACP_SCENARIO ?? "", "utf8"),
 );
-// The catalog commands foreman runs besides `acp`: a Gemini family with three efforts and a
+// The catalog commands tidelock runs besides `acp`: a Gemini family with three efforts and a
 // model with no thinking levels.
 if (process.argv[2] === "--version") {
   console.log("1.5.25");
@@ -148,7 +148,7 @@ async function steps(script, context) {
     else if ("gate" in step) {
       openGates++;
       writeFileSync(step.gate.ready, "ready");
-      // Async, so the fake keeps reading foreman and its MCP children while the gate is shut.
+      // Async, so the fake keeps reading tidelock and its MCP children while the gate is shut.
       await readFile(step.gate.release);
       openGates--;
       if (stdinClosed && openGates === 0) process.exit(0);
@@ -242,7 +242,7 @@ async function receive(line) {
 }
 
 const input = createInterface({ input: process.stdin });
-// agy exits with foreman's stdin; its MCP servers end with it, and their pipes would keep the
+// agy exits with tidelock's stdin; its MCP servers end with it, and their pipes would keep the
 // fake alive. An open gate holds the exit until it is released.
 input.on("close", () => {
   stdinClosed = true;

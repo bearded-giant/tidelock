@@ -208,7 +208,7 @@ function unavailableDetail(detail: NonNullable<State["detail"]>): DetailView {
       message: [
         "Run no longer available",
         "It may have been archived. Press Esc to return to the list.",
-        `foreman status ${detail.name}`,
+        `tidelock status ${detail.name}`,
       ],
     };
   return {
@@ -219,7 +219,7 @@ function unavailableDetail(detail: NonNullable<State["detail"]>): DetailView {
     message: [
       detail.feed?._tag === "Reconnecting" ? "Reconnecting to daemon" : "Opening run detail",
       "Press Esc to return to the list.",
-      `foreman status ${detail.name}`,
+      `tidelock status ${detail.name}`,
     ],
   };
 }

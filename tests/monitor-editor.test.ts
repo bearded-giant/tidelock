@@ -209,7 +209,7 @@ it.effect.each([
 it.effect("reports a configured executable that cannot be spawned and restores the terminal", () =>
   Effect.gen(function* () {
     const f = yield* fixture;
-    const runner = yield* makeEditorRunner({ VISUAL: "/no-such-foreman-editor" });
+    const runner = yield* makeEditorRunner({ VISUAL: "/no-such-tidelock-editor" });
     const worker = yield* Effect.forkChild(
       runEditors(runner, f.app.suspendTerminal, Stream.fromQueue(f.requests), f.dispatch),
     );
@@ -218,7 +218,7 @@ it.effect("reports a configured executable that cannot be spawned and restores t
       type: "editor-result",
       id: 1,
       text: null,
-      error: expect.stringContaining("/no-such-foreman-editor"),
+      error: expect.stringContaining("/no-such-tidelock-editor"),
     });
     expect(f.terminal.stdin.isRaw).toBe(true);
     yield* Fiber.interrupt(worker);

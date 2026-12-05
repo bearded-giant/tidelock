@@ -65,14 +65,14 @@ describe("monitor command", () => {
     expect(
       await runCli(["monitor", "--line", "--once"], {
         home,
-        env: { FOREMAN_HOME: join(home, "d") },
+        env: { TIDELOCK_HOME: join(home, "d") },
       }),
     ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
     expect(
       await Effect.runPromise(
         FileSystem.FileSystem.pipe(
           Effect.flatMap((fs) =>
-            Effect.forEach(["foreman.sock", "daemon.lock", "daemon.guard.sqlite"], (file) =>
+            Effect.forEach(["tidelock.sock", "daemon.lock", "daemon.guard.sqlite"], (file) =>
               fs.exists(join(home, "d", file)),
             ),
           ),
@@ -257,7 +257,7 @@ describe("monitor command", () => {
         });
         yield* Effect.promise(async () => {
           try {
-            await terminal.waitFor("foreman answer unit q1 --file <path>");
+            await terminal.waitFor("tidelock answer unit q1 --file <path>");
             await terminal.waitFor(/unit\s+(?:\S+(?: \S+)? · \S+\s+)?waiting/i);
             terminal.stdin.push("\r");
             await terminal.waitFor("Esc list");
@@ -546,13 +546,13 @@ describe("monitor command", () => {
             });
             const env = {
               HOME: root,
-              FOREMAN_HOME: join(root, "d"),
+              TIDELOCK_HOME: join(root, "d"),
               LOG_LEVEL: "none",
               ...(mode === "delegate" ? { AGY_DELEGATE: "1" } : {}),
             };
             const supervisor = yield* makeSupervisor().pipe(Effect.provide(AppConfig.layer(env)));
             const ready = yield* Deferred.make<void>();
-            yield* daemon({ dataDir: env.FOREMAN_HOME, version: "dev", ...supervisor }).pipe(
+            yield* daemon({ dataDir: env.TIDELOCK_HOME, version: "dev", ...supervisor }).pipe(
               Effect.provide(listeningSockets(Deferred.succeed(ready, undefined))),
               Effect.forkScoped,
             );

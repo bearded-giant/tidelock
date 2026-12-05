@@ -1,5 +1,5 @@
 /**
- * Answers the requests agy sends foreman: permission requests by the policy in
+ * Answers the requests agy sends tidelock: permission requests by the policy in
  * permissions.ts, everything else (fs/*, terminal/*) with method not found. Each request is
  * logged to the run's raw log, and a permission's outcome becomes a Permission event and, when
  * refused, the failure of the turn agy then ends.
@@ -31,12 +31,12 @@ export function permissionTitle(toolCall: Acp.ToolCall, cwd: string | null): str
   return `File ${inWorktree.startsWith("..") || isAbsolute(inWorktree) ? path : inWorktree}`;
 }
 
-/** The refusal when foreman meant to allow a tool but agy offered no one-time allow. */
+/** The refusal when tidelock meant to allow a tool but agy offered no one-time allow. */
 export const noAllowMessage = (title: string, kind: string) =>
-  `agy offered no allow_once option for ${title} (${kind}), so foreman refused it; check the agy version with foreman doctor.`;
+  `agy offered no allow_once option for ${title} (${kind}), so tidelock refused it; check the agy version with tidelock doctor.`;
 
 /**
- * Answers one request from agy. A request foreman fails to answer is logged with its method
+ * Answers one request from agy. A request tidelock fails to answer is logged with its method
  * and id and answered with an internal error, so the next request is still answered.
  */
 export const answerServerRequest = (live: Live, request: RpcServerRequest) =>
@@ -47,12 +47,12 @@ export const answerServerRequest = (live: Live, request: RpcServerRequest) =>
   );
 
 const answerFailed = (live: Live, request: RpcServerRequest, cause: Cause.Cause<unknown>) =>
-  Effect.logError("foreman could not answer an agy request", cause).pipe(
+  Effect.logError("tidelock could not answer an agy request", cause).pipe(
     Effect.annotateLogs({ method: request.method, id: String(request.id) }),
     Effect.andThen(
       // Fails only when the channel has ended, which `termination` already reports.
       live.channel
-        .respondError(request.id, INTERNAL_ERROR, "foreman could not answer")
+        .respondError(request.id, INTERNAL_ERROR, "tidelock could not answer")
         .pipe(Effect.ignore),
     ),
   );

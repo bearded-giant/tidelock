@@ -26,7 +26,7 @@ function items(state: State): Item[] {
       });
     }
     for (const command of ["answer", "steer", "followup", "interrupt", "status"]) {
-      let text = `foreman ${command} ${run.name}`;
+      let text = `tidelock ${command} ${run.name}`;
       if (command === "answer") text += ` ${run.questions[0]?.id ?? "<q>"}`;
       if (["answer", "steer", "followup"].includes(command)) text += " --file <path>";
       result.push({ label: `copy command: ${text}`, key: null, command: text });

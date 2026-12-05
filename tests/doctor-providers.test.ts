@@ -1,4 +1,4 @@
-// `foreman doctor` reports agy (RFC 0002 "The agent experience"): executable,
+// `tidelock doctor` reports agy (RFC 0002 "The agent experience"): executable,
 // sign-in, protocol, hook trust and catalog size, without ever starting an agy session. The
 // agy here is a shell wrapper that answers `--version` and `models` itself and hands `acp` to
 // the fake ACP agent, which answers initialize.
@@ -27,7 +27,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -71,7 +71,7 @@ else if (process.argv[2] === "models") {
   const log = join(root, "acp.jsonl");
   const env: Record<string, string> = {
     HOME: root,
-    FOREMAN_HOME: join(root, "foreman"),
+    TIDELOCK_HOME: join(root, "tidelock"),
     AGY_BIN: agy,
     FAKE_ACP_SCENARIO: scenario,
     FAKE_ACP_LOG: log,

@@ -1,7 +1,7 @@
-// The foreman CLI as a separate process for tests, run with Bun: `bun entry.ts <args>`. It is
+// The tidelock CLI as a separate process for tests, run with Bun: `bun entry.ts <args>`. It is
 // src/bin.ts with Node services and build "test", so it talks to a test daemon (build "test")
 // as the same build. tests/helpers/agy.ts gives the daemon this command line as Host.executable,
-// so the question bridge agy launches (`foreman mcp-question`) is this process.
+// so the question bridge agy launches (`tidelock mcp-question`) is this process.
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { Effect, Layer, Stream } from "effect";
 import { DaemonSockets } from "../../../src/daemon/sockets";
@@ -37,7 +37,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "dev",
     build: "test",
     platform: process.platform,

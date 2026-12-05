@@ -1,6 +1,6 @@
 /**
- * The agy catalog start routing and `foreman models` read, from this invocation's
- * configuration, and the `foreman models` listing built from it.
+ * The agy catalog start routing and `tidelock models` read, from this invocation's
+ * configuration, and the `tidelock models` listing built from it.
  */
 import { Clock, Effect, type FileSystem, type Path, type Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
@@ -20,7 +20,7 @@ const NO_SSH_PROBE = { alive: true, launchdSocket: undefined };
 type CatalogServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner;
 
 /**
- * The catalog start routing and `foreman models` read, from this invocation's configuration.
+ * The catalog start routing and `tidelock models` read, from this invocation's configuration.
  * agy runs only when the catalog effect is run.
  * @throws Never; the catalog reports its own failure when run.
  */

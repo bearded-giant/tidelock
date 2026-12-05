@@ -133,7 +133,7 @@ describe("monitor list model", () => {
     expect(
       model.groups[0]?.rows.find((row) => row.name === "parser")?.flags.map((flag) => flag.text),
     ).toEqual(["2 deferred", "quiet 6m", "2 outside scope", "effort medium", "read-only"]);
-    expect(model.notes[0]?.command).toBe("foreman answer fix-hooks q2 --file <path>");
+    expect(model.notes[0]?.command).toBe("tidelock answer fix-hooks q2 --file <path>");
     expect(model.notes[1]?.command).toBe("other repo: its own session supervises it");
   });
   it.each([

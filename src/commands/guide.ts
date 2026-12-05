@@ -27,17 +27,17 @@ export const guideCommand = Command.make(
   ),
   Command.withShortDescription("Print the agent workflow or a contract template."),
   Command.withExamples([
-    { command: "foreman guide", description: "Read this installed version's delegation workflow" },
+    { command: "tidelock guide", description: "Read this installed version's delegation workflow" },
     {
-      command: "foreman guide contract tests",
+      command: "tidelock guide contract tests",
       description: "Print the contract for an independent test author",
     },
     {
-      command: "foreman guide contract",
-      description: "Print the implementation contract to fill and pass to foreman start",
+      command: "tidelock guide contract",
+      description: "Print the implementation contract to fill and pass to tidelock start",
     },
     {
-      command: "foreman guide supervise --json",
+      command: "tidelock guide supervise --json",
       description: "Read question and wait procedures as one JSON result",
     },
   ]),

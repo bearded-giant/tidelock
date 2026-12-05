@@ -66,7 +66,7 @@ function listMessage(state: State, empty: boolean, noRuns: boolean) {
   const firstRun = noRuns && (feed?._tag === "Live" || unsupervised(feed));
   if (feed === null) {
     screen = "probing";
-    message = ["Connecting to daemon", "Reading current runs", "foreman status --all"];
+    message = ["Connecting to daemon", "Reading current runs", "tidelock status --all"];
   } else if (feed._tag === "Saved") {
     screen = feed.reason === "outdated" ? "outdated" : "saved";
     message = [
@@ -76,17 +76,17 @@ function listMessage(state: State, empty: boolean, noRuns: boolean) {
       feed.reason === "outdated"
         ? "The monitor will reconnect when a compatible daemon is available."
         : "The monitor checks again automatically; start work in another terminal.",
-      "foreman status --all",
+      "tidelock status --all",
     ];
   } else if (feed._tag === "Reconnecting") {
     screen = "reconnecting";
-    message = ["Reconnecting to daemon", oneLine(feed.reason), "foreman status --all"];
+    message = ["Reconnecting to daemon", oneLine(feed.reason), "tidelock status --all"];
   } else if (empty) {
     screen = "empty";
     message = [
       state.attentionOnly ? "No runs need attention" : "No runs match this filter.",
       state.attentionOnly ? "Press ! to show every run." : "Press / then Esc to clear the filter.",
-      "foreman status --all",
+      "tidelock status --all",
     ];
   }
   if (firstRun)

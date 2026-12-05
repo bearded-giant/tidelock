@@ -16,12 +16,12 @@ const SESSION_RESUME = "session/resume";
 const SESSION_RESUME_TIMEOUT = "180 seconds";
 /** The effort routing records for agy models that have no thinking levels. */
 const NO_EFFORT = "none";
-/** The agy mode foreman runs sessions in; its permission requests come to foreman. */
+/** The agy mode tidelock runs sessions in; its permission requests come to tidelock. */
 const DEFAULT_MODE = "default";
 
 /** The failure when agy refuses to resume a session for a reason other than signing in. */
 const resumeRefused = (session: SessionId, run: string, message: string) =>
-  `agy could not resume session ${session} for run ${run} (${message}); start a new run with foreman start, or run foreman doctor if this keeps happening.`;
+  `agy could not resume session ${session} for run ${run} (${message}); start a new run with tidelock start, or run tidelock doctor if this keeps happening.`;
 
 /**
  * agy takes model and thinking level as one id: `gemini-4-neon-low`. Models without thinking

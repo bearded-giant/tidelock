@@ -12,7 +12,7 @@ import type { RpcNotification } from "../jsonrpc";
 import { outputTail } from "../output-tail";
 import { type AgyTurnState, activeTurn, appendMessage, startToolCall } from "./turns";
 
-/** What foreman remembers about one tool call. */
+/** What tidelock remembers about one tool call. */
 export interface ToolCallInfo {
   readonly kind: string;
   readonly name: string | null;
@@ -30,8 +30,8 @@ export interface AgySessionState {
   readonly effort?: string;
 }
 
-/** The ask_orchestrator bridge's tool; its question reaches foreman through the daemon. */
-export const ASK_TOOL = "mcp_foreman_ask_orchestrator";
+/** The ask_orchestrator bridge's tool; its question reaches tidelock through the daemon. */
+export const ASK_TOOL = "mcp_tidelock_ask_orchestrator";
 
 const FILE_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move"]);
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(["completed", "failed"]);
@@ -52,7 +52,7 @@ export function sessionOf(params: unknown): SessionId | null {
 }
 
 /**
- * Decodes one agy notification for a session foreman may know. Messages that arrive with no
+ * Decodes one agy notification for a session tidelock may know. Messages that arrive with no
  * prompt outstanding, or for a session this connection didn't open, carry no events.
  */
 export function readNotification(

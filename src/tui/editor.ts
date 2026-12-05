@@ -61,7 +61,7 @@ function editDraft(runner: EditorRunner, suspend: SuspendTerminal, request: Edit
     const text = yield* Effect.scoped(
       Effect.gen(function* () {
         const directory = yield* Effect.acquireRelease(
-          fs.makeTempDirectory({ prefix: "foreman-editor-" }),
+          fs.makeTempDirectory({ prefix: "tidelock-editor-" }),
           (directory) =>
             fs.remove(directory, { recursive: true, force: true }).pipe(Effect.catch(recover)),
         );

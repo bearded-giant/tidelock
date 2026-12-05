@@ -1,5 +1,5 @@
 // The ACP schemas against agy 1.5.14's recorded wire (tests/fixtures/agy-1.5.14.jsonl): every
-// message foreman reads decodes, and every recorded session update maps without a decode issue.
+// message tidelock reads decodes, and every recorded session update maps without a decode issue.
 import { readFileSync } from "node:fs";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";

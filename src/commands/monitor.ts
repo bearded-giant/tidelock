@@ -100,14 +100,14 @@ export const makeMonitorCommand = (source: typeof monitorFeed = monitorFeed) =>
     ),
     Command.withShortDescription("Watch a live list or run detail; otherwise print a snapshot."),
     Command.withExamples([
-      { command: "foreman monitor", description: "Open the live list across repositories" },
-      { command: "foreman monitor fix-hooks", description: "Open a run's detail and live feed" },
-      { command: "foreman monitor --json", description: "Read an Overview snapshot for scripts" },
+      { command: "tidelock monitor", description: "Open the live list across repositories" },
+      { command: "tidelock monitor fix-hooks", description: "Open a run's detail and live feed" },
+      { command: "tidelock monitor --json", description: "Read an Overview snapshot for scripts" },
       {
-        command: "foreman monitor --line --once",
+        command: "tidelock monitor --line --once",
         description: "Print a passive line for tmux status-right",
       },
-      { command: "foreman monitor --line", description: "Watch a passive feed in a one-row pane" },
+      { command: "tidelock monitor --line", description: "Watch a passive feed in a one-row pane" },
     ]),
   );
 /** Opens the interactive monitor or prints the normal status snapshot. */

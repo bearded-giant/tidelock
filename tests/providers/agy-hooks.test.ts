@@ -77,7 +77,7 @@ it.effect.skipIf(process.getuid?.() === 0)(
         expect(error).toBeInstanceOf(PermissionDenied);
         expect(error.detail).toMatch(
           new RegExp(
-            `^Cannot inspect agy hooks at ${work}/.agents/hooks.json \\(.+\\)\\. Fix the permissions, then run foreman doctor\\.$`,
+            `^Cannot inspect agy hooks at ${work}/.agents/hooks.json \\(.+\\)\\. Fix the permissions, then run tidelock doctor\\.$`,
           ),
         );
       }),
@@ -124,7 +124,7 @@ it.effect.each([
       const error = yield* agyHookTrust(work).pipe(Effect.flip);
       expect(error).toBeInstanceOf(RepoHooksUntrusted);
       expect(error.detail).toContain(`agy can't load ${join(work, ".agents", "hooks.json")}:`);
-      expect(error.detail).toContain("Fix the file, then run foreman doctor.");
+      expect(error.detail).toContain("Fix the file, then run tidelock doctor.");
     }),
   ),
 );

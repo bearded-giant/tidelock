@@ -13,20 +13,20 @@ import { errorEnvelope, ModelUnresolved, RunConflict } from "../src/errors";
 import { type DaemonRequestBody, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
-import { foremanAlias, testTempRoot } from "./helpers/platform";
+import { testTempRoot, tidelockAlias } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 
 /** A daemon recording every request, launched by `build`; any other build is outdated and busy. */
 async function daemonFixture(build = "test") {
   const dataDir = await mkdtemp(join(testTempRoot(), "fm-route-"));
-  const executable = foremanAlias(dataDir);
+  const executable = tidelockAlias(dataDir);
   const requests: DaemonRequestBody[] = [];
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
       NodeServices.layer,
       Host.layer({
-        name: "foreman",
+        name: "tidelock",
         version: "test",
         build,
         platform: "node",
@@ -64,7 +64,7 @@ async function daemonFixture(build = "test") {
     runCli(["start", name, "--worktree", dataDir, "--contract", contract, ...args, "--json"], {
       home: dataDir,
       executable: [executable],
-      env: { FOREMAN_HOME: dataDir, PATH: dataDir },
+      env: { TIDELOCK_HOME: dataDir, PATH: dataDir },
     });
   /** Puts an `agy` on PATH that lists two Neon efforts and leaves a marker when it runs. */
   const fakeAgy = async () => {
@@ -141,7 +141,7 @@ describe("start routing through the CLI", () => {
       errorEnvelope(
         new ModelUnresolved({
           detail:
-            'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run foreman models to see the available models.',
+            'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run tidelock models to see the available models.',
         }),
       ),
     );
@@ -195,7 +195,7 @@ describe("an outdated busy daemon", () => {
           NodeServices.layer,
           listeningSockets(Effect.void),
           Host.layer({
-            name: "foreman",
+            name: "tidelock",
             version: "test",
             build: "test",
             platform: "node",

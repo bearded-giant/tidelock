@@ -33,12 +33,12 @@ function commandPaths(command: Command.Command.Any, parent: readonly string[] = 
   ];
 }
 
-const paths = commandPaths(cli("foreman"));
+const paths = commandPaths(cli("tidelock"));
 const helps = new Map<string, string>();
 let helpHome: string;
 
 beforeAll(async () => {
-  helpHome = await mkdtemp(join(tmpdir(), "foreman-help-"));
+  helpHome = await mkdtemp(join(tmpdir(), "tidelock-help-"));
   for (const path of paths) {
     const result = await runCli([...path, "--help"], { home: helpHome });
     expect(result.status, path.join(" ")).toBe(0);
@@ -53,7 +53,7 @@ afterAll(async () => {
 describe("installed guidance", () => {
   it("ends only root help with the agent starting point, including JSON help", async () => {
     expect(helps.get("")?.trimEnd()).toMatch(
-      /Start here \(agents\): run foreman guide[^\n]+\nUse foreman guide <topic>[^\n]+$/,
+      /Start here \(agents\): run tidelock guide[^\n]+\nUse tidelock guide <topic>[^\n]+$/,
     );
     for (const [path, help] of helps) {
       if (path !== "") expect(help).not.toContain("Start here (agents)");
@@ -71,7 +71,7 @@ describe("installed guidance", () => {
       expect(help).toContain("130");
       expect(help).toContain("EXAMPLES");
       const examples = help.split("EXAMPLES")[1] ?? "";
-      expect((examples.match(/^ {2}foreman /gm) ?? []).length).toBeGreaterThanOrEqual(2);
+      expect((examples.match(/^ {2}tidelock /gm) ?? []).length).toBeGreaterThanOrEqual(2);
       const arguments_ = help
         .split("ARGUMENTS\n")[1]
         ?.split(/\n(?:FLAGS|INHERITED FLAGS|GLOBAL FLAGS|EXAMPLES)/)[0];
@@ -88,7 +88,7 @@ describe("installed guidance", () => {
     async (topic, text) => {
       const home = await tempDir();
       const data = join(home, "state");
-      const env = { FOREMAN_HOME: data };
+      const env = { TIDELOCK_HOME: data };
       const parts = topic === "core" ? [] : topic.split(" ");
       const plain = await runCli(["guide", ...parts], { home, env });
       expect(plain).toEqual({ status: 0, stdout: `${text.trimEnd()}\n`, stderr: "" });
@@ -116,11 +116,11 @@ describe("installed guidance", () => {
   });
 
   it("keeps the generated skill identical and the entry points short", async () => {
-    expect(await readFile("skills/foreman/SKILL.md", "utf8")).toBe(skillText);
+    expect(await readFile("skills/tidelock/SKILL.md", "utf8")).toBe(skillText);
     const body = skillText.split("---\n").at(-1)?.trim() ?? "";
     expect(body.split("\n").length).toBeLessThanOrEqual(15);
     expect(guideTopics.core.split("\n").length).toBeLessThanOrEqual(40);
-    expect(body).toContain("Before the first foreman command in a session, run `foreman guide`");
+    expect(body).toContain("Before the first tidelock command in a session, run `tidelock guide`");
   });
 
   it.each(["contract", "contract tests"] as const)(
@@ -219,20 +219,20 @@ describe("installed guidance", () => {
         [...help.matchAll(/^ {2}(--[\w-]+)/gm)].map(([flag]) => flag.trim()),
       ),
     );
-    const commands = new Set(paths.map((path) => `foreman ${path.join(" ")}`.trim()));
+    const commands = new Set(paths.map((path) => `tidelock ${path.join(" ")}`.trim()));
     for (const text of texts) {
       for (const command of mentionedCommands(text)) expect(commands, command).toContain(command);
-      const foremanText = text.replace(/```sh\n([\s\S]*?)```/g, (_fence, shell: string) =>
+      const tidelockText = text.replace(/```sh\n([\s\S]*?)```/g, (_fence, shell: string) =>
         shell
           .split("\n")
-          .filter((line) => /\bforeman\b/.test(line))
+          .filter((line) => /\btidelock\b/.test(line))
           .join("\n"),
       );
-      for (const [flag] of foremanText.matchAll(/--[a-z][a-z-]*/g))
+      for (const [flag] of tidelockText.matchAll(/--[a-z][a-z-]*/g))
         expect(flags, flag).toContain(flag);
     }
-    expect(mentionedCommands("foreman removed --missing")).toContain("foreman removed");
-    expect(commands).not.toContain("foreman removed");
+    expect(mentionedCommands("tidelock removed --missing")).toContain("tidelock removed");
+    expect(commands).not.toContain("tidelock removed");
     expect(flags).not.toContain("--missing");
   });
 
@@ -274,11 +274,12 @@ describe("installed guidance", () => {
 
   it("pins the first-use start to the contract review model and checks status while waiting", () => {
     const example =
-      guideTopics.core.split("\n").find((line) => line.includes("foreman start doctor-help")) ?? "";
+      guideTopics.core.split("\n").find((line) => line.includes("tidelock start doctor-help")) ??
+      "";
     expect(example).toMatch(/--model gemini-[\w.-]+/);
-    expect(guideTopics.core).toContain("foreman models");
+    expect(guideTopics.core).toContain("tidelock models");
     expect(guideTopics.core).not.toContain("models_cache.json");
-    expect(guideTopics.core).toContain("foreman status doctor-help");
+    expect(guideTopics.core).toContain("tidelock status doctor-help");
     expect(guideTopics.core).toContain("same literal model");
   });
 });
@@ -286,17 +287,17 @@ describe("installed guidance", () => {
 describe("bundled skill installation", () => {
   it("installs, leaves identical content unchanged, refuses differences, and force replaces", async () => {
     const home = await tempDir();
-    const target = join(home, ".claude", "skills", "foreman", "SKILL.md");
+    const target = join(home, ".claude", "skills", "tidelock", "SKILL.md");
     const run = (...flags: string[]) =>
       runCli(["skill", "install", ...flags], {
         home,
-        env: { FOREMAN_HOME: join(home, "state"), LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: join(home, "state"), LOG_LEVEL: "none" },
       });
     const installed = await run("--json");
     expect(installed.status).toBe(0);
     expect(installed.stderr).toBe("");
     expect(Schema.decodeUnknownSync(SkillResult)(JSON.parse(installed.stdout))).toEqual({
-      name: "foreman",
+      name: "tidelock",
       path: target,
       action: "written",
     });
@@ -323,7 +324,7 @@ describe("bundled skill installation", () => {
     const home = await tempDir();
     const options = {
       home,
-      env: { HOME: undefined, FOREMAN_HOME: join(home, "state"), LOG_LEVEL: "none" },
+      env: { HOME: undefined, TIDELOCK_HOME: join(home, "state"), LOG_LEVEL: "none" },
     };
     expect(await runCli(["skill", "install", "--print"], options)).toEqual({
       status: 0,
@@ -334,7 +335,7 @@ describe("bundled skill installation", () => {
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(Schema.decodeUnknownSync(SkillResult)(JSON.parse(result.stdout))).toEqual({
-      name: "foreman",
+      name: "tidelock",
       action: "printed",
       path: null,
       text: skillText,
@@ -348,7 +349,7 @@ describe("bundled skill installation", () => {
 
   it.each([false, true])("refuses a non-file target even with force=%s", async (force) => {
     const home = await tempDir();
-    const target = join(home, ".claude", "skills", "foreman", "SKILL.md");
+    const target = join(home, ".claude", "skills", "tidelock", "SKILL.md");
     await mkdir(target, { recursive: true });
     const result = await runCli(["skill", "install", ...(force ? ["--force"] : [])], { home });
     expect(result.status).toBe(2);
@@ -365,7 +366,7 @@ describe("bundled skill installation", () => {
     expect(result.stdout).toBe("");
     expect(await readdir(elsewhere)).toEqual([]);
     const otherHome = await tempDir();
-    const dir = join(otherHome, ".claude", "skills", "foreman");
+    const dir = join(otherHome, ".claude", "skills", "tidelock");
     await mkdir(dir, { recursive: true });
     const external = join(elsewhere, "SKILL.md");
     await writeFile(external, "personal skill");

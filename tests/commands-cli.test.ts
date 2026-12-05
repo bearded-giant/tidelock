@@ -27,7 +27,7 @@ import {
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
-import { foremanAlias, nextPrefix, testTempRoot } from "./helpers/platform";
+import { nextPrefix, testTempRoot, tidelockAlias } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 const cursor = Schema.decodeUnknownSync(Cursor)("opaque:42");
@@ -67,7 +67,7 @@ async function fixture(
   build = "test",
 ) {
   const dataDir = await mkdtemp(join(testTempRoot(), "fm-u6-"));
-  const executable = foremanAlias(dataDir);
+  const executable = tidelockAlias(dataDir);
   const requests: DaemonRequestBody[] = [];
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
@@ -77,7 +77,7 @@ async function fixture(
         listen: (path) => NodeSocketServer.make({ path }),
       }),
       Host.layer({
-        name: "foreman",
+        name: "tidelock",
         version: "test",
         build,
         platform: "node",
@@ -114,7 +114,7 @@ async function fixture(
     runCli(args, {
       home: dataDir,
       executable: [launcher],
-      env: { FOREMAN_HOME: dataDir, PATH: dataDir, ...env },
+      env: { TIDELOCK_HOME: dataDir, PATH: dataDir, ...env },
     });
   return { dataDir, executable, requests, run };
 }
@@ -138,7 +138,7 @@ describe("command requests through the real parser and daemon", () => {
             outcome: "timeout",
             runs: [],
             cursor,
-            next: "foreman wait unit-a --after opaque:42",
+            next: "tidelock wait unit-a --after opaque:42",
           };
         return { _tag: "Accepted", cursor };
       }, "old");
@@ -162,16 +162,16 @@ describe("command requests through the real parser and daemon", () => {
   );
   it.each([false, true])("omits the home prefix for the default home, json=%s", async (json) => {
     const f = await fixture({ _tag: "Accepted", cursor });
-    await symlink(f.dataDir, join(f.dataDir, ".foreman"));
+    await symlink(f.dataDir, join(f.dataDir, ".tidelock"));
     const result = await f.run(["interrupt", name, ...(json ? ["--json"] : [])], {
-      FOREMAN_HOME: join(f.dataDir, ".foreman"),
+      TIDELOCK_HOME: join(f.dataDir, ".tidelock"),
     });
     expect(result).toMatchObject({ status: 0, stderr: "" });
     if (json)
       expect(machine(result.stdout)).toMatchObject({
-        next: "foreman wait unit-a --after opaque:42",
+        next: "tidelock wait unit-a --after opaque:42",
       });
-    else expect(result.stdout).toBe("ok\nnext: foreman wait unit-a --after opaque:42\n");
+    else expect(result.stdout).toBe("ok\nnext: tidelock wait unit-a --after opaque:42\n");
   });
   it("review: refuses a managed start before sending it to an outdated busy daemon", async () => {
     const f = await fixture({ _tag: "Started", name, runDir: "/unsafe" }, "old");
@@ -202,14 +202,14 @@ describe("command requests through the real parser and daemon", () => {
             outcome: "timeout",
             runs: [],
             cursor,
-            next: "foreman wait unit-a --after opaque:42",
+            next: "tidelock wait unit-a --after opaque:42",
           }
         : {
             _tag: "Started",
             name,
             runDir: f.dataDir,
             worktree: "/repo/.claude/worktrees/unit-a",
-            branch: "foreman/unit-a",
+            branch: "tidelock/unit-a",
           },
     );
     const contract = join(f.dataDir, "contract.md");
@@ -230,7 +230,7 @@ describe("command requests through the real parser and daemon", () => {
     ]);
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(machine(result.stdout)).toMatchObject({
-      started: { worktree: "/repo/.claude/worktrees/unit-a", branch: "foreman/unit-a" },
+      started: { worktree: "/repo/.claude/worktrees/unit-a", branch: "tidelock/unit-a" },
     });
     expect(f.requests[0]).toMatchObject({
       _tag: "Start",
@@ -266,7 +266,7 @@ describe("command requests through the real parser and daemon", () => {
               outcome: "timeout",
               runs: [],
               cursor,
-              next: "foreman wait unit-a --after opaque:42",
+              next: "tidelock wait unit-a --after opaque:42",
             }
           : { _tag: "Accepted", all: true, cursor },
       );
@@ -307,7 +307,7 @@ describe("command requests through the real parser and daemon", () => {
                 outcome: "timeout",
                 runs: [],
                 cursor,
-                next: "foreman wait unit-a --after opaque:42",
+                next: "tidelock wait unit-a --after opaque:42",
               }
             : { _tag: "Ok" },
         "old",
@@ -343,7 +343,7 @@ describe("command requests through the real parser and daemon", () => {
             outcome: "timeout",
             runs: [],
             cursor,
-            next: "foreman wait unit-a --after opaque:42",
+            next: "tidelock wait unit-a --after opaque:42",
           }
         : { _tag: "Accepted", cursor },
     );
@@ -405,7 +405,7 @@ describe("command requests through the real parser and daemon", () => {
           outcome: "timeout",
           runs: [],
           cursor,
-          next: "foreman wait unit-a --after opaque:42",
+          next: "tidelock wait unit-a --after opaque:42",
         };
       return { _tag: "Accepted", cursor: accepted };
     }, "different");
@@ -430,7 +430,7 @@ describe("command requests through the real parser and daemon", () => {
               outcome: "timeout",
               runs: [],
               cursor,
-              next: "foreman wait unit-a --after opaque:42",
+              next: "tidelock wait unit-a --after opaque:42",
             };
           return command === "start"
             ? { _tag: "Started", name, runDir: "/runs/unit-a" }
@@ -486,14 +486,16 @@ describe("command requests through the real parser and daemon", () => {
     onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
     const result = await runCli(["daemon", "stop", ...(json ? ["--json"] : [])], {
       home: dataDir,
-      env: { FOREMAN_HOME: dataDir },
+      env: { TIDELOCK_HOME: dataDir },
     });
     expect(result).toEqual({
       status: 0,
       stdout: json ? '{"_tag":"Ok"}\n' : "Daemon: not running.\n",
       stderr: "",
     });
-    await expect(readFile(join(dataDir, "foreman.sock"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(dataDir, "tidelock.sock"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
     await expect(readFile(join(dataDir, "daemon.lock"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
@@ -834,7 +836,7 @@ const outputCases: { label: string; args: string[]; response: DaemonResult; text
     label: "started",
     args: ["start", "unit-a", "--worktree", ".", "--contract", "README.md"],
     response: { _tag: "Started", name, runDir: "/tmp/runs/unit-a" },
-    text: ["unit-a\n/tmp/runs/unit-a\nnext: foreman wait unit-a\n"],
+    text: ["unit-a\n/tmp/runs/unit-a\nnext: tidelock wait unit-a\n"],
   },
   {
     label: "digests",
@@ -874,14 +876,14 @@ const outputCases: { label: string; args: string[]; response: DaemonResult; text
     args: ["events", "unit-a"],
     response: { _tag: "Events", events: [event], gap: true, next: 7 },
     text: [
-      "gap: true\n7 2026-11-05T20:00:00.000Z AgentMessage first\\nsecond\nnext: foreman events unit-a --after 7\n",
+      "gap: true\n7 2026-11-05T20:00:00.000Z AgentMessage first\\nsecond\nnext: tidelock events unit-a --after 7\n",
     ],
   },
   {
     label: "empty events",
     args: ["events", "unit-a"],
     response: { _tag: "Events", events: [], gap: false, next: 0 },
-    text: ["next: foreman events unit-a --after 0\n"],
+    text: ["next: tidelock events unit-a --after 0\n"],
   },
   { label: "ok", args: ["interrupt", "unit-a"], response: { _tag: "Ok" }, text: ["ok\n"] },
   {
@@ -912,7 +914,7 @@ const outputCases: { label: string; args: string[]; response: DaemonResult; text
       _tag: "Waited",
       outcome: "events",
       cursor,
-      next: "foreman wait --all --after opaque:42",
+      next: "tidelock wait --all --after opaque:42",
       runs: [
         { name, kind: "question", summary: "q2 (blocked): Which API?", digest, handoff: null },
         ...(["done", "failed", "interrupted", "lost"] as const).map((kind) => ({
@@ -934,7 +936,7 @@ const outputCases: { label: string; args: string[]; response: DaemonResult; text
       "Hand-off (turn 1):\nThe full hand-off.\nChecks.",
       "No hand-off available.",
       // The outcome repeats above the cursor so `| tail` and task-output previews keep it.
-      "warning:   protocol mismatch\n\nquestion    unit-a q2 (blocked): Which API?\ndone        unit-done turn 1\nfailed      unit-failed turn 1\ninterrupted unit-interrupted turn 1\nlost        unit-lost turn 1\ncursor: opaque:42\nnext: foreman wait --all --after opaque:42\n",
+      "warning:   protocol mismatch\n\nquestion    unit-a q2 (blocked): Which API?\ndone        unit-done turn 1\nfailed      unit-failed turn 1\ninterrupted unit-interrupted turn 1\nlost        unit-lost turn 1\ncursor: opaque:42\nnext: tidelock wait --all --after opaque:42\n",
     ],
   },
   ...(["timeout", "none"] as const).map((outcome) => ({
@@ -945,9 +947,9 @@ const outputCases: { label: string; args: string[]; response: DaemonResult; text
       outcome,
       runs: [],
       cursor,
-      next: "foreman wait --all --after opaque:42",
+      next: "tidelock wait --all --after opaque:42",
     },
-    text: [`${outcome}\ncursor: opaque:42\nnext: foreman wait --all --after opaque:42\n`],
+    text: [`${outcome}\ncursor: opaque:42\nnext: tidelock wait --all --after opaque:42\n`],
   })),
 ];
 
@@ -958,10 +960,10 @@ describe("daemon result rendering", () => {
     expect(contract).toBeDefined();
     expect(allowedPaths(contract ?? "")).toEqual(["src/commands/doctor.ts"]);
   });
-  it("retains the absolute home when the caller supplies a relative FOREMAN_HOME", async () => {
+  it("retains the absolute home when the caller supplies a relative TIDELOCK_HOME", async () => {
     const f = await fixture({ _tag: "Accepted", cursor });
     const result = await f.run(["interrupt", name, "--json"], {
-      FOREMAN_HOME: relative(process.cwd(), f.dataDir),
+      TIDELOCK_HOME: relative(process.cwd(), f.dataDir),
     });
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(machine(result.stdout)).toMatchObject({
@@ -969,24 +971,24 @@ describe("daemon result rendering", () => {
     });
   });
   it.each(["same", "different", "absent"] as const)(
-    "prints usable next commands when foreman on PATH is %s",
+    "prints usable next commands when tidelock on PATH is %s",
     async (target) => {
       const response = {
         _tag: "Waited",
         outcome: "timeout",
         runs: [],
         cursor,
-        next: "foreman wait --all --after opaque:42",
+        next: "tidelock wait --all --after opaque:42",
       } satisfies DaemonResult;
       const f = await fixture(response);
       const bin = join(f.dataDir, "bin");
       await mkdir(bin);
-      const launcher = target === "same" ? foremanAlias(bin) : f.executable;
+      const launcher = target === "same" ? tidelockAlias(bin) : f.executable;
       if (target === "different") {
-        const script = join(bin, "foreman");
+        const script = join(bin, "tidelock");
         await writeFile(script, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o755 });
       }
-      const executable = target === "same" ? "foreman" : launcher;
+      const executable = target === "same" ? "tidelock" : launcher;
       for (const json of [false, true]) {
         const result = await f.run(
           ["wait", "--all", "--timeout", "9m", ...(json ? ["--json"] : [])],
@@ -1041,12 +1043,12 @@ describe("daemon result rendering", () => {
       expect(human.stderr).toBe("");
       for (const part of text)
         expect(human.stdout).toContain(
-          part.replaceAll("next: foreman", `next: ${nextPrefix(f.dataDir)}`),
+          part.replaceAll("next: tidelock", `next: ${nextPrefix(f.dataDir)}`),
         );
       if (response._tag === "Waited") {
         expect(human.stdout).not.toContain("\n\n\n");
         expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-          `next: ${nextPrefix(f.dataDir)} ${response.next.slice("foreman ".length)}`,
+          `next: ${nextPrefix(f.dataDir)} ${response.next.slice("tidelock ".length)}`,
         );
       }
       if (response._tag === "Started")
@@ -1065,7 +1067,7 @@ describe("daemon result rendering", () => {
         response._tag === "Waited"
           ? {
               ...response,
-              next: `${nextPrefix(f.dataDir)} ${response.next.slice("foreman ".length)}`,
+              next: `${nextPrefix(f.dataDir)} ${response.next.slice("tidelock ".length)}`,
             }
           : response,
       );
@@ -1079,7 +1081,7 @@ describe("doctor diagnostics", () => {
     onTestFinished(() => rm(home, { recursive: true, force: true }));
     const result = await runCli(["doctor", "--json"], {
       home,
-      env: { FOREMAN_HOME: home, AGY_BIN: join(home, "missing") },
+      env: { TIDELOCK_HOME: home, AGY_BIN: join(home, "missing") },
     });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
@@ -1087,7 +1089,7 @@ describe("doctor diagnostics", () => {
       agy: { installed: false, version: null, signedIn: null, protocolMatches: null },
       daemon: { state: "not running" },
     });
-    await expect(readFile(join(home, "foreman.sock"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(home, "tidelock.sock"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(join(home, "daemon.lock"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 

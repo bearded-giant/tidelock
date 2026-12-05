@@ -21,8 +21,8 @@ export function nextCommand(text: string, executable: string) {
     { encoding: "utf8" },
   ).split("\0");
   tokens.pop();
-  if (tokens[0]?.startsWith("FOREMAN_HOME=")) tokens.shift();
-  expect(["foreman", executable]).toContain(tokens.shift() ?? "");
+  if (tokens[0]?.startsWith("TIDELOCK_HOME=")) tokens.shift();
+  expect(["tidelock", executable]).toContain(tokens.shift() ?? "");
   expect(["wait", "answer", "defer"]).toContain(tokens[0] ?? "");
   if (tokens[0] !== "wait") {
     const cursor = lines
@@ -47,11 +47,11 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
   const env = Object.fromEntries(
     Object.entries(inherited).filter(
       (entry): entry is [string, string] =>
-        entry[1] !== undefined && !/^(FOREMAN_|GIT_|LOG_LEVEL$)/.test(entry[0]),
+        entry[1] !== undefined && !/^(TIDELOCK_|GIT_|LOG_LEVEL$)/.test(entry[0]),
     ),
   );
   Object.assign(env, {
-    FOREMAN_HOME: data,
+    TIDELOCK_HOME: data,
     LOG_LEVEL: "none",
     NO_COLOR: "1",
     GIT_CONFIG_NOSYSTEM: "1",
@@ -73,7 +73,7 @@ export async function fixture(inherited: NodeJS.ProcessEnv = process.env) {
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    transcript.push(`$ foreman ${args.join(" ")}\n[exit ${status}]\n${stdout}${stderr}`);
+    transcript.push(`$ tidelock ${args.join(" ")}\n[exit ${status}]\n${stdout}${stderr}`);
     return { stdout, stderr, status };
   };
   const run = async (args: string[]) => {

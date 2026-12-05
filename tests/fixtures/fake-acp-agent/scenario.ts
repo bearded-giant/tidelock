@@ -3,13 +3,13 @@ import { Schema } from "effect";
 // The script a fake `agy acp` plays in tests. Tests point AGY_BIN at the fake and pass the
 // scenario file in FAKE_ACP_SCENARIO. The fake speaks JSON-RPC over JSON lines on stdio like
 // the real agent and appends every line it receives to FAKE_ACP_LOG (when set). It exits when
-// foreman closes its stdin, unless a `gate` step is open; then it exits once the gate opens.
+// tidelock closes its stdin, unless a `gate` step is open; then it exits once the gate opens.
 //
 // Steps are notify, request, awaitResponse, awaitRequest, sleepMs, stderr, writeFile, gate and
 // exit. `awaitRequest` also matches notifications such as `session/cancel`, and only those of
 // the rule's own session (any message that names no session matches).
 //
-// For each request foreman sends, the fake picks the first unused rule whose `method` matches
+// For each request tidelock sends, the fake picks the first unused rule whose `method` matches
 // and whose `when` is a subset of the params. An ACP prompt's reply ends the turn, so a rule
 // with `respondAfterSteps` plays its steps first and replies afterwards.
 // A `session/prompt` that arrives while an earlier prompt of the same session is still playing
@@ -17,7 +17,7 @@ import { Schema } from "effect";
 // the fake replies to the earlier prompt at once (before the new prompt's rule starts) with its
 // rule's result and stopReason `end_turn`, the earlier rule's remaining steps still play, and
 // its own reply is skipped. A rule that waits on `awaitRequest: session/prompt` holds the turn
-// open until foreman steers.
+// open until tidelock steers.
 //
 // Requests with no rule get a default: `initialize` replies with FAKE_ACP_PROTOCOL as the
 // protocol version (default 1) and FAKE_ACP_VERSION as agy's version (default 1.5.25),
@@ -32,7 +32,7 @@ import { Schema } from "effect";
 // (request/awaitResponse, mcpCall/awaitMcpResult/killMcp) belong to one invocation of a rule,
 // so a repeating rule or two sessions playing the same rule never see each other's labels.
 //
-// MCP steps drive the stdio MCP server foreman passed in `mcpServers`, as agy does for
+// MCP steps drive the stdio MCP server tidelock passed in `mcpServers`, as agy does for
 // ask_orchestrator:
 //   mcpCall: {tool, arguments, label}   launches the first stdio server of the rule's session
 //                  with its command, args and env (on top of the fake's own environment),

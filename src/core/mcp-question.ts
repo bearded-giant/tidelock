@@ -1,5 +1,5 @@
 /**
- * The pure half of `foreman mcp-question`, the stdio MCP server agy launches per session:
+ * The pure half of `tidelock mcp-question`, the stdio MCP server agy launches per session:
  * decoding MCP messages and `ask_orchestrator` calls, and building every reply the bridge
  * writes. The stdin/stdout loop and the daemon call live in src/commands/mcp-question.ts.
  * docs/rfcs/0002-providers.md "Questions on agy" is the design.
@@ -15,9 +15,9 @@ import {
 /** The MCP protocol version the bridge offers when the client names none. */
 export const DEFAULT_MCP_PROTOCOL_VERSION = "2025-06-18";
 
-/** The tool result the model gets when the bridge can't reach or use the foreman daemon. */
+/** The tool result the model gets when the bridge can't reach or use the tidelock daemon. */
 export const ORCHESTRATOR_UNAVAILABLE =
-  "The foreman orchestrator is unavailable. Continue without the answer, list the question under Open in your hand-off, and take no irreversible step that depends on it.";
+  "The tidelock orchestrator is unavailable. Continue without the answer, list the question under Open in your hand-off, and take no irreversible step that depends on it.";
 
 /** The tool result for arguments that don't match the input schema, so the model can retry. */
 export const INVALID_ARGUMENTS = `${askOrchestratorDefinition.name} needs {question: string, kind?: "question" | "blocked"}.`;
@@ -98,7 +98,7 @@ function initializeResult(params: unknown, version: string) {
   return {
     protocolVersion: requested ?? DEFAULT_MCP_PROTOCOL_VERSION,
     capabilities: { tools: {} },
-    serverInfo: { name: "foreman", version },
+    serverInfo: { name: "tidelock", version },
   };
 }
 
@@ -136,7 +136,7 @@ function notificationStep(method: string, params: unknown): McpStep {
 /**
  * Decides what to do with one stdin line: reply at once, forward an `ask_orchestrator` call to
  * the daemon, cancel a held call, ignore a notification or response, or report a line that
- * isn't a JSON-RPC message. `version` is foreman's version for `serverInfo`.
+ * isn't a JSON-RPC message. `version` is tidelock's version for `serverInfo`.
  */
 export function stepForLine(line: string, version: string): McpStep {
   const decoded = decodeMessage(line);

@@ -10,7 +10,7 @@
 # It never fails open. Malformed input, an unsupported tool, a missing guard, a
 # crashing or hanging guard or output it can't read all produce a deny that says what
 # to fix. When no guard objects it answers "ask", not "allow": allow would auto-approve
-# the tool and skip agy's permission flow, which foreman answers to enforce its policy.
+# the tool and skip agy's permission flow, which tidelock answers to enforce its policy.
 # Always exits 0 so agy reads the decision from stdout.
 set -uo pipefail
 

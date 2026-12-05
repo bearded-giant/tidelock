@@ -100,8 +100,8 @@ export class AppConfig extends Context.Service<
         for (const variable of platform.homeVariables)
           if (homeSetting === "") homeSetting = yield* text(variable);
         const userHome = homeSetting === "" ? null : absolute(homeSetting);
-        const defaultHome = absolute(path.join(userHome ?? ".", ".foreman"));
-        const home = absolute(yield* text("FOREMAN_HOME", defaultHome));
+        const defaultHome = absolute(path.join(userHome ?? ".", ".tidelock"));
+        const home = absolute(yield* text("TIDELOCK_HOME", defaultHome));
         const configFile = path.join(home, "config.json");
         const environmentAgyBin = yield* text("AGY_BIN");
         const file = yield* Effect.cached(

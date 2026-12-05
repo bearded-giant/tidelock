@@ -142,7 +142,7 @@ describe("acting event ordering", () => {
       expect(disconnected.act.inFlight).toEqual(sending.act.inFlight);
       expect(view(disconnected).act.notice).toEqual({
         ok: false,
-        text: "connection closed; outcome unknown · foreman status waiting",
+        text: "connection closed; outcome unknown · tidelock status waiting",
         at: now,
       });
       const finished = outcome(disconnected, ok, ok ? "Answered waiting q2" : "Answer refused");

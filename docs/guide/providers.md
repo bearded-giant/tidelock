@@ -1,13 +1,13 @@
 # Models and agy
 
-Which models agy lists, how foreman resolves the one you name, the defaults, and the agy behaviors that shape a run.
+Which models agy lists, how tidelock resolves the one you name, the defaults, and the agy behaviors that shape a run.
 
-agy (Google's Antigravity CLI) is foreman's only provider. `foreman start --model <id>` looks the model up in agy's catalog, and the run keeps that model for every later turn. A follow-up can change the effort, but a different model means a new run.
+agy (Google's Antigravity CLI) is tidelock's only provider. `tidelock start --model <id>` looks the model up in agy's catalog, and the run keeps that model for every later turn. A follow-up can change the effort, but a different model means a new run.
 
 ## Listing models
 
 ```sh
-foreman models
+tidelock models
 ```
 
 ```text
@@ -21,7 +21,7 @@ The output above is trimmed, and the list changes as agy releases models. agy li
 
 ## Where the catalog comes from
 
-foreman runs `agy models` and caches the result at `$FOREMAN_HOME/providers/agy/models.json`. It refreshes the cache when it's missing, older than a day or from another agy version, and once more when agy doesn't list a requested model and the cache is over an hour old. Because routing reads the catalog instead of matching name patterns, a model agy adds works without a foreman release. Listing models creates no conversation.
+tidelock runs `agy models` and caches the result at `$TIDELOCK_HOME/providers/agy/models.json`. It refreshes the cache when it's missing, older than a day or from another agy version, and once more when agy doesn't list a requested model and the cache is over an hour old. Because routing reads the catalog instead of matching name patterns, a model agy adds works without a tidelock release. Listing models creates no conversation.
 
 ## How a model is resolved
 
@@ -45,19 +45,19 @@ An unknown model fails with exit 2 and a near-miss suggestion when there is one.
 
 ## Effort
 
-`--effort` sets reasoning effort for the run. agy accepts only the efforts `foreman models` lists for that family, and an effort that conflicts with a suffixed id (`--model gemini-4-neon-high --effort low`) fails. `followup --effort` changes the effort for that turn and every later one, checked the same way.
+`--effort` sets reasoning effort for the run. agy accepts only the efforts `tidelock models` lists for that family, and an effort that conflicts with a suffixed id (`--model gemini-4-neon-high --effort low`) fails. `followup --effort` changes the effort for that turn and every later one, checked the same way.
 
 ## How agy runs behave
 
 | Behavior | What happens |
 | --- | --- |
 | Read-only runs | agy's edit tools are refused and shell commands are allowed. The run carries a warning and fails if a shell command changed files, so read-only isn't a sandbox |
-| Write runs (`--write`) | foreman allows every permission request |
-| A refused permission | agy ends the turn, so foreman records the run as failed, naming the refused tool |
-| Questions | An `ask_orchestrator` tool served by an MCP server foreman starts per session; agy drops a held call after about 180 seconds |
+| Write runs (`--write`) | tidelock allows every permission request |
+| A refused permission | agy ends the turn, so tidelock records the run as failed, naming the refused tool |
+| Questions | An `ask_orchestrator` tool served by an MCP server tidelock starts per session; agy drops a held call after about 180 seconds |
 | Steering | The steer joins the running turn as a second prompt; one that arrives after agy finished the turn is refused with exit 8, so wait and follow up |
-| Repo hooks | agy runs the worktree's `.agents/hooks.json`; foreman can't see hook runs |
-| Interrupt | foreman waits up to 30 seconds for agy to confirm, then abandons the prompt and marks the run interrupted |
-| Contract template | `foreman guide contract`, with a self-review through `agy -p` |
+| Repo hooks | agy runs the worktree's `.agents/hooks.json`; tidelock can't see hook runs |
+| Interrupt | tidelock waits up to 30 seconds for agy to confirm, then abandons the prompt and marks the run interrupted |
+| Contract template | `tidelock guide contract`, with a self-review through `agy -p` |
 
 [Repo setup](repo-setup.md) covers hooks, and [How it works](how-it-works.md#agy-sessions) covers the sessions behind them.

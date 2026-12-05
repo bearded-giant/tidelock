@@ -16,7 +16,7 @@ export function connection(home: string, build: string) {
       if (outdatedPid !== null) {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        if (yield* fs.exists(path.join(home, "foreman.sock"))) {
+        if (yield* fs.exists(path.join(home, "tidelock.sock"))) {
           const owner = yield* fs
             .readFileString(path.join(home, "daemon.lock"))
             .pipe(

@@ -40,7 +40,7 @@ const CANCEL_TIMEOUT_MS = 30_000;
 
 /** Settings for one `agy acp` child and the question bridge its sessions get. */
 export interface AgyConnectionOptions extends AgyLaunchOptions {
-  /** foreman's own command line (Host.executable), which agy runs as the question bridge. */
+  /** tidelock's own command line (Host.executable), which agy runs as the question bridge. */
   readonly executable: readonly string[];
 }
 
@@ -53,9 +53,9 @@ export interface AgyConnection {
 
 /**
  * Starts `agy acp` and wraps it in the provider contract. Closes with the caller's scope.
- * @throws {AgyUnavailable} When foreman has no executable path for the question bridge, agy
+ * @throws {AgyUnavailable} When tidelock has no executable path for the question bridge, agy
  * can't be launched, refuses or times out on initialize, speaks another ACP protocol, or its
- * directories under foreman's home can't be created.
+ * directories under tidelock's home can't be created.
  */
 export const connectAgy = Effect.fn("agy.connect")(function* (options: AgyConnectionOptions) {
   const bridge = yield* bridgeFor(options.executable, options.home);

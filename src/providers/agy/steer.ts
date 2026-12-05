@@ -3,7 +3,7 @@
  * merges into the running turn (the earlier prompt replies `end_turn` and the latest prompt's
  * reply ends the real turn). docs/rfcs/0002-providers.md "Steering" is the design.
  *
- * A steer must never start agy working after foreman queued the turn's completion, so steers
+ * A steer must never start agy working after tidelock queued the turn's completion, so steers
  * and prompt-reply handling take the same per-session lock.
  */
 import { Effect, Semaphore } from "effect";

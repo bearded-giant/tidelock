@@ -108,9 +108,9 @@ function commandPreview(command: string): string {
 }
 
 export const interruptions: Record<NonNullable<Digest["interruptedBy"]>, string> = {
-  budget: "turn budget expired; foreman result shows the hand-off",
+  budget: "turn budget expired; tidelock result shows the hand-off",
   orchestrator: "by the orchestrator",
-  monitor: "from foreman monitor",
+  monitor: "from tidelock monitor",
 };
 
 export function renderStatus(digest: Digest): string {
@@ -152,7 +152,7 @@ export function renderDigest(digest: Digest): string {
     `worktree:  ${digest.worktree}`,
     ...(digest.managedWorktree
       ? [
-          `branch:    ${digest.managedWorktree.branch} (foreman-created, base ${digest.managedWorktree.baseCommit})`,
+          `branch:    ${digest.managedWorktree.branch} (tidelock-created, base ${digest.managedWorktree.baseCommit})`,
         ]
       : []),
     `turn:      ${digest.turn}${digest.turnKind === null ? "" : ` (${digest.turnKind})`}`,

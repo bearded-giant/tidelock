@@ -1,25 +1,25 @@
 # RFC 0002: providers, and Antigravity as the second one
 
-Status: revised after devil's-advocate review; ready for conversion to a deliver plan. Date: 2026-11-22. Built against foreman 0.3.1, Codex CLI 0.169.0 and Antigravity CLI (`agy`) 1.5.14.
+Status: revised after devil's-advocate review; ready for conversion to a deliver plan. Date: 2026-11-22. Built against tidelock 0.3.1, Codex CLI 0.169.0 and Antigravity CLI (`agy`) 1.5.14.
 
 ## Summary
 
-foreman delegates to one agent today: Codex, driven through `codex app-server`. This RFC makes the agent a provider behind one contract, then adds Antigravity's `agy` as the second provider so Claude can hand work to Gemini 4 Neon (and the other models agy serves) with the same commands, the same supervision and the same hand-off it already uses for Codex.
+tidelock delegates to one agent today: Codex, driven through `codex app-server`. This RFC makes the agent a provider behind one contract, then adds Antigravity's `agy` as the second provider so Claude can hand work to Gemini 4 Neon (and the other models agy serves) with the same commands, the same supervision and the same hand-off it already uses for Codex.
 
-Claude picks a provider by naming a model. `foreman start api-tests --model gemini-4-neon --new-worktree --write --contract c.md --wait` runs on agy; `--model gpt-6.1-sol` runs on Codex; no `--model` keeps today's Codex default. Every later command (`wait`, `status`, `answer`, `steer`, `followup`, `interrupt`, `result`, `archive`, `monitor`) takes a run name and works the same whatever the provider, because the provider is recorded on the run.
+Claude picks a provider by naming a model. `tidelock start api-tests --model gemini-4-neon --new-worktree --write --contract c.md --wait` runs on agy; `--model gpt-6.1-sol` runs on Codex; no `--model` keeps today's Codex default. Every later command (`wait`, `status`, `answer`, `steer`, `followup`, `interrupt`, `result`, `archive`, `monitor`) takes a run name and works the same whatever the provider, because the provider is recorded on the run.
 
 agy exposes the Agent Client Protocol (ACP) over stdio with `agy acp`, which is newline-delimited JSON-RPC 2.0 like the Codex app server. One `agy acp` child serves many sessions, as one app server serves many threads. The daemon, run store, worktrees, questions, deferral, budgets, hand-offs, digests, wait cursors and the monitor are shared; only the wire protocol, the event decoding and a few capabilities differ per provider.
 
-The work lands in five phases. Phase 0 is a behavior-preserving refactor that puts Codex behind the provider contract with no user-visible change. Phase 1 runs an agy turn end to end, with permissions, interrupt and the repo-hook guard. Phase 2 adds agy questions. Phase 3 adds steering, budgets and resume. Phase 4 brings the agent experience to parity: model routing errors, `foreman models`, doctor, guide, skill, contract templates and monitor.
+The work lands in five phases. Phase 0 is a behavior-preserving refactor that puts Codex behind the provider contract with no user-visible change. Phase 1 runs an agy turn end to end, with permissions, interrupt and the repo-hook guard. Phase 2 adds agy questions. Phase 3 adds steering, budgets and resume. Phase 4 brings the agent experience to parity: model routing errors, `tidelock models`, doctor, guide, skill, contract templates and monitor.
 
 ## Decisions already made
 
 | Topic | Decision |
 | --- | --- |
-| Provider selection | Inferred from `--model`. foreman resolves the model against each provider's live catalog; there is no `--provider` flag. A `provider:model` form exists only to disambiguate (see Model routing) |
-| agy authentication | agy's own sign-in. foreman strips `GEMINI_API_KEY`, `GOOGLE_API_KEY` and `GOOGLE_GENAI_*` key variables from the child environment, as it strips `OPENAI_API_KEY` for Codex, so runs never bill to an API key by accident |
-| agy permissions | foreman is the ACP client and answers agy's `session/request_permission` itself: write runs approve, read-only runs reject agy's edit tools (see Permissions for why shell stays allowed), and every decision is an event. foreman never passes `--dangerously-skip-permissions` |
-| Shape | One `foreman` CLI, one daemon, one run store, one skill. No provider namespaces in the command tree |
+| Provider selection | Inferred from `--model`. tidelock resolves the model against each provider's live catalog; there is no `--provider` flag. A `provider:model` form exists only to disambiguate (see Model routing) |
+| agy authentication | agy's own sign-in. tidelock strips `GEMINI_API_KEY`, `GOOGLE_API_KEY` and `GOOGLE_GENAI_*` key variables from the child environment, as it strips `OPENAI_API_KEY` for Codex, so runs never bill to an API key by accident |
+| agy permissions | tidelock is the ACP client and answers agy's `session/request_permission` itself: write runs approve, read-only runs reject agy's edit tools (see Permissions for why shell stays allowed), and every decision is an event. tidelock never passes `--dangerously-skip-permissions` |
+| Shape | One `tidelock` CLI, one daemon, one run store, one skill. No provider namespaces in the command tree |
 | Delivery | Through `ce:deliver` after this RFC is reviewed: phases land on `deliver/agy-provider`, and the merge to `main` waits for approval |
 
 ## What the probes established
@@ -28,11 +28,11 @@ agy 1.5.14 on this machine, signed in with a personal Google account, answered a
 
 | Question | Result |
 | --- | --- |
-| Transport | `agy acp` (stdio default) speaks JSON-RPC 2.0, one JSON object per line, the same framing foreman's Codex client already reads |
+| Transport | `agy acp` (stdio default) speaks JSON-RPC 2.0, one JSON object per line, the same framing tidelock's Codex client already reads |
 | `initialize` | `protocolVersion: 1`; `agentCapabilities.loadSession: true`; `sessionCapabilities` has `resume`, `close`, `load`, `list`, `additionalDirectories`; `promptCapabilities` has `image` and `embeddedContext`; `_meta.antigravity.systemPrompt.append: true`; `agentInfo.version: "1.5.14"`. Four auth methods are advertised: `oauth-personal`, `oauth-business`, `gemini-api-key`, `agent-platform` |
 | `session/new {cwd, mcpServers}` | Returns `sessionId`, the model catalog (`models.availableModels`, `currentModelId: "gemini-4-neon-high"`), the modes `default`, `accept-edits`, `auto` and `plan`, and `configOptions` for `model` (family ids such as `gemini-4-neon`) and `thought_level`. Then `session/update` notifications `available_commands_update` and `usage_update` (`size: 1048576`) |
 | Model catalog | Gemini 4 Neon, Argon and Hydrogen at several thinking levels, Gemini 3.8 Flash, two Gemini orchestrator models, Claude Opus 5.5, Claude Sonnet 5.5 and GPT-OSS 120B. The catalog depends on the sign-in: the changelog adds Neon per auth method across 1.5.12 and 1.5.13 |
-| `session/list` | Lists the user's other agy conversations, so foreman must route by the session ids it created and never by listing |
+| `session/list` | Lists the user's other agy conversations, so tidelock must route by the session ids it created and never by listing |
 
 A second probe ran 16 small prompts (15 on `gemini-3.8-flash-low`, one on `gemini-4-neon-low`) against throwaway repos. Raw logs and scripts were kept in the session scratchpad; the recorded shapes become test fixtures in phase 1.
 
@@ -217,10 +217,10 @@ src/
       permissions.ts     session/request_permission policy (pure: request + access -> decision)
       questions.ts       the ask_orchestrator MCP bridge (see Questions on agy)
       hooks.ts           finds and decodes .agents/hooks.json; flags Codex-only guarding
-      catalog.ts         model catalog from `agy models`, cached under FOREMAN_HOME
+      catalog.ts         model catalog from `agy models`, cached under TIDELOCK_HOME
   schemas/
     codex.ts             unchanged (wire shapes)
-    acp.ts               new: the ACP messages foreman sends and reads, fields it uses only
+    acp.ts               new: the ACP messages tidelock sends and reads, fields it uses only
   supervisor/
     notifications.ts     consumes ProviderEvent only; no wire decoding
     turns.ts, questions.ts   call ProviderConnection; no method names
@@ -232,7 +232,7 @@ The registry's `Run.items: ThreadItem[]` becomes `ItemSummary[]`, `Run.calls` ho
 
 ### The agy adapter
 
-Process. The daemon starts one `agy acp --disable-telemetry --log-file <home>/logs/agy-acp.log` child on first need, with the filtered environment and its process cwd set to an empty directory under the foreman home (`<home>/providers/agy/cwd`), because agy adds its launch directory to every session's workspace paths. `initialize` advertises no fs or terminal capabilities; agy does its own file IO and shell either way. One child serves every agy run, as one app server serves every Codex run; the probe ran concurrent sessions in different worktrees on one process without interference. `--process-per-session` stays available as a fallback if isolation problems show up, and is not used by default.
+Process. The daemon starts one `agy acp --disable-telemetry --log-file <home>/logs/agy-acp.log` child on first need, with the filtered environment and its process cwd set to an empty directory under the tidelock home (`<home>/providers/agy/cwd`), because agy adds its launch directory to every session's workspace paths. `initialize` advertises no fs or terminal capabilities; agy does its own file IO and shell either way. One child serves every agy run, as one app server serves every Codex run; the probe ran concurrent sessions in different worktrees on one process without interference. `--process-per-session` stays available as a fallback if isolation problems show up, and is not used by default.
 
 Sessions. `open` calls `session/new` with:
 
@@ -240,14 +240,14 @@ Sessions. `open` calls `session/new` with:
 - `mcpServers`: the question bridge for this run (see Questions on agy).
 - `_meta.antigravity.systemPrompt.append`: the delegate preamble, adapted for agy. It persists with the session across restarts, so follow-ups and the budget hand-off don't resend it, and the contract becomes the first prompt alone.
 
-It then calls `session/set_config_option {configId: "model", value: "<family>-<effort>"}`, which sets model and thinking level in one call, and `session/set_mode {modeId: "default"}`. Every run uses `default` mode, write and read-only alike, so every edit, shell command and MCP call reaches foreman's permission policy. The access level lives in foreman's policy, not in agy's mode. `auto` is not used: it hides commands from foreman, and its sandbox broke `git status` in the probe. `plan` is not used either, because it writes into agy's own data directory and still runs approved shell commands. The agy session id is stored in the run record's `threadId` field (see Storage).
+It then calls `session/set_config_option {configId: "model", value: "<family>-<effort>"}`, which sets model and thinking level in one call, and `session/set_mode {modeId: "default"}`. Every run uses `default` mode, write and read-only alike, so every edit, shell command and MCP call reaches tidelock's permission policy. The access level lives in tidelock's policy, not in agy's mode. `auto` is not used: it hides commands from tidelock, and its sandbox broke `git status` in the probe. `plan` is not used either, because it writes into agy's own data directory and still runs approved shell commands. The agy session id is stored in the run record's `threadId` field (see Storage).
 
 Turns. `startTurn` mints `TurnId` `t<turns>`, sends `session/prompt {sessionId, prompt: [{type: "text", text}]}` with no request timeout on a connection-owned fiber, and emits `TurnStarted`. The turn ends when the latest outstanding prompt for that session replies (see Steering). `stopReason` maps to `TurnCompleted.status` as follows:
 
 - `end_turn` is completed.
 - `cancelled` is interrupted.
 - `max_tokens`, `max_turn_requests` and `refusal` are failed, with a failure message naming the stop reason.
-- A JSON-RPC error is failed with its message. An `auth_required`-style error maps to `ProviderUnavailable` with "sign in to agy by running `agy`, then run foreman doctor".
+- A JSON-RPC error is failed with its message. An `auth_required`-style error maps to `ProviderUnavailable` with "sign in to agy by running `agy`, then run tidelock doctor".
 
 A dropped child fails every open prompt fiber, and the existing loss path marks those runs lost.
 
@@ -258,7 +258,7 @@ Events. `session/update` kinds map as follows. The tool call's `kind` decides th
 | `tool_call` with `kind: "execute"` | `ItemStarted` command, command text from `args.CommandLine`, else `title` |
 | `tool_call_update` to `completed` or `failed` on an execute call | `ItemCompleted` command, with `rawOutput.exit_code` and the tail of `rawOutput.output` |
 | `tool_call_update` to `completed` with `kind: "edit"`, `"delete"` or `"move"` | `ItemCompleted` fileChange, with paths from `content[].path` (diffs) and `locations[].path` |
-| `tool_call` named `mcp_foreman_ask_orchestrator` | Nothing; the bridge reports the question through the daemon |
+| `tool_call` named `mcp_tidelock_ask_orchestrator` | Nothing; the bridge reports the question through the daemon |
 | Other `tool_call` kinds (`read`, `search`, `fetch`, `think`, `other`) | `ItemStarted` and `ItemCompleted` tool (activity, not a command) |
 | `agent_message_chunk` | Appended to the turn's message buffer. When the next tool call starts, the buffer since the previous tool call becomes `Commentary` |
 | Prompt reply `usage` | `TokenUsage`, summed into run totals (`inputTokens`, `cachedReadTokens` as cached input, `outputTokens`, `thoughtTokens` as reasoning output), and summed across merged prompts |
@@ -270,27 +270,27 @@ Permissions. `session/request_permission` is answered by `permissions.ts`, a pur
 
 | Request | Write run | Read-only run | Hand-off turn |
 | --- | --- | --- | --- |
-| `mcp_foreman_ask_orchestrator` | allow | allow | reject |
+| `mcp_tidelock_ask_orchestrator` | allow | allow | reject |
 | `execute` (shell) | allow | allow, see below | allow |
 | `edit`, `delete`, `move` | allow | reject | reject |
 | any other kind | allow | allow | allow |
-| a session foreman did not create | reject | reject | reject |
+| a session tidelock did not create | reject | reject | reject |
 
-Each decision emits a `Permission` event, so `foreman events` and the monitor show what ran and what was refused.
+Each decision emits a `Permission` event, so `tidelock events` and the monitor show what ran and what was refused.
 
 Hand-off turns allow shell for the same reason: a model asked to stop and report usually runs `git status` or `git diff` first, and a refusal there would end the hand-off with no text. They refuse edits and a further question, as Codex's read-only hand-off sandbox does.
 
-A refusal ends agy's turn on the spot, unlike a Codex sandbox denial, which lets the model carry on. When the turn that follows a refusal completes, foreman records it as failed with `foreman refused <title> (<kind>) in a read-only run; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.` The digest shows that failure, and `wait` reports the run as failed rather than done.
+A refusal ends agy's turn on the spot, unlike a Codex sandbox denial, which lets the model carry on. When the turn that follows a refusal completes, tidelock records it as failed with `tidelock refused <title> (<kind>) in a read-only run; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.` The digest shows that failure, and `wait` reports the run as failed rather than done.
 
-Read-only is weaker on agy than on Codex, and the RFC chooses the useful version of it. Codex enforces read-only with an OS sandbox that still lets commands run. On agy, refusing shell would end the turn at the first `git status` or test command, which would make read-only agy runs useless for review and investigation. So read-only agy runs approve shell commands and refuse only agy's own edit tools. A shell command can still write files. foreman makes that visible instead of preventing it:
+Read-only is weaker on agy than on Codex, and the RFC chooses the useful version of it. Codex enforces read-only with an OS sandbox that still lets commands run. On agy, refusing shell would end the turn at the first `git status` or test command, which would make read-only agy runs useless for review and investigation. So read-only agy runs approve shell commands and refuse only agy's own edit tools. A shell command can still write files. tidelock makes that visible instead of preventing it:
 
 - The run gets the warning "read-only on agy blocks agy's edit tools but not shell commands".
 - When the turn ends, paths in `newInGitStatus` (Git status against `baseline.txt`, which leaves out ignored build output and caches) add the warning "read-only agy run changed files: <paths>", and the run is marked failed. `filesWritten` is not used for this, because its modification-time scan also sees test caches and build artifacts.
 - The guide tells Claude to use Codex when it needs an enforced read-only sandbox.
 
-Questions on agy. ACP has no dynamic tools, but `session/new` takes MCP servers, so foreman passes one stdio server per session: `{name: "foreman", command: <current executable>, args: ["mcp-question", "--run", <name>], env: [{name: "FOREMAN_HOME", value: <home>}]}`. The bridge belongs to the agy adapter, and questions still reach the supervisor as `QuestionCall`s on the agy connection's `questions` stream:
+Questions on agy. ACP has no dynamic tools, but `session/new` takes MCP servers, so tidelock passes one stdio server per session: `{name: "tidelock", command: <current executable>, args: ["mcp-question", "--run", <name>], env: [{name: "TIDELOCK_HOME", value: <home>}]}`. The bridge belongs to the agy adapter, and questions still reach the supervisor as `QuestionCall`s on the agy connection's `questions` stream:
 
-- The hidden `foreman mcp-question` command is an MCP server exposing `ask_orchestrator` with the schema Codex gets today. It ignores undeclared arguments, such as the `toolSummary` agy adds.
+- The hidden `tidelock mcp-question` command is an MCP server exposing `ask_orchestrator` with the schema Codex gets today. It ignores undeclared arguments, such as the `toolSummary` agy adds.
 - On a call, it opens the daemon socket with the connect-only client that doctor uses. It never spawns or replaces a daemon from inside agy. It then sends a new `Ask` request carrying the run name, question and kind.
 - The daemon hands `Ask` to the agy connection. If no prompt is outstanding for that run's session, the connection answers with a refusal at once, and the bridge returns the MCP tool error "turn is no longer active", matching Codex's turn check (`questions.ts:128-132`). Otherwise it emits a `QuestionCall` stamped with the outstanding turn and the connection's generation. `respond` and `reject` answer the held socket request, so the generation check (`questions.ts:76-84`) applies unchanged. A daemon restart drops the socket and the call with the old generation.
 - If the held socket closes before an answer (agy timed out the MCP call, killed the MCP child, or the turn was cancelled), the connection emits `QuestionAbandoned`. The supervisor records the question `cancelled` and moves a `waiting` run back to `running`. A later `answer` to that id takes the existing late-answer path (steer, or a follow-up), never `delivery: response` to a dead socket.
@@ -301,32 +301,32 @@ Answer, defer, late answers, corrections and the deferral timeout stay in `super
 
 Steering. agy merges a `session/prompt` sent during a running turn into that turn: the earlier prompt replies `end_turn` at once, and the later prompt's reply ends the real turn. `steer` sends a second prompt on its own fiber, and the adapter tracks every prompt it has outstanding per session:
 
-- A reply only completes the foreman turn when no later prompt is outstanding.
+- A reply only completes the tidelock turn when no later prompt is outstanding.
 - Usage from every reply is summed.
 - `steer` and prompt replies are serialized in the adapter, per session. A steer is accepted only while a prompt is outstanding and the turn's completion hasn't been emitted. After that point it returns `SteerRefused`, as Codex refuses a steer whose `expectedTurnId` is no longer active, and the supervisor's existing fallback (wait for inactivity, then follow up) delivers the message. This closes the case where a completion is already queued for the supervisor while a second prompt starts agy working on, unsupervised.
-- A steer accepted just before agy finishes by itself becomes a new agy turn that agy runs straight after. The first reply arrives while the steer's prompt is still outstanding, so the foreman turn stays open until the second reply. Budget and supervision cover it, and the steer message is acted on.
+- A steer accepted just before agy finishes by itself becomes a new agy turn that agy runs straight after. The first reply arrives while the steer's prompt is still outstanding, so the tidelock turn stays open until the second reply. Budget and supervision cover it, and the steer message is acted on.
 
 The supervisor's steer path, the `Steered` event and late-answer delivery by steer apply unchanged.
 
 Interrupt. `interrupt` sends the `session/cancel` notification and resolves when the outstanding prompts reply `cancelled`. The bound is 30 seconds; after that, the run enters `unknown` and the existing five-minute recovery applies, as for an unconfirmed Codex interrupt.
 
-Resume. `resume` calls `session/resume` with the same `cwd` and `mcpServers`, then sets the model and thinking level again, because agy reverts a restored session to its default model. `session/load` replays history as live updates, so it isn't used. The `Resumed` event records the model foreman set.
+Resume. `resume` calls `session/resume` with the same `cwd` and `mcpServers`, then sets the model and thinking level again, because agy reverts a restored session to its default model. `session/load` replays history as live updates, so it isn't used. The `Resumed` event records the model tidelock set.
 
 Repo hooks. agy runs a repo's `.agents/hooks.json` without asking for trust, so Codex's failure mode, where an unapproved hook silently doesn't run, doesn't exist on agy. The trust check is therefore narrower:
 
 - `hasRepoHooks` looks for `hooks.json` under `.agents/`, `.agent/`, `_agents/` or `_agent/` in the worktree, since that's the copy agy loads. Codex resolves its hooks from the main checkout, so the Codex adapter keeps checking there. An uncommitted `.agents/hooks.json` in the main checkout that isn't in a new worktree counts as missing.
 - `hookTrust` decodes the file against agy's documented hook schema and refuses start with `RepoHooksUntrusted` when the file is unreadable or doesn't match, since agy would skip a hook it can't load.
 
-ACP doesn't report hook runs, so the supervisor's "a command before any project hook" rule can't run for agy. `Capabilities` gains `hookEvents: boolean`, and the rule applies only when it's true. A command a hook denies arrives as a `failed` execute call with no permission request. foreman can't tell that apart from a failing tool, so it isn't counted in `blockedByHooks`.
+ACP doesn't report hook runs, so the supervisor's "a command before any project hook" rule can't run for agy. `Capabilities` gains `hookEvents: boolean`, and the rule applies only when it's true. A command a hook denies arrives as a `failed` execute call with no permission request. tidelock can't tell that apart from a failing tool, so it isn't counted in `blockedByHooks`.
 
-A repo guarded for Codex alone is the gap that matters: `.codex/hooks.json` with no `.agents/hooks.json`, which is this repo today. An agy run there would run unguarded. foreman refuses start with `RepoHooksUntrusted` and this message: `<main> has Codex hooks (.codex/hooks.json) but no agy hooks (.agents/hooks.json) in <worktree>; agy runs would skip the repo's guards. Add and commit .agents/hooks.json, then run foreman doctor.` This refusal ships in phase 1, with the first agy write run, and phase 1 adds `.agents/hooks.json` to this repo, with an adapter that turns agy's PreToolUse input (`toolCall.name` `run_command`, `args.CommandLine`) into the input `block-destructive.sh` reads.
+A repo guarded for Codex alone is the gap that matters: `.codex/hooks.json` with no `.agents/hooks.json`, which is this repo today. An agy run there would run unguarded. tidelock refuses start with `RepoHooksUntrusted` and this message: `<main> has Codex hooks (.codex/hooks.json) but no agy hooks (.agents/hooks.json) in <worktree>; agy runs would skip the repo's guards. Add and commit .agents/hooks.json, then run tidelock doctor.` This refusal ships in phase 1, with the first agy write run, and phase 1 adds `.agents/hooks.json` to this repo, with an adapter that turns agy's PreToolUse input (`toolCall.name` `run_command`, `args.CommandLine`) into the input `block-destructive.sh` reads.
 
-Environment. Shared filtering drops `CLAUDE_*`, `FOREMAN_*` and `LOG_LEVEL` for every provider and adds `STACKS_DELEGATE=1`. Codex keeps its own extra drops and `CODEX_DELEGATE=1`. agy also drops these, and adds `AGY_DELEGATE=1`:
+Environment. Shared filtering drops `CLAUDE_*`, `TIDELOCK_*` and `LOG_LEVEL` for every provider and adds `STACKS_DELEGATE=1`. Codex keeps its own extra drops and `CODEX_DELEGATE=1`. agy also drops these, and adds `AGY_DELEGATE=1`:
 
 - `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GEMINI_BASE_URL`
 - `GOOGLE_GENAI_USE_ENTERPRISE`, `AGY_ADC_AUTH`, `ANTIGRAVITY_PROJECT_ID`
 
-With them gone, agy uses its keyring sign-in. `config.inDelegate` is true under any of the delegate markers, so `foreman monitor` inside a delegated agy shell prints a snapshot rather than an alternate screen. foreman never passes `--app-data-dir`, which agy only accepts as a path relative to `~/.gemini`.
+With them gone, agy uses its keyring sign-in. `config.inDelegate` is true under any of the delegate markers, so `tidelock monitor` inside a delegated agy shell prints a snapshot rather than an alternate screen. tidelock never passes `--app-data-dir`, which agy only accepts as a path relative to `~/.gemini`.
 
 Compatibility check. agy has no schema export. The adapter checks the `initialize` reply's `protocolVersion` and `agentInfo.version` against `supportedAgy = {protocolVersion: 1, version: "1.5.14"}`:
 
@@ -338,7 +338,7 @@ Compatibility check. agy has no schema export. The adapter checks the `initializ
 
 The model names the provider. Routing reads catalogs, not name patterns, so a new Gemini or GPT model works the day the provider lists it, and a model that agy serves under a familiar name (`claude-opus-5-5`, `gpt-oss-120b-medium`) routes to agy because only agy lists it.
 
-Catalogs. Codex's is `CODEX_HOME/models_cache.json`, entries with `visibility: "list"`, which foreman already reads for the default model. agy's comes from `agy models`, which prints one `<id>\t<name>` line per model (for example `gemini-4-neon-high\tGemini 4 Neon (High)`). It took 1.4 seconds and left no conversation in agy's history in the probe, unlike `session/new`. foreman groups the ids into families and efforts by their `-low|-medium|-high|-xhigh` suffix, and keeps an id with no suffix (`gpt-oss-120b-medium` has a fixed effort) as its own family. The result is cached at `FOREMAN_HOME/providers/agy/models.json` with its fetch time and the agy version, written to a temporary file and renamed, so concurrent starts never read a torn cache.
+Catalogs. Codex's is `CODEX_HOME/models_cache.json`, entries with `visibility: "list"`, which tidelock already reads for the default model. agy's comes from `agy models`, which prints one `<id>\t<name>` line per model (for example `gemini-4-neon-high\tGemini 4 Neon (High)`). It took 1.4 seconds and left no conversation in agy's history in the probe, unlike `session/new`. tidelock groups the ids into families and efforts by their `-low|-medium|-high|-xhigh` suffix, and keeps an id with no suffix (`gpt-oss-120b-medium` has a fixed effort) as its own family. The result is cached at `TIDELOCK_HOME/providers/agy/models.json` with its fetch time and the agy version, written to a temporary file and renamed, so concurrent starts never read a torn cache.
 
 Refreshes happen in these cases:
 
@@ -362,19 +362,19 @@ Errors. Routing failures are a new `ModelUnresolved` error, exit 2 because the i
 
 | Case | Message |
 | --- | --- |
-| Near miss (edit distance ≤ 2, or a catalog id that starts with the input) | `Unknown model "gemini-4-neo": no provider lists it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.` |
-| No near miss | `Unknown model "gemini-9-ultra": neither codex nor agy lists it. Run foreman models to see the available models.` |
+| Near miss (edit distance ≤ 2, or a catalog id that starts with the input) | `Unknown model "gemini-4-neo": no provider lists it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.` |
+| No near miss | `Unknown model "gemini-9-ultra": neither codex nor agy lists it. Run tidelock models to see the available models.` |
 | Listed by both providers | `Model "X" is offered by codex and agy. Pass --model codex:X or --model agy:X.` |
 | Effort in the model and in `--effort` disagree | `--model gemini-4-neon-high sets effort high, but --effort is low. Use --model gemini-4-neon --effort low.` |
 | Effort not valid for the provider | `--effort minimal is not valid for gemini-4-neon (agy). Use one of: low, medium, high, xhigh.` |
 | `--tier` on an agy model | `--tier only applies to Codex models; gemini-4-neon runs on agy. Remove --tier.` |
 | Unknown `provider:` prefix | `Unknown provider "gemni" in --model gemni:gemini-4-neon. Use codex or agy.` |
-| A catalog can't be read and the input isn't in the other one | `Can't check model "gemini-4-neon": agy is unavailable (agy not found on PATH). Install agy or set AGY_BIN, then run foreman doctor.` This uses the provider whose catalog failed, or both when both failed; foreman never guesses a provider from the name to start a run |
-| Hidden Codex model (present without `visibility: "list"`) | `Model "gpt-x" is in Codex's catalog but hidden. Pick a visible model from foreman models.` |
+| A catalog can't be read and the input isn't in the other one | `Can't check model "gemini-4-neon": agy is unavailable (agy not found on PATH). Install agy or set AGY_BIN, then run tidelock doctor.` This uses the provider whose catalog failed, or both when both failed; tidelock never guesses a provider from the name to start a run |
+| Hidden Codex model (present without `visibility: "list"`) | `Model "gpt-x" is in Codex's catalog but hidden. Pick a visible model from tidelock models.` |
 
 The first two cases are the ones Claude will hit, so they are the ones the tests pin. The near-miss suggestion is computed across both catalogs and includes the provider, because "did you mean gemini-4-neon (agy)" also tells Claude which provider it is about to use.
 
-`foreman models [--json]` lists every provider's catalog: provider, model id, valid efforts, the default effort, and which model is the default. A provider that is unavailable appears with its reason instead of silently disappearing. The guide points to it, and `ModelUnresolved` messages end by naming it.
+`tidelock models [--json]` lists every provider's catalog: provider, model id, valid efforts, the default effort, and which model is the default. A provider that is unavailable appears with its reason instead of silently disappearing. The guide points to it, and `ModelUnresolved` messages end by naming it.
 
 `followup` keeps the run's provider. `followup --model` is not added; a different model is a new run.
 
@@ -382,7 +382,7 @@ The first two cases are the ones Claude will hit, so they are the ones the tests
 
 `run.json` gains `provider: "codex" | "agy"`, absent meaning `codex`, so every existing run reads unchanged. The field `threadId` keeps its name and holds the agy session id for agy runs; renaming it would rewrite every record for no behavior change.
 
-Old binaries must not touch agy runs. An old daemon would decode an agy `run.json` (Schema ignores the unknown field), treat the session id as a Codex thread and fail a resume in a confusing way. 0.3.1's `StorageHeader` already accepts `formatVersion` 1 and 2 for every stored file, so version 2 would not fence it. agy runs write `formatVersion: 3` in `run.json`; the new `StorageHeader` accepts 1 to 3, and 0.3.1 rejects 3, which fences mutations across that run's files through the existing unsupported-version path. Codex runs keep writing version 1, so downgrading foreman leaves them usable.
+Old binaries must not touch agy runs. An old daemon would decode an agy `run.json` (Schema ignores the unknown field), treat the session id as a Codex thread and fail a resume in a confusing way. 0.3.1's `StorageHeader` already accepts `formatVersion` 1 and 2 for every stored file, so version 2 would not fence it. agy runs write `formatVersion: 3` in `run.json`; the new `StorageHeader` accepts 1 to 3, and 0.3.1 rejects 3, which fences mutations across that run's files through the existing unsupported-version path. Codex runs keep writing version 1, so downgrading tidelock leaves them usable.
 
 The raw message log is `codex.jsonl` for Codex runs (unchanged) and `agy.jsonl` for agy runs. `Store.appendCodexMessage` becomes `appendProviderMessage(runDir, provider, message)`. The version checks that list `codex.jsonl` by name (`src/core/runs/store.ts:115`, `:121`) take the list of raw log names from the provider table.
 
@@ -406,7 +406,7 @@ Cross-build cases:
 - The CLI resolves the provider before sending `Start`. When the daemon is an outdated busy build, it refuses any `Start` whose model resolves to agy, for managed and prepared worktrees alike, with `DaemonUnavailable`: "Outdated busy daemon can't start agy runs; the request was not sent. Finish or interrupt its active runs, then retry." This matters because 0.3.1 would ignore the unknown field and start a Codex run with a Gemini model (`client.ts:402-413` only guards managed starts today).
 - `app-server.ts:92` recognizes a deliberate close by comparing `error.detail` to "app server connection closed". That becomes a typed `ConnectionClosed` reason in `jsonrpc.ts`, so neither adapter depends on the wording.
 
-Signed-out agy shows up as an error on `session/new`, inside `Start` and before `Started` returns, and becomes `AgyUnavailable` with "agy isn't signed in. Run agy once and sign in, then run foreman doctor." If a release moves the check to the first prompt instead, the turn fails, and the run's failure carries the same text. The phase 1 fake agent covers both.
+Signed-out agy shows up as an error on `session/new`, inside `Start` and before `Started` returns, and becomes `AgyUnavailable` with "agy isn't signed in. Run agy once and sign in, then run tidelock doctor." If a release moves the check to the first prompt instead, the turn fails, and the run's failure carries the same text. The phase 1 fake agent covers both.
 
 `RepoHooksUntrusted` keeps its tag; its table message becomes provider-neutral and the detail carries the provider's fix. New: `ModelUnresolved` (exit 2). `CodexRpcError` and `CodexRequestTimeout` become `RpcError` and `RpcRequestTimeout` inside `jsonrpc.ts`; they never cross the daemon boundary.
 
@@ -414,13 +414,13 @@ Signed-out agy shows up as an error on `session/new`, inside `Start` and before 
 
 Claude should not need to know which provider it is on, except to pick the model and to read the review command in the contract.
 
-The guide's core topic names both providers in one table (what each is good for, how it authenticates, its default model and efforts) and tells Claude to run `foreman models` instead of reading `models_cache.json`. Topics that describe provider behavior (questions on resume, steering, read-only strength) state the difference in one line where it applies.
+The guide's core topic names both providers in one table (what each is good for, how it authenticates, its default model and efforts) and tells Claude to run `tidelock models` instead of reading `models_cache.json`. Topics that describe provider behavior (questions on resume, steering, read-only strength) state the difference in one line where it applies.
 
-The contract templates in `src/guide/contract.ts` take the provider. The instruction-loading paragraph says what that provider loads itself (Codex: AGENTS.md and its skills; agy: `GEMINI.md`, `AGENTS.md`, `.agents/rules/` and `.agents/skills/`, walking from the worktree to the repo root). The independent self-review step uses the provider's own non-interactive mode, run from the worktree root: `codex exec --ephemeral --sandbox read-only ...` for Codex, and for agy `agy -p --model <model> --output-format text < prompt.md`. agy's print mode has no read-only sandbox, so the agy review prompt says to make no edits, and phase 4's smoke case checks what print mode does with an edit or shell permission request before the template is final. `scripts/generate-skill.ts` regenerates the skill; its description says "Delegate coding work to Codex or Antigravity (Gemini) through foreman".
+The contract templates in `src/guide/contract.ts` take the provider. The instruction-loading paragraph says what that provider loads itself (Codex: AGENTS.md and its skills; agy: `GEMINI.md`, `AGENTS.md`, `.agents/rules/` and `.agents/skills/`, walking from the worktree to the repo root). The independent self-review step uses the provider's own non-interactive mode, run from the worktree root: `codex exec --ephemeral --sandbox read-only ...` for Codex, and for agy `agy -p --model <model> --output-format text < prompt.md`. agy's print mode has no read-only sandbox, so the agy review prompt says to make no edits, and phase 4's smoke case checks what print mode does with an edit or shell permission request before the template is final. `scripts/generate-skill.ts` regenerates the skill; its description says "Delegate coding work to Codex or Antigravity (Gemini) through tidelock".
 
-`foreman doctor` reports each provider separately: executable and version, sign-in (Codex: `codex login status`; agy: whether `agy models` succeeds, which creates no conversation), protocol compatibility, hook trust for the current repo and catalog size. Doctor's exit code reflects only providers that would refuse a start Claude asked for; an absent agy does not fail doctor for a Codex-only user, and is reported as "agy: not installed".
+`tidelock doctor` reports each provider separately: executable and version, sign-in (Codex: `codex login status`; agy: whether `agy models` succeeds, which creates no conversation), protocol compatibility, hook trust for the current repo and catalog size. Doctor's exit code reflects only providers that would refuse a start Claude asked for; an absent agy does not fail doctor for a Codex-only user, and is reported as "agy: not installed".
 
-`foreman monitor` shows the provider as a short tag beside the model in list rows and detail facts. Nothing else in the TUI changes.
+`tidelock monitor` shows the provider as a short tag beside the model in list rows and detail facts. Nothing else in the TUI changes.
 
 ## Phases
 
@@ -428,7 +428,7 @@ Each phase ends green on `bun run check` and tags on the landing branch.
 
 ### Phase 0: Codex behind the provider contract
 
-Demo: `bun run check` passes, the behavior tests listed under Testing pass unchanged, and a real Codex smoke run (`FOREMAN_SMOKE=1 bun run smoke`) passes on the refactored build.
+Demo: `bun run check` passes, the behavior tests listed under Testing pass unchanged, and a real Codex smoke run (`TIDELOCK_SMOKE=1 bun run smoke`) passes on the refactored build.
 
 Work: `providers/contract.ts` and `providers/jsonrpc.ts`; move `src/codex/` into `providers/codex/` and split decode and normalize into `codex/events.ts`; the supervisor consumes `ProviderEvent` and `QuestionCall`; `ProviderConnections` keyed by provider, with `forRun`; `cancelQuestions` calling `reject`; `provider` on `RunRecord` (always `codex` here); the provider-derived run format version; the error-tag helper; the Grit boundary rule. No agy code.
 
@@ -436,33 +436,33 @@ The contract is the risk in this RFC, so phase 0 gets the phase-boundary review 
 
 ### Phase 1: an agy turn end to end
 
-Demo: `foreman start agy-hello --model gemini-4-neon --new-worktree --write --contract hello.md --wait` creates a file in the worktree and returns the hand-off. `foreman result`, `status`, `events`, `interrupt`, `followup` and `archive` work on that run. The same start with `--model gemini-3.8-flash` and no `--write` refuses an edit, records a `Permission` event and reports the run failed with the refusal message. Starting an agy run in this repo before `.agents/hooks.json` exists is refused.
+Demo: `tidelock start agy-hello --model gemini-4-neon --new-worktree --write --contract hello.md --wait` creates a file in the worktree and returns the hand-off. `tidelock result`, `status`, `events`, `interrupt`, `followup` and `archive` work on that run. The same start with `--model gemini-3.8-flash` and no `--write` refuses an edit, records a `Permission` event and reports the run failed with the refusal message. Starting an agy run in this repo before `.agents/hooks.json` exists is refused.
 
 Work: `schemas/acp.ts`; the agy connection, events, permissions, interrupt through `session/cancel`, and catalog; model routing with exact matches and `provider:model` (the error table lands in phase 4); `agy.jsonl`; run `formatVersion: 3` for agy runs; environment filtering; the outdated-daemon refusal; agy hook detection and the Codex-only-guards refusal; this repo's `.agents/hooks.json` and its adapter for `block-destructive.sh`; a fake ACP agent in `tests/fixtures/fake-acp-agent/` built on the fake app server's scenario runner.
 
 ### Phase 2: questions on agy
 
-Demo: an agy run calls `ask_orchestrator`, Claude answers through `foreman answer`, and the run continues. `defer` and the timeout deferral work. Killing the MCP child while a question is held returns the run to running and makes a later answer a late answer.
+Demo: an agy run calls `ask_orchestrator`, Claude answers through `tidelock answer`, and the run continues. `defer` and the timeout deferral work. Killing the MCP child while a question is held returns the run to running and makes a later answer a late answer.
 
-Work: `foreman mcp-question`, the daemon `Ask` request, `QuestionAbandoned` handling, and the 16-minute hold smoke case.
+Work: `tidelock mcp-question`, the daemon `Ask` request, `QuestionAbandoned` handling, and the 16-minute hold smoke case.
 
 ### Phase 3: steering, budgets and resume on agy
 
-Demo: `foreman steer` changes a running agy turn's direction, and a steer after the turn has finished becomes a follow-up. A 45-second budget interrupts and produces a hand-off. Restarting the daemon and following up resumes the session on the run's model, with the question tool intact.
+Demo: `tidelock steer` changes a running agy turn's direction, and a steer after the turn has finished becomes a follow-up. A 45-second budget interrupts and produces a hand-off. Restarting the daemon and following up resumes the session on the run's model, with the question tool intact.
 
 Work: merged-prompt steering with the serialized steer and completion rule; budget hand-off through the hand-off permission policy; resume through `session/resume` with model reset.
 
 ### Phase 4: the agent experience
 
-Demo: `foreman start x --model gemini-4-neo ...` fails with the near-miss message and exit 2 in under a second when the agy catalog cache is fresh. `foreman models` lists both catalogs, and `foreman doctor` reports both providers. The guide, skill and contract templates cover agy, and the monitor tags runs by provider. Claude, given only `foreman guide`, delegates one task to Neon and one to Codex in parallel and supervises both with one `wait --all`.
+Demo: `tidelock start x --model gemini-4-neo ...` fails with the near-miss message and exit 2 in under a second when the agy catalog cache is fresh. `tidelock models` lists both catalogs, and `tidelock doctor` reports both providers. The guide, skill and contract templates cover agy, and the monitor tags runs by provider. Claude, given only `tidelock guide`, delegates one task to Neon and one to Codex in parallel and supervises both with one `wait --all`.
 
-Work: the routing error table and `candidates`; `foreman models`; doctor; guide topics, contract templates and the regenerated skill; monitor provider tag; README and architecture updates; the remaining agy smoke cases.
+Work: the routing error table and `candidates`; `tidelock models`; doctor; guide topics, contract templates and the regenerated skill; monitor provider tag; README and architecture updates; the remaining agy smoke cases.
 
 Phases 2, 3 and 4 depend on phase 1. Phases 2 and 3 both change the agy connection and the supervisor's turn paths, so they run in order. Phase 4 touches the CLI, guide, doctor and monitor and runs alongside them. It owns `src/guide/topics.ts`, and phases 2 and 3 hand it their guide lines through the plan log.
 
 ## Testing
 
-Automated tests never run inference. The fake ACP agent scripts `initialize`, `session/new|load`, prompt turns with `session/update` sequences, permission requests, MCP tool calls through a real `foreman mcp-question` child, cancel and process death, mirroring `tests/fixtures/fake-app-server/`. Recorded agy messages from the probes become schema fixtures in `tests/acp-schemas.test.ts`, as `tests/codex-schemas.test.ts` does for Codex.
+Automated tests never run inference. The fake ACP agent scripts `initialize`, `session/new|load`, prompt turns with `session/update` sequences, permission requests, MCP tool calls through a real `tidelock mcp-question` child, cancel and process death, mirroring `tests/fixtures/fake-app-server/`. Recorded agy messages from the probes become schema fixtures in `tests/acp-schemas.test.ts`, as `tests/codex-schemas.test.ts` does for Codex.
 
 Phase 0's measure is split by what a test exercises:
 
@@ -471,11 +471,11 @@ Phase 0's measure is split by what a test exercises:
 
 Model routing gets a table test over the error cases above, using small fixture catalogs, including a refresh-on-miss case where the second catalog read contains the model. `permissions.ts` gets a table test over every tool kind, access level and turn kind.
 
-`bun run smoke` gains agy cases behind `FOREMAN_SMOKE=1` and a cheap model (`gemini-3.8-flash-low`): a write turn, a read-only refusal, a held question (including the 16-minute hold), an interrupt, a steer, a budget hand-off and a resume after daemon restart. It stays out of `check`, hooks and CI.
+`bun run smoke` gains agy cases behind `TIDELOCK_SMOKE=1` and a cheap model (`gemini-3.8-flash-low`): a write turn, a read-only refusal, a held question (including the 16-minute hold), an interrupt, a steer, a budget hand-off and a resume after daemon restart. It stays out of `check`, hooks and CI.
 
 ## Risks
 
-agy's ACP surface is younger than Codex's app server and changes every release (1.5.13 fixed ACP running commands in the wrong directory). The compatibility check refuses a protocol change and warns on a version change; recorded fixtures catch shape drift in tests; the smoke suite is the check against a real agy before each foreman release that touches the adapter.
+agy's ACP surface is younger than Codex's app server and changes every release (1.5.13 fixed ACP running commands in the wrong directory). The compatibility check refuses a protocol change and warns on a version change; recorded fixtures catch shape drift in tests; the smoke suite is the check against a real agy before each tidelock release that touches the adapter.
 
 Read-only agy runs block agy's edit tools but not shell writes (see Permissions). A write through the shell is detected at turn end, not prevented.
 
@@ -483,7 +483,7 @@ agy's sandbox and modes change across releases; the design depends only on `defa
 
 The model catalog depends on the agy sign-in, so a model can resolve on one machine and not another. The error says which catalog was read and how old it is.
 
-The refactor touches the supervisor's notification path, which carries most of foreman's concurrency invariants (run lock ordering, unknown-state recovery, budget arming on late notifications). Phase 0 keeps the supervisor's logic and moves only decoding; the boundary review checks the invariants listed in docs/architecture.md against the new seam.
+The refactor touches the supervisor's notification path, which carries most of tidelock's concurrency invariants (run lock ordering, unknown-state recovery, budget arming on late notifications). Phase 0 keeps the supervisor's logic and moves only decoding; the boundary review checks the invariants listed in docs/architecture.md against the new seam.
 
 ## Open questions
 

@@ -308,7 +308,7 @@ describe("monitor frames", () => {
     const lines = result
       .split("\n")
       .filter((line) =>
-        /No runs on|Ask it to delegate|foreman doctor|foreman skill install/.test(line),
+        /No runs on|Ask it to delegate|tidelock doctor|tidelock skill install/.test(line),
       );
     expect(
       lines.map((line) =>
@@ -317,8 +317,8 @@ describe("monitor frames", () => {
     ).toEqual([
       "No runs on this machine yet.",
       "Runs are started by your coding agent. Ask it to delegate, for example:",
-      "Check this repo is ready     foreman doctor",
-      "Teach your agent foreman     foreman skill install",
+      "Check this repo is ready     tidelock doctor",
+      "Teach your agent tidelock     tidelock skill install",
     ]);
     for (const line of lines) expect(line).toContain("38;2;228;232;224m");
   });

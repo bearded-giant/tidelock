@@ -17,7 +17,7 @@ import type { Registry, Run } from "./registry";
 export const READ_ONLY_WARNING =
   "read-only on agy blocks agy's edit tools but not shell commands; a read-only turn that changes files fails.";
 
-/** Whether foreman checks the worktree after this turn: a read-only or hand-off turn. */
+/** Whether tidelock checks the worktree after this turn: a read-only or hand-off turn. */
 export function checksReadOnly(record: RunRecord, kind: TurnKind): boolean {
   return record.sandbox === "read-only" || kind === "handoff";
 }
@@ -131,7 +131,7 @@ const hashFiles = Effect.fnUntraced(function* (worktree: string, paths: readonly
   );
   if (result.code !== 0)
     return yield* new WorktreeInvalid({
-      detail: `git hash-object exited ${result.code} in ${worktree}: ${result.stderr.trim()}. Inspect the worktree, then run foreman status.`,
+      detail: `git hash-object exited ${result.code} in ${worktree}: ${result.stderr.trim()}. Inspect the worktree, then run tidelock status.`,
     });
   const hashes = result.stdout.split("\n").filter((line) => line !== "");
   return new Map(paths.map((path, index): [string, string] => [path, hashes[index] ?? "-"]));

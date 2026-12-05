@@ -15,8 +15,8 @@ function introduction(text: string, colors: Theme): string {
   }
   if (text.startsWith("  ━━━"))
     return `  ${colors.paint("━━━")}${colors.paint("───", "line")}${colors.paint(text.slice(8))}`;
-  if (text.includes("foreman doctor") || text.includes("foreman skill install")) {
-    const command = text.indexOf("foreman ");
+  if (text.includes("tidelock doctor") || text.includes("tidelock skill install")) {
+    const command = text.indexOf("tidelock ");
     return colors.paint(text.slice(0, command)) + colors.paint(text.slice(command), "fg", true);
   }
   const muted =

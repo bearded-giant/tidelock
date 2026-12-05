@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`monitor detail frames > NO_COLOR keeps state and event glyphs readable 1`] = `
-"››› foreman 0.1.3   ◇ watching                                                            daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                                                           daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
@@ -95,10 +95,10 @@ exports[`monitor detail frames > Tab 3 focuses Hand-off and shows its content 1`
 
 exports[`monitor detail frames > Tab 4 focuses Commands and shows its content 1`] = `
 "╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
-│ foreman answer fix-hooks q1 --file <path>                                                        │
-│ foreman interrupt fix-hooks                                                                      │
-│ foreman result fix-hooks                                                                         │
-│ foreman events fix-hooks --follow                                                                │
+│ tidelock answer fix-hooks q1 --file <path>                                                       │
+│ tidelock interrupt fix-hooks                                                                     │
+│ tidelock result fix-hooks                                                                        │
+│ tidelock events fix-hooks --follow                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯"
 `;
 
@@ -150,7 +150,7 @@ exports[`monitor detail frames > Tab 6 focuses Feed and shows its content 1`] = 
 `;
 
 exports[`monitor detail frames > detail layout at 70 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching       gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching      gemini-4-neon · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ─────────────────────────────────────────────╮
 │   worktree /repo/work                                              │
 │     branch work                                                    │
@@ -193,7 +193,7 @@ Tab pane  jk move  d diff file  Esc list  ? help  q quit          0.0s"
 `;
 
 exports[`monitor detail frames > detail layout at 70 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching       gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching      gemini-4-neon · high  ■ 1 WAITING
 ╭─ Timeline──────────────────────────────────────────────────────────╮
 │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄… │
 │ 11:00         11:12         11:24        11:36         11:48     … │
@@ -236,7 +236,7 @@ Tab pane  jk move  d diff file  Esc list  ? help  q quit          0.0s"
 `;
 
 exports[`monitor detail frames > detail layout at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -279,7 +279,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > detail layout at 100 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄… │
 │ 11:00               11:12               11:24              11:36               11:48           … │
@@ -322,7 +322,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > detail layout at 140 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                                            daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                                                           daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
@@ -365,7 +365,7 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > detail layout at 140 columns 2`] = `
-"››› foreman 0.1.3   ◇ watching                                                            daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                                                           daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
@@ -408,7 +408,7 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > failed colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;122;112m× failed  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -451,7 +451,7 @@ exports[`monitor detail frames > failed colors 1`] = `
 `;
 
 exports[`monitor detail frames > idle colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;92;201;138m✓ idle  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -494,7 +494,7 @@ exports[`monitor detail frames > idle colors 1`] = `
 `;
 
 exports[`monitor detail frames > interrupted colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;226;192;79m■ interrupted  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -537,7 +537,7 @@ exports[`monitor detail frames > interrupted colors 1`] = `
 `;
 
 exports[`monitor detail frames > lost colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m◌ lost  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -580,7 +580,7 @@ exports[`monitor detail frames > lost colors 1`] = `
 `;
 
 exports[`monitor detail frames > renders the model's selected Files pane, timeline and feed tabs together at 140x40 1`] = `
-"››› foreman test   ◇ watching                                                                             connecting  gemini-4-neon · high
+"››› tidelock test   ◇ watching                                                                            connecting  gemini-4-neon · high
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                                                   branch work                                                      │
 │       base abc123                                                       --from main                                                      │
@@ -606,10 +606,10 @@ exports[`monitor detail frames > renders the model's selected Files pane, timeli
 │                                                                 ││ 12:00:00 turn 2 followup                                              │
 ╰─────────────────────────────────────────────────────────────────╯│ 12:00:00 q2 deferred                                                  │
 ╭─ Commands ──────────────────────────────────────────────────────╮│                                                                       │
-│ foreman answer fix-hooks q1 --file <path>                       ││                                                                       │
-│ foreman interrupt fix-hooks                                     ││                                                                       │
-│ foreman result fix-hooks                                        ││                                                                       │
-│ foreman events fix-hooks --follow                               ││                                                                       │
+│ tidelock answer fix-hooks q1 --file <path>                      ││                                                                       │
+│ tidelock interrupt fix-hooks                                    ││                                                                       │
+│ tidelock result fix-hooks                                       ││                                                                       │
+│ tidelock events fix-hooks --follow                              ││                                                                       │
 ╰─────────────────────────────────────────────────────────────────╯│                                                                       │
 ╭─ Files · 1 changed ─────────────────────────────────────────────╮│                                                                       │
 │ M src/client.ts                    ▲ outside May change  +42 −7 ││                                                                       │
@@ -623,7 +623,7 @@ Tab pane  jk move  d diff file  D all in $PAGER  1-5 feed filter  / search feed 
 `;
 
 exports[`monitor detail frames > running colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;111;168;255m⣾ running  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -666,7 +666,7 @@ exports[`monitor detail frames > running colors 1`] = `
 `;
 
 exports[`monitor detail frames > shows 30 feed entries and a paused header without losing its place 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                … │
 │ 11:00               11:12               11:24              11:36               11:48           … │
@@ -709,7 +709,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > shows 30 feed entries and a paused header without losing its place 2`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ Timeline────────────────────────────────────────────────────────────────────────────────────────╮
 │                                                                                                … │
 │ 11:00               11:12               11:24              11:36               11:48           … │
@@ -752,7 +752,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > shows header warnings, new files and the successful last command after an earlier failure 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 ╭─ ⣾ running  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -795,7 +795,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > starting colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m◐ starting  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -838,10 +838,10 @@ exports[`monitor detail frames > starting colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 0 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
-foreman status fix-hooks
+tidelock status fix-hooks
 ╭─ ◌ waiting · not supervised  fix-hooks ──────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -881,10 +881,10 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 0 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mSaved state · daemon not running[39m                                                                                                            [49m
 [48;2;18;20;18m[38;2;154;162;148mThe monitor checks again automatically; start work in another terminal.[39m                                                                     [49m
-[48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
+[48;2;18;20;18m[38;2;228;232;224mtidelock status fix-hooks[39m                                                                                                                   [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m◌ waiting · not supervised  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ──────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -924,10 +924,10 @@ exports[`monitor detail frames > state block 0 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 1 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 Saved state · daemon is outdated
 The monitor checks again automatically; start work in another terminal.
-foreman status fix-hooks
+tidelock status fix-hooks
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -967,10 +967,10 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 1 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mSaved state · daemon is outdated[39m                                                                                                            [49m
 [48;2;18;20;18m[38;2;154;162;148mThe monitor checks again automatically; start work in another terminal.[39m                                                                     [49m
-[48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
+[48;2;18;20;18m[38;2;228;232;224mtidelock status fix-hooks[39m                                                                                                                   [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -1010,10 +1010,10 @@ exports[`monitor detail frames > state block 1 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 2 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 Reconnecting to daemon
 Connection lost
-foreman status fix-hooks
+tidelock status fix-hooks
 ╭─ ■ waiting  fix-hooks ───────────────────────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -1053,10 +1053,10 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 2 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;228;232;224mReconnecting to daemon[39m                                                                                                                      [49m
 [48;2;18;20;18m[38;2;154;162;148mConnection lost[39m                                                                                                                             [49m
-[48;2;18;20;18m[38;2;228;232;224mforeman status fix-hooks[39m                                                                                                                    [49m
+[48;2;18;20;18m[38;2;228;232;224mtidelock status fix-hooks[39m                                                                                                                   [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m■ waiting  [1mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree /repo/work[39m                                               [38;2;154;162;148m    branch work[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base abc123[39m                                                   [38;2;154;162;148m    --from main[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -1096,7 +1096,7 @@ exports[`monitor detail frames > state block 2 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 3 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 
 
 
@@ -1116,7 +1116,7 @@ exports[`monitor detail frames > state block 3 at 100 columns 1`] = `
 
                                        Reconnecting to daemon
                                   Press Esc to return to the list.
-                                      foreman status fix-hooks
+                                     tidelock status fix-hooks
 
 
 
@@ -1139,7 +1139,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 4 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 
 
 
@@ -1159,7 +1159,7 @@ exports[`monitor detail frames > state block 4 at 100 columns 1`] = `
 
                                       Run no longer available
                     It may have been archived. Press Esc to return to the list.
-                                      foreman status fix-hooks
+                                     tidelock status fix-hooks
 
 
 
@@ -1182,7 +1182,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 4 colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -1202,7 +1202,7 @@ exports[`monitor detail frames > state block 4 colors 1`] = `
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                          [38;2;228;232;224mRun no longer available[39m                                                           [49m
 [48;2;18;20;18m                                        [38;2;154;162;148mIt may have been archived. Press Esc to return to the list.[39m                                         [49m
-[48;2;18;20;18m                                                          [38;2;228;232;224mforeman status fix-hooks[39m                                                          [49m
+[48;2;18;20;18m                                                         [38;2;228;232;224mtidelock status fix-hooks[39m                                                          [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -1225,10 +1225,10 @@ exports[`monitor detail frames > state block 4 colors 1`] = `
 `;
 
 exports[`monitor detail frames > state block 5 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
-foreman status fix-hooks
+tidelock status fix-hooks
 ╭─ ◌ running · not supervised  fix-hooks ──────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -1268,10 +1268,10 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > state block 6 at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                    daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
+"››› tidelock 0.1.3   ◇ watching                   daemon up 2h14m  gemini-4-neon · high  ■ 1 WAITING
 Saved state · daemon not running
 The monitor checks again automatically; start work in another terminal.
-foreman status fix-hooks
+tidelock status fix-hooks
 ╭─ ◌ starting · not supervised  fix-hooks ─────────────────────────────────────────────────────────╮
 │   worktree /repo/work                               branch work                                  │
 │       base abc123                                   --from main                                  │
@@ -1311,7 +1311,7 @@ Tab pane  jk move  d diff file  / search feed  s steer  i interrupt  Esc list  ?
 `;
 
 exports[`monitor detail frames > unknown colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;226;192;79m◐ unknown  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m
@@ -1354,7 +1354,7 @@ exports[`monitor detail frames > unknown colors 1`] = `
 `;
 
 exports[`monitor detail frames > waiting colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                            [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                           [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  [1m[38;2;228;232;224mfix-hooks[22m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m  worktree [38;2;228;232;224m/repo/work[39m                                               [38;2;154;162;148m    branch [38;2;228;232;224mwork[39m                                                     [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148m      base [38;2;228;232;224mabc123[39m                                                   [38;2;154;162;148m    --from [38;2;228;232;224mmain[39m                                                     [38;2;45;50;43m │[39m[49m

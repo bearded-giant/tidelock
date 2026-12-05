@@ -1,6 +1,6 @@
 import { join } from "node:path";
 // RFC 0002 "Questions on agy": agy runs ask through the real
-// `foreman mcp-question` bridge, which the fake ACP agent launches from session/new's
+// `tidelock mcp-question` bridge, which the fake ACP agent launches from session/new's
 // mcpServers, and the daemon's Ask request. Real daemon and supervisor throughout.
 import { expect, it } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Schema } from "effect";
@@ -103,7 +103,7 @@ const openGate = Effect.fnUntraced(function* (gate: { readonly release: string }
 });
 
 it.live(
-  "a question waits for foreman answer and the tool result carries the answer",
+  "a question waits for tidelock answer and the tool result carries the answer",
   () =>
     Effect.gen(function* () {
       const f = yield* agyFixture(questionTurn(QUESTION));
@@ -128,7 +128,7 @@ it.live(
 );
 
 it.live(
-  "foreman defer answers the held call with the deferral text",
+  "tidelock defer answers the held call with the deferral text",
   () =>
     Effect.gen(function* () {
       const f = yield* agyFixture(questionTurn(QUESTION));
@@ -227,14 +227,14 @@ it.live(
       yield* f.start(true, { budgetMs: 300 });
       const digest = yield* reach(f, "failed", 2);
       expect(digest.failure?.message).toContain(
-        "foreman refused Run mcp_foreman_ask_orchestrator (other) in the budget hand-off turn",
+        "tidelock refused Run mcp_tidelock_ask_orchestrator (other) in the budget hand-off turn",
       );
       const events = yield* f.events;
       expect(events).toContainEqual({ _tag: "TurnStarted", turn: 2, kind: "handoff" });
       expect(events).toContainEqual({
         _tag: "Permission",
         kind: "other",
-        title: "Run mcp_foreman_ask_orchestrator",
+        title: "Run mcp_tidelock_ask_orchestrator",
         decision: "rejected",
       });
       expect(events).not.toContainEqual(expect.objectContaining({ _tag: "QuestionAsked" }));

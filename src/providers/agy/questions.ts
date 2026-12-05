@@ -22,9 +22,9 @@ import type { BridgeFor, Live } from "./live";
 export const TURN_NOT_ACTIVE = "turn is no longer active";
 
 const CONNECTION_CLOSED =
-  "the agy connection closed before the question reached foreman; the run will be marked lost.";
+  "the agy connection closed before the question reached tidelock; the run will be marked lost.";
 const NO_EXECUTABLE =
-  "foreman doesn't know its own executable path, so agy can't launch the question bridge; reinstall foreman and retry.";
+  "tidelock doesn't know its own executable path, so agy can't launch the question bridge; reinstall tidelock and retry.";
 
 /** One stdio MCP server entry in `session/new` or `session/resume` `mcpServers`. */
 export interface StdioMcpServer {
@@ -34,7 +34,7 @@ export interface StdioMcpServer {
   readonly env: readonly { readonly name: string; readonly value: string }[];
 }
 
-/** foreman's own command line (Host.executable): the binary, then any script it runs. */
+/** tidelock's own command line (Host.executable): the binary, then any script it runs. */
 export type Executable = readonly [string, ...string[]];
 
 /** What the bridge entry for one run needs. */
@@ -42,27 +42,27 @@ export interface BridgeOptions {
   readonly executable: Executable;
   /** The run whose questions the bridge forwards. */
   readonly run: string;
-  /** FOREMAN_HOME, so the bridge reaches this daemon's socket. */
+  /** TIDELOCK_HOME, so the bridge reaches this daemon's socket. */
   readonly home: string;
 }
 
 /**
- * The `mcpServers` entry that runs `foreman mcp-question --run <run>` with FOREMAN_HOME set.
+ * The `mcpServers` entry that runs `tidelock mcp-question --run <run>` with TIDELOCK_HOME set.
  * Pure.
  * @throws Never.
  */
 export function questionBridge(options: BridgeOptions): StdioMcpServer {
   const [command, ...prefix] = options.executable;
   return {
-    name: "foreman",
+    name: "tidelock",
     command,
     args: [...prefix, "mcp-question", "--run", options.run],
-    env: [{ name: "FOREMAN_HOME", value: options.home }],
+    env: [{ name: "TIDELOCK_HOME", value: options.home }],
   };
 }
 
 /**
- * The bridge entry builder for a connection, from foreman's command line and home.
+ * The bridge entry builder for a connection, from tidelock's command line and home.
  * @throws {AgyUnavailable} When the command line is empty, so agy couldn't launch the bridge.
  */
 export const bridgeFor = (executable: readonly string[], home: string) => {

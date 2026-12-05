@@ -18,7 +18,7 @@ type Fixture = Effect.Success<ReturnType<typeof agyFixture>>;
 
 const QUESTION = "Should I use option A or option B?";
 const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
-/** The fake's usage per prompt reply, as foreman's token totals. */
+/** The fake's usage per prompt reply, as tidelock's token totals. */
 const oneReply = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
 
 /** Dies with `problem` and the tail of agy's stderr, where the fake and the bridge report. */
@@ -58,7 +58,7 @@ const untilEvent = Effect.fnUntraced(function* (f: Fixture, expected: unknown) {
   }
 });
 
-/** The params of every message foreman sent the fake with `method`, in order. */
+/** The params of every message tidelock sent the fake with `method`, in order. */
 const sent = (messages: readonly unknown[], method: string) =>
   messages.flatMap((message) =>
     typeof message === "object" &&
@@ -70,7 +70,7 @@ const sent = (messages: readonly unknown[], method: string) =>
       : [],
   );
 
-/** The methods of every message foreman sent the fake, in order. */
+/** The methods of every message tidelock sent the fake, in order. */
 const methodsOf = (messages: readonly unknown[]) =>
   messages.flatMap((message) =>
     typeof message === "object" && message !== null && "method" in message
@@ -175,7 +175,7 @@ it.live(
       // agy ends a turn when a permission is refused, so the hand-off turn records the failure.
       const digest = yield* reach(f, "failed", 2);
       expect(digest.failure?.message).toContain(
-        "foreman refused File notes.txt (edit) in the budget hand-off turn",
+        "tidelock refused File notes.txt (edit) in the budget hand-off turn",
       );
       expect(methodsOf(yield* f.received)).toContain("session/cancel");
       const events = yield* f.events;

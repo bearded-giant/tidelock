@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`monitor frames > all states at 70 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching
+"››› tidelock 0.1.3   ◇ watching
 × failed FAILED 12m
 ── repo  1 failed · 1 idle · 1 interrupted · 1 lost · 1 running · 1 s…
  × failed          FAILED        12m                                  
@@ -44,7 +44,7 @@ exports[`monitor frames > all states at 70 columns 1`] = `
 `;
 
 exports[`monitor frames > all states at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching
+"››› tidelock 0.1.3   ◇ watching
  × failed FAILED 12m ago · bun run check                                         ⏎ open  F follow up
 ── repo  1 failed · 1 idle · 1 interrupted · 1 lost · 1 running · 1 starting · 1 unknown · 1 waitin…
    RUN              MODEL · EFFORT  STATUS            TASK       PROGRESS       BUDGET  FLAGS
@@ -87,7 +87,7 @@ exports[`monitor frames > all states at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > all states at 140 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching          ■ 1 starting  ■ 1 running  ■ 1 WAITING  ■ 1 unknown  ■ 1 idle  ■ 1 FAILED  ■ 1 interrupted  ■ 1 lost
+"››› tidelock 0.1.3   ◇ watching         ■ 1 starting  ■ 1 running  ■ 1 WAITING  ■ 1 unknown  ■ 1 idle  ■ 1 FAILED  ■ 1 interrupted  ■ 1 lost
  × failed FAILED 12m ago · bun run check                                                                                 ⏎ open  F follow up
 ── repo ───────────────────────────────────── 1 failed · 1 idle · 1 interrupted · 1 lost · 1 running · 1 starting · 1 unknown · 1 waiting ──
    RUN                  MODEL · EFFORT  STATUS            TASK                   PACE         PROGRESS       BUDGET             FLAGS
@@ -130,7 +130,7 @@ exports[`monitor frames > all states at 140 columns 1`] = `
 `;
 
 exports[`monitor frames > all states colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m          [38;2;154;162;148m■[38;2;228;232;224m 1 starting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m  [38;2;226;192;79m■[38;2;228;232;224m 1 unknown[39m  [38;2;92;201;138m■[38;2;228;232;224m 1 idle[39m  [38;2;255;122;112m■[38;2;228;232;224m 1 failed[39m  [38;2;226;192;79m■[38;2;228;232;224m 1 interrupted[39m  [38;2;154;162;148m■[38;2;228;232;224m 1 lost[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m         [38;2;154;162;148m■[38;2;228;232;224m 1 starting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;255;91;20m■[38;2;228;232;224m 1 waiting[39m  [38;2;226;192;79m■[38;2;228;232;224m 1 unknown[39m  [38;2;92;201;138m■[38;2;228;232;224m 1 idle[39m  [38;2;255;122;112m■[38;2;228;232;224m 1 failed[39m  [38;2;226;192;79m■[38;2;228;232;224m 1 interrupted[39m  [38;2;154;162;148m■[38;2;228;232;224m 1 lost[39m[49m
 [48;2;18;20;18m[38;2;255;122;112m × [1m[38;2;228;232;224mfailed[39m[22m [38;2;255;122;112mfailed 12m ago · bun run check[39m                                                                                 [1m[38;2;228;232;224m⏎[22m[38;2;154;162;148m open[39m  [1m[38;2;228;232;224mF[22m[38;2;154;162;148m follow up[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m── [1m[38;2;228;232;224mrepo [22m[38;2;45;50;43m─────────────────────────────────────[38;2;154;162;148m 1 failed · 1 idle · 1 interrupted · 1 lost · 1 running · 1 starting · 1 unknown · 1 waiting [38;2;45;50;43m──[39m[49m
 [48;2;18;20;18m[38;2;154;162;148m   RUN                  MODEL · EFFORT  STATUS            TASK                   PACE         PROGRESS       BUDGET             FLAGS[39m       [49m
@@ -173,10 +173,10 @@ exports[`monitor frames > all states colors 1`] = `
 `;
 
 exports[`monitor frames > attention at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching              gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching             gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                        ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
@@ -216,7 +216,7 @@ exports[`monitor frames > attention at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > empty at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                                       daemon up 2h14m
+"››› tidelock 0.1.3   ◇ watching                                                      daemon up 2h14m
 
 
 
@@ -232,10 +232,10 @@ exports[`monitor frames > empty at 100 columns 1`] = `
           No runs on this machine yet.
 
           Runs are started by your coding agent. Ask it to delegate, for example:
-            “Use foreman to have agy fix the flaky hook test.”
+            “Use tidelock to have agy fix the flaky hook test.”
 
-          Check this repo is ready     foreman doctor
-          Teach your agent foreman     foreman skill install
+          Check this repo is ready     tidelock doctor
+          Teach your agent tidelock     tidelock skill install
 
           What you will see here
             ⣾  running    a turn is executing; the second line says what it is doing
@@ -259,7 +259,7 @@ exports[`monitor frames > empty at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > empty colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                                                               [38;2;154;162;148mdaemon up 2h14m[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                                                              [38;2;154;162;148mdaemon up 2h14m[39m[49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -275,10 +275,10 @@ exports[`monitor frames > empty colors 1`] = `
 [48;2;18;20;18m                              [1m[38;2;228;232;224mNo runs on this machine yet.[39m[22m                                                                                  [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                              [38;2;228;232;224mRuns are started by your coding agent. Ask it to delegate, for example:[39m                                       [49m
-[48;2;18;20;18m                              [38;2;154;162;148m  “Use foreman to have agy fix the flaky hook test.”[39m                                                          [49m
+[48;2;18;20;18m                              [38;2;154;162;148m  “Use tidelock to have agy fix the flaky hook test.”[39m                                                         [49m
 [48;2;18;20;18m                                                                                                                                            [49m
-[48;2;18;20;18m                              [38;2;228;232;224mCheck this repo is ready     [1mforeman doctor[22m[39m                                                                   [49m
-[48;2;18;20;18m                              [38;2;228;232;224mTeach your agent [1mforeman     foreman skill install[22m[39m                                                            [49m
+[48;2;18;20;18m                              [38;2;228;232;224mCheck this repo is ready     [1mtidelock doctor[22m[39m                                                                  [49m
+[48;2;18;20;18m                              [38;2;228;232;224mTeach your agent [1mtidelock     tidelock skill install[22m[39m                                                          [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                              [38;2;154;162;148mWhat you will see here[39m                                                                                        [49m
 [48;2;18;20;18m                              [38;2;111;168;255m  ⣾[38;2;228;232;224m  running    a turn is executing; the second line says what it is doing[39m                                    [49m
@@ -302,7 +302,7 @@ exports[`monitor frames > empty colors 1`] = `
 `;
 
 exports[`monitor frames > help at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching              gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching             gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
 
 
 
@@ -330,7 +330,7 @@ exports[`monitor frames > help at 100 columns 1`] = `
     │ ×  failed     the turn ended with an error                                               │
     │ ◐ starting / unknown   ■ interrupted   ◌ lost                                            │
     │ ━━━─── budget: time used of the turn's limit, not progress                               │
-    │ foreman status --all for scripts and agents                                              │
+    │ tidelock status --all for scripts and agents                                             │
     ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -345,7 +345,7 @@ exports[`monitor frames > help at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > help colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                     [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                    [38;2;154;162;148mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -373,7 +373,7 @@ exports[`monitor frames > help colors 1`] = `
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m×  failed     the turn ended with an error                                              [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m◐ starting / unknown   ■ interrupted   ◌ lost                                           [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m━━━─── budget: time used of the turn's limit, not progress                              [38;2;45;50;43m │[39m                        [49m
-[48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224mforeman status --all for scripts and agents                                             [38;2;45;50;43m │[39m                        [49m
+[48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224mtidelock status --all for scripts and agents                                            [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────╯[39m                        [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -388,7 +388,7 @@ exports[`monitor frames > help colors 1`] = `
 `;
 
 exports[`monitor frames > list at 70 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching      ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching     ■ 2 WAITING  ■ 1 running  ■ 2 idle
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                        ┃
 ┗ a answer ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
@@ -431,10 +431,10 @@ exports[`monitor frames > list at 70 columns 1`] = `
 `;
 
 exports[`monitor frames > list at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching              gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching             gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                        ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
@@ -474,10 +474,10 @@ exports[`monitor frames > list at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > list at 140 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                     daemon up 2h14m  gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching                                    daemon up 2h14m  gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                                                              ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                                                                ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                                                               ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                                                              ┃
@@ -517,13 +517,13 @@ exports[`monitor frames > list at 140 columns 1`] = `
 `;
 
 exports[`monitor frames > outdated active at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching              gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching             gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
                                   Saved state · daemon is outdated
                  The monitor will reconnect when a compatible daemon is available.
-                                        foreman status --all
+                                       tidelock status --all
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                        ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
@@ -560,13 +560,13 @@ exports[`monitor frames > outdated active at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > outdated active colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                       [38;2;226;192;79mdaemon outdated · saved state[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                      [38;2;226;192;79mdaemon outdated · saved state[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
 [48;2;18;20;18m                                                      [38;2;228;232;224mSaved state · daemon is outdated[39m                                                      [49m
 [48;2;18;20;18m                                     [38;2;154;162;148mThe monitor will reconnect when a compatible daemon is available.[39m                                      [49m
-[48;2;18;20;18m                                                            [38;2;228;232;224mforeman status --all[39m                                                            [49m
+[48;2;18;20;18m                                                           [38;2;228;232;224mtidelock status --all[39m                                                            [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  fix-hooks q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;228;232;224mforeman answer fix-hooks q2 --file <path>                                                                                               [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;228;232;224mtidelock answer fix-hooks q2 --file <path>                                                                                              [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  other q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
@@ -603,7 +603,7 @@ exports[`monitor frames > outdated active colors 1`] = `
 `;
 
 exports[`monitor frames > outdated at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                 daemon outdated · saved state  gemini-4-neon · high
+"››› tidelock 0.1.3   ◇ watching                daemon outdated · saved state  gemini-4-neon · high
 
 
 
@@ -624,7 +624,7 @@ exports[`monitor frames > outdated at 100 columns 1`] = `
 
                                   Saved state · daemon is outdated
                  The monitor will reconnect when a compatible daemon is available.
-                                        foreman status --all
+                                       tidelock status --all
 
 
 
@@ -646,7 +646,7 @@ exports[`monitor frames > outdated at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > probing at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                    connecting  gemini-4-neon · high
+"››› tidelock 0.1.3   ◇ watching                                   connecting  gemini-4-neon · high
 
 
 
@@ -667,7 +667,7 @@ exports[`monitor frames > probing at 100 columns 1`] = `
 
                                        ◐ Connecting to daemon
                                         Reading current runs
-                                        foreman status --all
+                                       tidelock status --all
 
 
 
@@ -689,7 +689,7 @@ exports[`monitor frames > probing at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > probing colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                                            [38;2;154;162;148mconnecting[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                                                           [38;2;154;162;148mconnecting[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -710,7 +710,7 @@ exports[`monitor frames > probing colors 1`] = `
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                           [38;2;154;162;148m◐[38;2;228;232;224m Connecting to daemon[39m                                                           [49m
 [48;2;18;20;18m                                                            [38;2;154;162;148mReading current runs[39m                                                            [49m
-[48;2;18;20;18m                                                            [38;2;228;232;224mforeman status --all[39m                                                            [49m
+[48;2;18;20;18m                                                           [38;2;228;232;224mtidelock status --all[39m                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -732,13 +732,13 @@ exports[`monitor frames > probing colors 1`] = `
 `;
 
 exports[`monitor frames > reconnecting at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching              gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching             gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
                                        Reconnecting to daemon
                                           Connection lost
-                                        foreman status --all
+                                       tidelock status --all
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                        ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
@@ -775,13 +775,13 @@ exports[`monitor frames > reconnecting at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > reconnecting colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                     [38;2;226;192;79mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                                    [38;2;226;192;79mdaemon up 2h14m[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;255;91;20m■[38;2;228;232;224m 2 waiting[39m  [38;2;111;168;255m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
 [48;2;18;20;18m                                                           [38;2;228;232;224mReconnecting to daemon[39m                                                           [49m
 [48;2;18;20;18m                                                              [38;2;154;162;148mConnection lost[39m                                                               [49m
-[48;2;18;20;18m                                                            [38;2;228;232;224mforeman status --all[39m                                                            [49m
+[48;2;18;20;18m                                                           [38;2;228;232;224mtidelock status --all[39m                                                            [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m■ waiting  fix-hooks q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mforeman answer fix-hooks q2 --file <path>                                                                                               [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mtidelock answer fix-hooks q2 --file <path>                                                                                              [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;154;162;148m■ waiting  other q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
@@ -818,7 +818,7 @@ exports[`monitor frames > reconnecting colors 1`] = `
 `;
 
 exports[`monitor frames > reconnecting without history at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                    connecting  gemini-4-neon · high
+"››› tidelock 0.1.3   ◇ watching                                   connecting  gemini-4-neon · high
 
 
 
@@ -839,7 +839,7 @@ exports[`monitor frames > reconnecting without history at 100 columns 1`] = `
 
                                        Reconnecting to daemon
                                          Socket unavailable
-                                        foreman status --all
+                                       tidelock status --all
 
 
 
@@ -861,13 +861,13 @@ exports[`monitor frames > reconnecting without history at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > saved at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                  no daemon · showing saved runs  gemini-4-neon · high
+"››› tidelock 0.1.3   ◇ watching                 no daemon · showing saved runs  gemini-4-neon · high
                                   Saved state · daemon not running
               The monitor checks again automatically; start work in another terminal.
-                                        foreman status --all
+                                       tidelock status --all
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                        ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                       ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                      ┃
@@ -904,13 +904,13 @@ exports[`monitor frames > saved at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > saved colors 1`] = `
-"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mforeman[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                      [38;2;226;192;79mno daemon · showing saved runs[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;154;162;148m■[38;2;228;232;224m 2 waiting[39m  [38;2;154;162;148m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
+"[48;2;27;30;26m[38;2;228;232;224m››[38;2;255;91;20m›[39m [1m[38;2;228;232;224mtidelock[39m[22m [38;2;154;162;148m0.1.3[39m   [38;2;154;162;148m◇ watching[39m                     [38;2;226;192;79mno daemon · showing saved runs[39m  [38;2;154;162;148mgemini-4-neon · high[39m  [38;2;154;162;148m■[38;2;228;232;224m 2 waiting[39m  [38;2;154;162;148m■[38;2;228;232;224m 1 running[39m  [38;2;92;201;138m■[38;2;228;232;224m 2 idle[39m[49m
 [48;2;18;20;18m                                                      [38;2;228;232;224mSaved state · daemon not running[39m                                                      [49m
 [48;2;18;20;18m                                  [38;2;154;162;148mThe monitor checks again automatically; start work in another terminal.[39m                                   [49m
-[48;2;18;20;18m                                                            [38;2;228;232;224mforeman status --all[39m                                                            [49m
+[48;2;18;20;18m                                                           [38;2;228;232;224mtidelock status --all[39m                                                            [49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  fix-hooks q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
-[48;2;18;20;18m[38;2;45;50;43m│ [38;2;228;232;224mforeman answer fix-hooks q2 --file <path>                                                                                               [38;2;45;50;43m │[39m[49m
+[48;2;18;20;18m[38;2;45;50;43m│ [38;2;228;232;224mtidelock answer fix-hooks q2 --file <path>                                                                                              [38;2;45;50;43m │[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m╭─ [38;2;255;91;20m■ waiting  other q2 · 3m · defers in 12m[38;2;45;50;43m ───────────────────────────────────────────────────────────────────────────────────────────────╮[39m[49m
 [48;2;18;20;18m[38;2;45;50;43m│ [38;2;154;162;148mKeep the existing hook API?                                                                                                             [38;2;45;50;43m │[39m[49m
@@ -947,7 +947,7 @@ exports[`monitor frames > saved colors 1`] = `
 `;
 
 exports[`monitor frames > saved empty at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching                                        no daemon · showing saved runs
+"››› tidelock 0.1.3   ◇ watching                                       no daemon · showing saved runs
 
 
 
@@ -962,10 +962,10 @@ exports[`monitor frames > saved empty at 100 columns 1`] = `
           No runs on this machine yet.
 
           Runs are started by your coding agent. Ask it to delegate, for example:
-            “Use foreman to have agy fix the flaky hook test.”
+            “Use tidelock to have agy fix the flaky hook test.”
 
-          Check this repo is ready     foreman doctor
-          Teach your agent foreman     foreman skill install
+          Check this repo is ready     tidelock doctor
+          Teach your agent tidelock     tidelock skill install
 
           What you will see here
             ⣾  running    a turn is executing; the second line says what it is doing
@@ -990,10 +990,10 @@ exports[`monitor frames > saved empty at 100 columns 1`] = `
 `;
 
 exports[`monitor frames > saved starting at 100 columns 1`] = `
-"››› foreman 0.1.3   ◇ watching    no daemon · showing saved runs  gemini-4-neon · high  ■ 1 starting
+"››› tidelock 0.1.3   ◇ watching   no daemon · showing saved runs  gemini-4-neon · high  ■ 1 starting
                                   Saved state · daemon not running
               The monitor checks again automatically; start work in another terminal.
-                                        foreman status --all
+                                       tidelock status --all
 ── repo ────────────────────────────────────────────────────────────────────────────── 1 starting ──
    RUN              MODEL · EFFORT  STATUS                          TASK   PROGRESS       BUDGET FL…
  ◌ starting         4-neon · high   starting · not supervised   12m Fix h…                          

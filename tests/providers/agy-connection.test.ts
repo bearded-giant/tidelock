@@ -1,7 +1,7 @@
 // The agy ProviderConnection against the fake ACP agent (tests/fixtures/fake-acp-agent): the
 // handshake and session setup, a turn's events and hand-off, permission answers, interrupts,
 // sessions sharing one agy child, and how a lost or missing agy is reported. Last, the fake's
-// own exit when foreman closes its stdin.
+// own exit when tidelock closes its stdin.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -38,7 +38,7 @@ import { testTempRoot } from "../helpers/platform";
 
 const usageTotals = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
 
-// A stand-in for `foreman mcp-question`: "answer" replies with its argv and the question,
+// A stand-in for `tidelock mcp-question`: "answer" replies with its argv and the question,
 // "hang" never answers tools/call.
 const BRIDGE = `const { createInterface } = require("node:readline");
 const [mode, ...args] = process.argv.slice(2);
@@ -78,7 +78,7 @@ const fakeAgy = Effect.fnUntraced(function* (
     version: "test-version",
     executable:
       options.bridge === undefined
-        ? ["/opt/foreman/bin/foreman"]
+        ? ["/opt/tidelock/bin/tidelock"]
         : [process.execPath, bridge, options.bridge],
     stderr: () => Effect.void,
   });
@@ -179,7 +179,7 @@ it.effect("opens a session in the worktree with the model, effort and default mo
               fs: { readTextFile: false, writeTextFile: false },
               terminal: false,
             },
-            clientInfo: { name: "foreman", version: "test-version" },
+            clientInfo: { name: "tidelock", version: "test-version" },
           },
         }),
         expect.objectContaining({
@@ -188,10 +188,10 @@ it.effect("opens a session in the worktree with the model, effort and default mo
             cwd: agy.worktree,
             mcpServers: [
               {
-                name: "foreman",
-                command: "/opt/foreman/bin/foreman",
+                name: "tidelock",
+                command: "/opt/tidelock/bin/tidelock",
                 args: ["mcp-question", "--run", "unit"],
-                env: [{ name: "FOREMAN_HOME", value: join(agy.root, "home") }],
+                env: [{ name: "TIDELOCK_HOME", value: join(agy.root, "home") }],
               },
             ],
             _meta: { antigravity: { systemPrompt: { append: UNATTENDED_INSTRUCTIONS } } },
@@ -250,7 +250,7 @@ it.effect("refuses an agy that speaks another ACP protocol", () =>
       expect(error).toEqual(
         new AgyUnavailable({
           detail:
-            "agy speaks ACP protocol 2; foreman supports 1. Install agy 1.5.25 or a compatible version, then run foreman doctor.",
+            "agy speaks ACP protocol 2; tidelock supports 1. Install agy 1.5.25 or a compatible version, then run tidelock doctor.",
         }),
       );
     }),
@@ -271,7 +271,7 @@ it.effect("reports a signed-out agy when session/new is refused for authenticati
       const error = yield* agy.connection.open("unit", settings(agy.worktree)).pipe(Effect.flip);
       expect(error).toEqual(
         new AgyUnavailable({
-          detail: "agy isn't signed in. Run agy once and sign in, then run foreman doctor.",
+          detail: "agy isn't signed in. Run agy once and sign in, then run tidelock doctor.",
         }),
       );
     }),
@@ -413,7 +413,7 @@ it.effect("a read-only run refuses agy's edit and the turn fails with the refusa
         status: "failed",
         failure: {
           message: expect.stringContaining(
-            "foreman refused File result.txt (edit) in a read-only run",
+            "tidelock refused File result.txt (edit) in a read-only run",
           ),
         },
         handoff: "Reading first.",
@@ -505,7 +505,7 @@ it.effect("a write run refuses an edit when agy offers no one-time allow", () =>
         status: "failed",
         failure: {
           message:
-            "agy offered no allow_once option for File result.txt (edit), so foreman refused it; check the agy version with foreman doctor.",
+            "agy offered no allow_once option for File result.txt (edit), so tidelock refused it; check the agy version with tidelock doctor.",
         },
       });
       const answers = (yield* agy.received).filter((line) => methodOf(line) === undefined);
@@ -733,7 +733,7 @@ it.effect("a missing agy binary fails with the install hint", () =>
       expect(error).toBeInstanceOf(AgyUnavailable);
       expect(error).toMatchObject({
         detail: expect.stringMatching(
-          /^could not launch agy \(.*\/nonexistent\/agy.*\)\. Install agy or set AGY_BIN, then run foreman doctor\.$/,
+          /^could not launch agy \(.*\/nonexistent\/agy.*\)\. Install agy or set AGY_BIN, then run tidelock doctor\.$/,
         ),
       });
     }),
@@ -905,7 +905,7 @@ it.effect("an initialize rule's error refuses the handshake", () =>
       }).pipe(Effect.flip);
       expect(error).toEqual(
         new AgyUnavailable({
-          detail: "agy refused initialize (boom); run foreman doctor and check the agy version.",
+          detail: "agy refused initialize (boom); run tidelock doctor and check the agy version.",
         }),
       );
     }),
@@ -926,7 +926,7 @@ it.effect("an initialize rule that never replies times out, its steps still play
       expect(yield* Fiber.join(pending)).toEqual(
         new AgyUnavailable({
           detail:
-            "agy did not answer initialize within 60000 ms; run foreman doctor before retrying.",
+            "agy did not answer initialize within 60000 ms; run tidelock doctor before retrying.",
         }),
       );
     }),
@@ -950,7 +950,7 @@ it.effect("an initialize rule held at a gate holds the handshake until it opens"
   ),
 );
 
-/** The fake run as foreman runs it, with stdin a pipe the test can close. */
+/** The fake run as tidelock runs it, with stdin a pipe the test can close. */
 function spawnFake(root: string, scenario: AcpScenario) {
   const scenarioFile = join(root, "scenario.json");
   writeFileSync(
@@ -985,7 +985,7 @@ async function until(done: () => boolean) {
   }
 }
 
-it("the fake agent exits when foreman closes its stdin, unless a gate is open", async () => {
+it("the fake agent exits when tidelock closes its stdin, unless a gate is open", async () => {
   const root = mkdtempSync(join(testTempRoot(), "fm-acp-stdin-"));
   const children: ReturnType<typeof spawnFake>["child"][] = [];
   try {

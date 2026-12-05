@@ -1,4 +1,4 @@
-// `foreman mcp-question`, the stdio MCP server agy launches per session, driven through the real
+// `tidelock mcp-question`, the stdio MCP server agy launches per session, driven through the real
 // CLI parser with a scripted stdin the test writes to as it goes and a fake daemon socket that
 // records every request.
 import { readFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ type DaemonReply = { result: unknown } | { error: { tag: string; detail?: string
 type DaemonAnswer = DaemonReply | "hold";
 
 const UNAVAILABLE =
-  "The foreman orchestrator is unavailable. Continue without the answer, list the question under Open in your hand-off, and take no irreversible step that depends on it.";
+  "The tidelock orchestrator is unavailable. Continue without the answer, list the question under Open in your hand-off, and take no irreversible step that depends on it.";
 const INVALID_ARGUMENTS =
   'ask_orchestrator needs {question: string, kind?: "question" | "blocked"}.';
 const servers: Server[] = [];
@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 /**
- * A daemon socket at `<home>/foreman.sock` that answers Ping with `build` and every other
+ * A daemon socket at `<home>/tidelock.sock` that answers Ping with `build` and every other
  * request with `answer(body)`. It records each request body in order, and each held request's
  * socket closing.
  */
@@ -78,7 +78,7 @@ const toolResult = (text: string, isError = false, id = 2) => ({
   result: { content: [{ type: "text", text }], ...(isError ? { isError } : {}) },
 });
 
-/** Starts `foreman mcp-question --run unit` with a stdin the test feeds line by line. */
+/** Starts `tidelock mcp-question --run unit` with a stdin the test feeds line by line. */
 function startBridge(home: string) {
   const logFile = join(home, "cli.jsonl");
   const stdin = Effect.runSync(Queue.unbounded<Uint8Array, Cause.Done>());
@@ -90,7 +90,7 @@ function startBridge(home: string) {
   let stdout = "";
   const exited = runCli(["mcp-question", "--run", "unit"], {
     home,
-    env: { FOREMAN_HOME: home, TEST_CLI_LOG_FILE: logFile },
+    env: { TIDELOCK_HOME: home, TEST_CLI_LOG_FILE: logFile },
     program,
     stdout: async (text) => {
       stdout += text;
@@ -133,7 +133,7 @@ async function askOnce(home: string, args: unknown) {
   return { responses, status: await session.close(), log: await session.log() };
 }
 
-describe("foreman mcp-question", () => {
+describe("tidelock mcp-question", () => {
   it("initializes with the client's protocol version and lists the ask_orchestrator tool", async () => {
     const home = await tempDir();
     const result = await bridge(home, [initialize, initialized, message(3, "tools/list")]);
@@ -145,7 +145,7 @@ describe("foreman mcp-question", () => {
         result: {
           protocolVersion: "2025-03-26",
           capabilities: { tools: {} },
-          serverInfo: { name: "foreman", version: "dev" },
+          serverInfo: { name: "tidelock", version: "dev" },
         },
       },
       {

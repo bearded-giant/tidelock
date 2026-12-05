@@ -11,7 +11,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== "--dry-run"))
   );
 const dryRun = args.includes("--dry-run");
 const oldName = "forman";
-const newName = "foreman";
+const newName = "tidelock";
 const titleName = `${oldName[0]?.toUpperCase()}${oldName.slice(1)}`;
 const pattern = new RegExp(
   `(?<![A-Za-z])(?:${oldName}|${titleName})(?![a-z])|(?<![A-Za-z])${oldName.toUpperCase()}(?![A-Z])`,
@@ -30,7 +30,7 @@ function rewrite(value: string, count: () => void): string {
   return value.replace(pattern, (match) => {
     count();
     if (match === oldName.toUpperCase()) return newName.toUpperCase();
-    if (match === titleName) return "Foreman";
+    if (match === titleName) return "Tidelock";
     return newName;
   });
 }

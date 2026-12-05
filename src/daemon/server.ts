@@ -56,7 +56,7 @@ export const daemon = Effect.fn("daemon")(
     const socketFile = yield* platform.daemonEndpoint(options.dataDir);
     if (socketFile !== null && new TextEncoder().encode(socketFile).length > 104) {
       return yield* new DaemonUnavailable({
-        detail: `Socket path exceeds 104 bytes: ${socketFile}. Set FOREMAN_HOME to a shorter absolute path.`,
+        detail: `Socket path exceeds 104 bytes: ${socketFile}. Set TIDELOCK_HOME to a shorter absolute path.`,
       });
     }
     yield* fs.makeDirectory(options.dataDir, { recursive: true, mode: 0o700 });

@@ -100,7 +100,7 @@ export function listNotes(state: State) {
         text: oneLine(q.text),
         command:
           run.group === state.group
-            ? `foreman answer ${run.name} ${q.id} --file <path>`
+            ? `tidelock answer ${run.name} ${q.id} --file <path>`
             : "other repo: its own session supervises it",
       })),
     ),

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
-// The `agy acp` (Agent Client Protocol) messages foreman reads, written against agy 1.5.14
-// (tests/fixtures/agy-1.5.14.jsonl). Only the fields foreman uses are declared. Decoding
+// The `agy acp` (Agent Client Protocol) messages tidelock reads, written against agy 1.5.14
+// (tests/fixtures/agy-1.5.14.jsonl). Only the fields tidelock uses are declared. Decoding
 // ignores fields agy adds; a field it removes fails decoding. Fields agy leaves out of some
 // messages (a tool_call_update often repeats only the id, kind and status) are optional.
 
@@ -81,7 +81,7 @@ export const SessionUpdate = Schema.Struct({
   update: Schema.Struct({ sessionUpdate: Schema.String }),
 });
 
-/** Any message that names a session, for routing messages foreman doesn't otherwise read. */
+/** Any message that names a session, for routing messages tidelock doesn't otherwise read. */
 export const SessionEnvelope = Schema.Struct({ sessionId: Schema.String });
 
 /** An option agy offers on a permission request. */

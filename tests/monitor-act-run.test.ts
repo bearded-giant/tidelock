@@ -145,7 +145,7 @@ it.effect("a failed opener reports its detail, or the safe table message when ab
   Effect.gen(function* () {
     const f = yield* fixture;
     const failures = [
-      new DaemonUnavailable({ detail: "Run foreman status fix-hooks first." }),
+      new DaemonUnavailable({ detail: "Run tidelock status fix-hooks first." }),
       new DaemonUnavailable(),
     ];
     let index = 0;

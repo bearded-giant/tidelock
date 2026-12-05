@@ -1,11 +1,11 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`monitor list model > collapses older idle runs, expands on Enter, and filters attention 1`] = `
-"››› foreman 0.1.3   ◇ watching                                     daemon up 2h14m  gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
+"››› tidelock 0.1.3   ◇ watching                                    daemon up 2h14m  gemini-4-neon · high  ■ 2 WAITING  ■ 1 running  ■ 2 idle
 /  needs:me                                                                                                          3 of 5 runs · esc clear
 ┏━ ■ WAITING  fix-hooks q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                                                              ┃
-┃ foreman answer fix-hooks q2 --file <path>                                                                                                ┃
+┃ tidelock answer fix-hooks q2 --file <path>                                                                                               ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┏━ ■ WAITING  other q2 · 3m · defers in 12m ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Keep the existing hook API?                                                                                                              ┃

@@ -41,7 +41,7 @@ async function exited(pid: number) {
 
 it("seeded stress: concurrent delegations recover from daemon SIGKILL and agy exits", async () => {
   const seed = 210021;
-  console.log(`foreman stress seed=${seed}`);
+  console.log(`tidelock stress seed=${seed}`);
   let random = seed;
   const next = () => {
     random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
@@ -59,7 +59,7 @@ it("seeded stress: concurrent delegations recover from daemon SIGKILL and agy ex
     PATH: `${dirname(bun)}:${dirname(process.execPath)}:/usr/bin:/bin`,
     ...acp,
     AGY_BIN: `${root}/agy-wrapper`,
-    FOREMAN_HOME: data,
+    TIDELOCK_HOME: data,
     LOG_LEVEL: "none",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",

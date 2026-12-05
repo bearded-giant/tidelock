@@ -13,7 +13,7 @@ function daemonSummary(daemon: typeof DoctorResult.Type.daemon): string {
     case "unavailable":
       return `Daemon: unavailable (${daemon.detail})`;
     case "not running":
-      return "Daemon: not running (normal before first use: the first run command, such as `foreman status`, starts it)";
+      return "Daemon: not running (normal before first use: the first run command, such as `tidelock status`, starts it)";
   }
 }
 
@@ -40,7 +40,7 @@ export const doctorCommand = Command.make(
       result,
       [
         `${result.name} ${result.version} (${result.platform}, compiled: ${result.compiled})`,
-        `foreman on PATH is this binary: ${result.foremanOnPath}`,
+        `tidelock on PATH is this binary: ${result.tidelockOnPath}`,
         `Config: ${result.configError ?? "ok"}`,
         `Config file: ${result.configFile}`,
         `Home: ${result.home}`,
@@ -64,9 +64,12 @@ export const doctorCommand = Command.make(
   ),
   Command.withShortDescription("Inspect config, agy, repo hook trust and daemon state."),
   Command.withExamples([
-    { command: "foreman doctor", description: "Check setup and hook trust from the main checkout" },
     {
-      command: "foreman doctor --json",
+      command: "tidelock doctor",
+      description: "Check setup and hook trust from the main checkout",
+    },
+    {
+      command: "tidelock doctor --json",
       description: "Inspect probes and daemon build as one JSON result",
     },
   ]),

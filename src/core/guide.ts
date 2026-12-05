@@ -5,8 +5,8 @@ import type { GuideResult } from "../schemas/guide";
 
 export const mentionedCommands = (text: string): string[] => [
   ...new Set(
-    [...text.matchAll(/\bforeman (?!command\b)([a-z][a-z-]*)(?: (install|stop)\b)?/g)].map(
-      ([, command, child]) => `foreman ${command}${child ? ` ${child}` : ""}`,
+    [...text.matchAll(/\btidelock (?!command\b)([a-z][a-z-]*)(?: (install|stop)\b)?/g)].map(
+      ([, command, child]) => `tidelock ${command}${child ? ` ${child}` : ""}`,
     ),
   ),
 ];
@@ -16,7 +16,7 @@ export const guide = Effect.fn("guide")(function* (parts: readonly string[]) {
   const entry = Object.entries(guideTopics).find(([name]) => name === topic);
   if (!entry)
     return yield* new Usage({
-      detail: `Unknown guide topic. Topics: ${Object.keys(guideTopics).join(", ")}. Run foreman guide.`,
+      detail: `Unknown guide topic. Topics: ${Object.keys(guideTopics).join(", ")}. Run tidelock guide.`,
     });
   const text = entry[1].trimEnd();
   return {

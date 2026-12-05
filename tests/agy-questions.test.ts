@@ -1,7 +1,7 @@
 // Questions on agy (RFC 0002 "Questions on agy"): the agy connection holding bridge calls
 // against the fake ACP agent; the supervisor's handling of an abandoned call when it races an
 // answer or overtakes its QuestionCall; and agy's question timeout cap through the real
-// daemon. The daemon tests send the `Ask` request the `foreman mcp-question` bridge sends.
+// daemon. The daemon tests send the `Ask` request the `tidelock mcp-question` bridge sends.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -46,11 +46,11 @@ import { prompt } from "./fixtures/fake-acp-agent/scenarios";
 import { acpEnvironment, agyFixture, agyPlatform } from "./helpers/agy";
 import { testTempRoot } from "./helpers/platform";
 
-const EXECUTABLE = ["/opt/foreman/bin/foreman", "--quiet"];
+const EXECUTABLE = ["/opt/tidelock/bin/tidelock", "--quiet"];
 const QUESTION = "Should I use option A or option B?";
 const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
 
-/** A turn that stays outstanding until foreman cancels it, then replies `cancelled`. */
+/** A turn that stays outstanding until tidelock cancels it, then replies `cancelled`. */
 const heldTurn: AcpScenario = {
   rules: [prompt([{ awaitRequest: "session/cancel" }], "cancelled")],
 };
@@ -137,10 +137,10 @@ it.effect("passes the question bridge for the run in session/new", () =>
           cwd: agy.root,
           mcpServers: [
             {
-              name: "foreman",
-              command: "/opt/foreman/bin/foreman",
+              name: "tidelock",
+              command: "/opt/tidelock/bin/tidelock",
               args: ["--quiet", "mcp-question", "--run", "unit"],
-              env: [{ name: "FOREMAN_HOME", value: join(agy.root, "home") }],
+              env: [{ name: "TIDELOCK_HOME", value: join(agy.root, "home") }],
             },
           ],
         },
@@ -149,14 +149,14 @@ it.effect("passes the question bridge for the run in session/new", () =>
   ),
 );
 
-it.effect("refuses to connect when foreman has no executable path for the bridge", () =>
+it.effect("refuses to connect when tidelock has no executable path for the bridge", () =>
   provide(
     Effect.gen(function* () {
       const error = yield* fakeAgy(quickTurn, []).pipe(Effect.flip);
       expect(error).toEqual(
         new AgyUnavailable({
           detail:
-            "foreman doesn't know its own executable path, so agy can't launch the question bridge; reinstall foreman and retry.",
+            "tidelock doesn't know its own executable path, so agy can't launch the question bridge; reinstall tidelock and retry.",
         }),
       );
     }),
@@ -261,7 +261,7 @@ it.effect("reports an ask whose waiter went away as abandoned, once", () =>
       expect(abandoned).toEqual([
         {
           session: agy.session,
-          method: "mcp_foreman_ask_orchestrator",
+          method: "mcp_tidelock_ask_orchestrator",
           raw: null,
           events: [{ _tag: "QuestionAbandoned", turn: "t1", callId: "call-1" }],
         },
@@ -308,7 +308,7 @@ const unusedConnection: ProviderConnection = {
 const supervisorServices = Layer.mergeAll(
   NodeServices.layer,
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -338,7 +338,7 @@ const supervisedRun = Effect.fnUntraced(function* () {
   };
   yield* Store.createRun(home, record, "contract");
   const config = yield* AppConfig.pipe(
-    Effect.provide(AppConfig.layer({ HOME: home, FOREMAN_HOME: home })),
+    Effect.provide(AppConfig.layer({ HOME: home, TIDELOCK_HOME: home })),
   );
   const registry = yield* makeRegistry(home);
   const connections = yield* makeConnections(
@@ -359,7 +359,7 @@ const supervisedRun = Effect.fnUntraced(function* () {
   const generation = unusedConnection.generation;
   const abandoned: Inbound = {
     session: call.session,
-    method: "mcp_foreman_ask_orchestrator",
+    method: "mcp_tidelock_ask_orchestrator",
     raw: null,
     events: [{ _tag: "QuestionAbandoned", turn: "t1", callId: "c1" }],
   };
@@ -398,7 +398,7 @@ it.effect(
         .pipe(Effect.flip);
       expect(error).toEqual(
         new RunConflict({
-          detail: `q1 in run ${s.run.record.name} was cancelled: the agent's tool call ended before the answer arrived, so nothing was delivered. Run foreman answer ${s.run.record.name} q1 "<answer>" again to send it as a late answer.`,
+          detail: `q1 in run ${s.run.record.name} was cancelled: the agent's tool call ended before the answer arrived, so nothing was delivered. Run tidelock answer ${s.run.record.name} q1 "<answer>" again to send it as a late answer.`,
         }),
       );
       // The QuestionAbandoned message arriving afterwards changes nothing more.

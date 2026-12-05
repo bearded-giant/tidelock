@@ -8,7 +8,7 @@ import { eventsFixture, eventsPlatform as platform, readTurn } from "./helpers/e
 const fixture = Effect.fnUntraced(function* (running = false) {
   const f = yield* eventsFixture({ rules: [running ? held([]) : readTurn(true)] });
   yield* f.untilState(running ? "running" : "idle");
-  return { ...f, dir: `${f.env.FOREMAN_HOME}/runs/unit` };
+  return { ...f, dir: `${f.env.TIDELOCK_HOME}/runs/unit` };
 });
 
 it.live(
@@ -32,9 +32,9 @@ it.live(
       expect(live.runs[0]?.reviewedAt).toEqual(record.reviewedAt);
       expect(yield* fs.readFileString(`${f.dir}/events.jsonl`)).toBe(before);
       yield* f.request({ _tag: "Shutdown" });
-      while (yield* fs.exists(`${f.env.FOREMAN_HOME}/foreman.sock`))
+      while (yield* fs.exists(`${f.env.TIDELOCK_HOME}/tidelock.sock`))
         yield* Effect.sleep("10 millis");
-      expect((yield* diskOverview(f.env.FOREMAN_HOME)).runs[0]?.reviewedAt).toEqual(
+      expect((yield* diskOverview(f.env.TIDELOCK_HOME)).runs[0]?.reviewedAt).toEqual(
         record.reviewedAt,
       );
     }).pipe(Effect.provide(platform)),
@@ -66,6 +66,6 @@ it.live("a follow-up clears reviewedAt in the record and both views", () =>
     const live = yield* f.request({ _tag: "Overview" });
     assert(live._tag === "Overview");
     expect(live.runs[0]?.reviewedAt).toBeNull();
-    expect((yield* diskOverview(f.env.FOREMAN_HOME)).runs[0]?.reviewedAt).toBeNull();
+    expect((yield* diskOverview(f.env.TIDELOCK_HOME)).runs[0]?.reviewedAt).toBeNull();
   }).pipe(Effect.provide(platform)),
 );

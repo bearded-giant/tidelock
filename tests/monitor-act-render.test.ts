@@ -116,7 +116,7 @@ it("keeps the answer input and send hints visible when context has no room on a 
 });
 
 it("places watching after the version", () => {
-  expect(plain(frame(model())).split("\n")[0]).toMatch(/foreman test\s+◇ watching/);
+  expect(plain(frame(model())).split("\n")[0]).toMatch(/tidelock test\s+◇ watching/);
 });
 it.each([140, 100, 80])(
   "shows the acting note only when it fits at %i columns, before dropping defaults",

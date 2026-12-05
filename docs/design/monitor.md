@@ -1,6 +1,6 @@
-# foreman monitor: TUI design
+# tidelock monitor: TUI design
 
-The visual contract for `foreman monitor`. The tokens below are the `console-*`, `state-*` and `signal` palette in `src/tui/theme.ts`; `tests/monitor-theme.test.ts` checks their contrast. A new value goes here and in `theme.ts` together. Components use `src/tui/theme.ts`, never raw hex or named ANSI colors.
+The visual contract for `tidelock monitor`. The tokens below are the `console-*`, `state-*` and `signal` palette in `src/tui/theme.ts`; `tests/monitor-theme.test.ts` checks their contrast. A new value goes here and in `theme.ts` together. Components use `src/tui/theme.ts`, never raw hex or named ANSI colors.
 
 ## Direction
 
@@ -79,13 +79,13 @@ Ages and elapsed times recompute on the tick at one-second resolution, from time
 
 ### Header and footer
 
-The header is one line on `console-2`: the mark, bold `foreman`, muted version and the mode chip. Watching reads `◇ watching` in muted; acting reads `◆ acting` in running blue. Acting adds `daemon stays up while this monitor is open · w to watch only` when it fits. The right side holds that note, daemon status, default model settings and state counts. As width shrinks, the acting note drops first, then daemon status and defaults, keeping counts longest. With no daemon, the order favors keeping the daemon warning.
+The header is one line on `console-2`: the mark, bold `tidelock`, muted version and the mode chip. Watching reads `◇ watching` in muted; acting reads `◆ acting` in running blue. Acting adds `daemon stays up while this monitor is open · w to watch only` when it fits. The right side holds that note, daemon status, default model settings and state counts. As width shrinks, the acting note drops first, then daemon status and defaults, keeping counts longest. With no daemon, the order favors keeping the daemon warning.
 
 The footer uses the same background, with bold keys and muted labels on the left and freshness or reconnection status on the right when it fits. Hints follow the current screen or overlay. The ordinary list and detail footer collapses to `? help  q quit` below 24 rows. At narrow widths the list favors open, answer, filter, palette and help.
 
 ### Questions and pinned rows
 
-Question notes precede the groups, at most three (one below 24 rows), followed by `+N more`. A frame names the run, question id, waiting age and deferral countdown. Its question text is one truncated line. At 100 columns and above a separate line shows `foreman answer fix-hooks q2 --file <path>`; below 100 the frame becomes three lines and offers `a answer` on its bottom border. Other repos retain `other repo: its own session supervises it`. Notes remain visible when their runs are hidden by a filter.
+Question notes precede the groups, at most three (one below 24 rows), followed by `+N more`. A frame names the run, question id, waiting age and deferral countdown. Its question text is one truncated line. At 100 columns and above a separate line shows `tidelock answer fix-hooks q2 --file <path>`; below 100 the frame becomes three lines and offers `a answer` on its bottom border. Other repos retain `other repo: its own session supervises it`. Notes remain visible when their runs are hidden by a filter.
 
 Non-question attention follows the question notes: failed runs first, then active runs at or above 80% of budget, then quiet running runs without an open command. Within each reason, older cases come first. There are at most three pinned rows and a `+N more` count. A run can have more than one reason. Failed rows use `×` and red; budget and quiet rows use `▲` and amber. At 100 columns and above each row includes its reason and key hints; below 100 the three cases share one compact line. These rows also remain visible through filtering. Saved state with no daemon suppresses budget and quiet pins.
 
@@ -132,7 +132,7 @@ The interactive monitor opens watching. The first eligible action opens `Switch 
 | Steer | `s` opens compose for a starting or running turn. |
 | Follow up | `F` opens compose for idle, failed or interrupted runs. |
 | Interrupt | `i` opens a confirm for starting, running or waiting runs. |
-| Archive | `x` opens a confirm for idle, failed, interrupted or lost runs. The daemon treats `unknown` as active, so those runs are not offered archive until `foreman status` resolves them. |
+| Archive | `x` opens a confirm for idle, failed, interrupted or lost runs. The daemon treats `unknown` as active, so those runs are not offered archive until `tidelock status` resolves them. |
 | Mark reviewed | `r` in review marks an idle, failed or interrupted run reviewed. |
 
 Overlays are centered over the list or detail, at most 104 columns wide with a four-column outer margin. They use fg borders and titles, console fill, and their own footer hints. While open they own input, so typing `q` or `j` in a draft does not quit or move selection.
@@ -143,11 +143,11 @@ Compose for steer and follow-up shows run, turn, state and age above the same dr
 
 The interrupt confirm shows turn and budget facts, the open command when present, command count when detail is loaded, and outside-scope writes. `y` interrupts, `s` switches to steer when eligible, and `n` or Esc cancels. The archive confirm names the worktree and branch and warns about deletion and uncommitted changes. `y` requests normal archive cleanup, `k` archives while keeping the worktree, and `n` or Esc cancels. The daemon still enforces safe managed cleanup and retains prepared worktrees; the confirm does not override those checks. Enter confirms acting only; interrupt and archive require their displayed letter.
 
-Notices occupy one line above the footer: `✓` with done color for success, `×` with failed color for errors. They name the result or rejection and clear on the next key. A lost acting connection returns to watching and retains drafts. If a mutation was in flight, its outcome can be unknown and the notice points to `foreman status <name>`.
+Notices occupy one line above the footer: `✓` with done color for success, `×` with failed color for errors. They name the result or rejection and clear on the next key. A lost acting connection returns to watching and retains drafts. If a mutation was in flight, its outcome can be unknown and the notice points to `tidelock status <name>`.
 
 ## Detail, diff and review
 
-Enter on a list run or `foreman monitor <name>` opens detail. Its framed header shows state and name plus worktree, branch, base, model, turn and connection facts. Labels are muted and values fg. The panes are Task, Digest, Questions, Hand-off, Commands, Files and Feed, cycled with Tab. Focused borders and titles use fg; other borders use `console-line`. Arrows or `j`/`k` scroll the focused pane; Home/End and PgUp/PgDn move through it. Esc returns to the list.
+Enter on a list run or `tidelock monitor <name>` opens detail. Its framed header shows state and name plus worktree, branch, base, model, turn and connection facts. Labels are muted and values fg. The panes are Task, Digest, Questions, Hand-off, Commands, Files and Feed, cycled with Tab. Focused borders and titles use fg; other borders use `console-line`. Arrows or `j`/`k` scroll the focused pane; Home/End and PgUp/PgDn move through it. Esc returns to the list.
 
 Feed entries use muted timestamps; commands use `…`, `✓` and `×N`; file writes read `write <path>`; messages use fg; questions are framed notes. State, turn and resolution lines use muted. Monitor resolutions and interruptions say `from monitor`. `f` toggles follow; scrolling upward in the feed pauses it. The title reads `following` or `paused · f to follow`. Keys `1`–`5` select all, commands, files, messages or questions (including hook blocks). `/` searches displayed feed lines case-insensitively; Enter retains the search and Esc clears it. The feed buffers 1,000 events and shows dropped-event and gap notices.
 
@@ -159,9 +159,9 @@ A timeline frame above detail compresses the run's lifetime into working `━`, 
 
 ## First run, help and connection states
 
-With no current runs and a compatible or absent daemon, the first-run screen explains that the coding agent starts runs, gives an example delegation request, and names `foreman doctor` and `foreman skill install`. It teaches running, waiting, done and failed, plus the budget bar's meaning. With no daemon it shows the next probe countdown and updates itself. An outdated daemon keeps its saved-state explanation instead. The screen does not offer a start-run action.
+With no current runs and a compatible or absent daemon, the first-run screen explains that the coding agent starts runs, gives an example delegation request, and names `tidelock doctor` and `tidelock skill install`. It teaches running, waiting, done and failed, plus the budget bar's meaning. With no daemon it shows the next probe countdown and updates itself. An outdated daemon keeps its saved-state explanation instead. The screen does not offer a start-run action.
 
-`?` opens a centered keyboard reference and the same state legend, plus starting, unknown, interrupted and lost glyphs. It ends with `foreman status --all for scripts and agents`. `?` or Esc closes it. `q` quits when no action overlay or text input is open; Ctrl-C interrupts and restores the terminal.
+`?` opens a centered keyboard reference and the same state legend, plus starting, unknown, interrupted and lost glyphs. It ends with `tidelock status --all for scripts and agents`. `?` or Esc closes it. `q` quits when no action overlay or text input is open; Ctrl-C interrupts and restores the terminal.
 
 Saved, outdated, reconnecting and archived-detail states say what is available and give a command where needed. No daemon means saved active rows are explicitly unsupervised. An outdated daemon's rows can still animate, but acting is unavailable. Reconnecting retains the last data with subdued tones. Watching and acting both preserve the feed's passive reconnection behavior; acting has its own connection-loss notice.
 
@@ -187,7 +187,7 @@ At 80 columns the list remains two lines per run, with Task still visible. Notes
 
 ## Line mode and snapshots
 
-`foreman monitor --line` prints a compact passive overview without input, overlays or an alternate screen. With a pending question it shows the oldest run/question and age, plus a count of further questions; it also counts working, done, failed and interrupted runs. With no pending question it says `nothing needs you`. Saved state identifies no daemon or an outdated daemon and counts saved runs; reconnecting is explicit.
+`tidelock monitor --line` prints a compact passive overview without input, overlays or an alternate screen. With a pending question it shows the oldest run/question and age, plus a count of further questions; it also counts working, done, failed and interrupted runs. With no pending question it says `nothing needs you`. Saved state identifies no daemon or an outdated daemon and counts saved runs; reconnecting is explicit.
 
 On a TTY it rewrites one line, clipped to terminal width minus one, until interrupted. With redirected output it prints changed lines without color. `--line --once` prints the first update and exits for a status bar, even when that update is saved state. Line mode works inside an agy delegate and never starts, replaces or keeps a daemon alive. It rejects a run name or `--json`; `--once` requires `--line`.
 

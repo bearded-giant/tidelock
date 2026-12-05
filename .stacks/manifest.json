@@ -4,7 +4,7 @@
   "createdAt": "2026-11-05T17:13:41.583Z",
   "cli": "0.7.0",
   "mode": "new",
-  "name": "foreman",
+  "name": "tidelock",
   "preset": "default",
   "agents": [
     "claude"

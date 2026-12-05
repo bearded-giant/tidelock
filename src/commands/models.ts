@@ -1,5 +1,5 @@
 /**
- * `foreman models [--json]`: the agy models a start can name.
+ * `tidelock models [--json]`: the agy models a start can name.
  */
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -47,7 +47,7 @@ function modelsText(result: ModelsResult): string {
 }
 
 /**
- * The `foreman models` command: prints agy's catalog as a table or one JSON value.
+ * The `tidelock models` command: prints agy's catalog as a table or one JSON value.
  * @throws Never; output failures are handled by the invocation boundary.
  */
 export const modelsCommand = Command.make(
@@ -61,11 +61,11 @@ export const modelsCommand = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "List the agy models foreman can start runs on: each model's efforts, its default effort, and the default model. When agy is unavailable, it is listed with the reason. Pass any listed model to start --model. Exits 0 with the list, 2 for usage, 6 when output is refused, 130 when interrupted, 1 on an internal error.",
+    "List the agy models tidelock can start runs on: each model's efforts, its default effort, and the default model. When agy is unavailable, it is listed with the reason. Pass any listed model to start --model. Exits 0 with the list, 2 for usage, 6 when output is refused, 130 when interrupted, 1 on an internal error.",
   ),
   Command.withShortDescription("List the models agy offers."),
   Command.withExamples([
-    { command: "foreman models", description: "See which models start --model accepts" },
-    { command: "foreman models --json", description: "Get the catalogs as one JSON result" },
+    { command: "tidelock models", description: "See which models start --model accepts" },
+    { command: "tidelock models --json", description: "Get the catalogs as one JSON result" },
   ]),
 );

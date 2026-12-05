@@ -1,5 +1,5 @@
 /**
- * agy's checks for `foreman doctor`: executable and version, sign-in, ACP protocol, hook trust
+ * agy's checks for `tidelock doctor`: executable and version, sign-in, ACP protocol, hook trust
  * for the current repo and catalog size. Each check is a small program that turns a failure
  * into a finding (what happened, why, the next step) instead of failing doctor, and none of
  * them starts an agy session, so no conversation is created.
@@ -47,7 +47,7 @@ export function agyNotInstalled(agyBin: string): typeof AgyDoctor.Type {
     hookTrust: "not applicable",
     catalogSize: null,
     findings: [
-      `Could not run ${JSON.stringify(agyBin)}. Install agy or set AGY_BIN to an agy executable; foreman starts no runs without it.`,
+      `Could not run ${JSON.stringify(agyBin)}. Install agy or set AGY_BIN to an agy executable; tidelock starts no runs without it.`,
     ],
   };
 }
@@ -59,7 +59,7 @@ function agyUnresponsive(agyBin: string): typeof AgyDoctor.Type {
     installed: true,
     hookTrust: "unknown",
     findings: [
-      `agy --version did not finish within 20 seconds, so no other agy check ran. Run \`${agyBin} --version\` yourself to see why, then run foreman doctor.`,
+      `agy --version did not finish within 20 seconds, so no other agy check ran. Run \`${agyBin} --version\` yourself to see why, then run tidelock doctor.`,
     ],
   };
 }
@@ -92,8 +92,8 @@ function signInFailure(detail: string): Checked<{ signedIn: false | null; catalo
   return {
     value: { signedIn: signedOut ? false : null, catalogSize: null },
     finding: signedOut
-      ? `agy isn't signed in. Run agy once and sign in, then run foreman doctor. (${detail})`
-      : `Could not confirm agy's sign-in because \`agy models\` failed: ${detail.replace(/\.?$/, ".")} Run \`agy models\` to see the problem, then run foreman doctor again.`,
+      ? `agy isn't signed in. Run agy once and sign in, then run tidelock doctor. (${detail})`
+      : `Could not confirm agy's sign-in because \`agy models\` failed: ${detail.replace(/\.?$/, ".")} Run \`agy models\` to see the problem, then run tidelock doctor again.`,
   };
 }
 
@@ -130,13 +130,13 @@ const probeSignIn = Effect.fnUntraced(function* (settings: Settings, env: AgyEnv
 const probeProtocol = Effect.fnUntraced(function* (
   settings: Settings,
   env: AgyEnvironment,
-  foremanVersion: string,
+  tidelockVersion: string,
 ) {
   return yield* startAgy({
     agyBin: settings.agyBin,
     home: settings.home,
     env,
-    version: foremanVersion,
+    version: tidelockVersion,
     stderr: () => Effect.void,
   }).pipe(
     Effect.scoped,
@@ -153,7 +153,7 @@ const probeProtocol = Effect.fnUntraced(function* (
             }
           : {
               value: { matches: false, agentVersion },
-              finding: `agy speaks ACP protocol ${protocolVersion}; foreman supports ${ACP_PROTOCOL_VERSION}. Install agy ${supportedAgy.version} or a compatible version, then run foreman doctor.`,
+              finding: `agy speaks ACP protocol ${protocolVersion}; tidelock supports ${ACP_PROTOCOL_VERSION}. Install agy ${supportedAgy.version} or a compatible version, then run tidelock doctor.`,
             },
     ),
     Effect.catch((error) =>
@@ -161,7 +161,7 @@ const probeProtocol = Effect.fnUntraced(function* (
         value: { matches: null, agentVersion: null },
         finding:
           error._tag === "TimeoutError"
-            ? `agy acp did not answer initialize within 20 seconds. Check the agy version (foreman supports ${supportedAgy.version}), then run foreman doctor.`
+            ? `agy acp did not answer initialize within 20 seconds. Check the agy version (tidelock supports ${supportedAgy.version}), then run tidelock doctor.`
             : (error.detail ?? errorText(error)),
       }),
     ),
@@ -185,7 +185,7 @@ const worktreeRoot = Effect.fnUntraced(function* (cwd: string) {
   );
   if (result.code !== 0)
     return yield* new WorktreeInvalid({
-      detail: `git rev-parse --show-toplevel exited ${result.code} in ${cwd}. Check Git and repository permissions, then run foreman doctor.`,
+      detail: `git rev-parse --show-toplevel exited ${result.code} in ${cwd}. Check Git and repository permissions, then run tidelock doctor.`,
     });
   return yield* fs.realPath(result.stdout.trim());
 });
@@ -205,7 +205,7 @@ const probeHookTrust = Effect.fnUntraced(function* (cwd: string) {
           error._tag === "RepoHooksUntrusted" ? "refused" : "unknown",
           "detail" in error && typeof error.detail === "string"
             ? error.detail
-            : `agy hooks could not be checked in ${cwd} (${error._tag}). Check Git and repository permissions, then run foreman doctor.`,
+            : `agy hooks could not be checked in ${cwd} (${error._tag}). Check Git and repository permissions, then run tidelock doctor.`,
         ),
       ),
     ),
@@ -213,12 +213,12 @@ const probeHookTrust = Effect.fnUntraced(function* (cwd: string) {
 });
 
 /**
- * Probes agy for `foreman doctor`. Never starts a session; every probe failure becomes a finding.
+ * Probes agy for `tidelock doctor`. Never starts a session; every probe failure becomes a finding.
  * @throws Never.
  */
 export const agyDoctor = Effect.fn("doctor.agy")(function* (
   settings: Settings,
-  foremanVersion: string,
+  tidelockVersion: string,
   cwd: string,
 ) {
   // agy models and acp initialize need no SSH agent, so skip the probe.
@@ -233,7 +233,7 @@ export const agyDoctor = Effect.fn("doctor.agy")(function* (
   const { signIn, protocol, hooks } = yield* Effect.all(
     {
       signIn: probeSignIn(settings, env),
-      protocol: probeProtocol(settings, env, foremanVersion),
+      protocol: probeProtocol(settings, env, tidelockVersion),
       hooks: probeHookTrust(cwd),
     },
     { concurrency: "unbounded" },

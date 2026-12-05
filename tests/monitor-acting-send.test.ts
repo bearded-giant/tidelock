@@ -15,7 +15,7 @@ const fixture = Effect.fnUntraced(function* (running = false) {
     rules: [running ? { ...held([]), repeat: true } : readTurn(true)],
   });
   yield* f.untilState(running ? "running" : "idle");
-  const session = yield* openActing(f.env.FOREMAN_HOME);
+  const session = yield* openActing(f.env.TIDELOCK_HOME);
   const fs = yield* FileSystem.FileSystem;
   const wire = f.received.pipe(
     Effect.map((lines) => lines.map((line) => Schema.decodeUnknownSync(Sent)(line))),
@@ -30,7 +30,7 @@ it.live("steer sends UTF-8 text to the active turn and reports bytes", () =>
       "steered unit · 10 bytes",
     );
     let prompts = (yield* f.wire).filter((entry) => entry.method === "session/prompt");
-    // A steer gets no reply until the turn ends, so foreman reports it before agy reads it.
+    // A steer gets no reply until the turn ends, so tidelock reports it before agy reads it.
     while (prompts.length < 2)
       prompts = (yield* f.wire).filter((entry) => entry.method === "session/prompt");
     const { sessionId } = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(
@@ -115,11 +115,11 @@ it.live.each([false, true])(
         keepWorktree ? "archived managed · worktree kept" : "archived managed",
       );
       expect(yield* f.fs.exists(started.worktree)).toBe(keepWorktree);
-      expect(yield* f.fs.exists(`${f.env.FOREMAN_HOME}/runs/managed`)).toBe(false);
+      expect(yield* f.fs.exists(`${f.env.TIDELOCK_HOME}/runs/managed`)).toBe(false);
       expect(
         (yield* f.request({ _tag: "Status", name, cwd: `${f.root}/repo` }).pipe(Effect.flip))._tag,
       ).toBe("RunNotFound");
-      expect(yield* f.fs.readDirectory(`${f.env.FOREMAN_HOME}/runs/.archive`)).toHaveLength(1);
+      expect(yield* f.fs.readDirectory(`${f.env.TIDELOCK_HOME}/runs/.archive`)).toHaveLength(1);
     }).pipe(Effect.provide(platform)),
 );
 

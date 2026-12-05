@@ -1,5 +1,5 @@
 /**
- * The hidden `foreman mcp-question --run <name>` command: agy starts it as the session's MCP
+ * The hidden `tidelock mcp-question --run <name>` command: agy starts it as the session's MCP
  * server. Claude never runs it. It reads JSON-RPC lines from stdin, answers MCP requests on
  * stdout and holds each `ask_orchestrator` call on the daemon's `Ask` request. stdout carries
  * protocol only; diagnostics go through the logger and are flushed as they happen.
@@ -122,7 +122,7 @@ const serveQuestions = Effect.fn("mcpQuestion.serve")(function* (run: RunName) {
   yield* FiberMap.clear(asks);
 }, Effect.scoped);
 
-/** `foreman mcp-question --run <name>`: agy's `ask_orchestrator` MCP server for one run. */
+/** `tidelock mcp-question --run <name>`: agy's `ask_orchestrator` MCP server for one run. */
 export const mcpQuestionCommand = Command.make(
   "mcp-question",
   {
@@ -137,16 +137,16 @@ export const mcpQuestionCommand = Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "Internal: the stdio MCP server foreman passes to agy sessions so agy runs can call ask_orchestrator. agy starts it; don't run it yourself. Exits 0 when stdin closes, 2 for usage, 130 when interrupted, 1 on an internal error.",
+    "Internal: the stdio MCP server tidelock passes to agy sessions so agy runs can call ask_orchestrator. agy starts it; don't run it yourself. Exits 0 when stdin closes, 2 for usage, 130 when interrupted, 1 on an internal error.",
   ),
   Command.withShortDescription("Internal: agy's ask_orchestrator MCP server."),
   Command.withExamples([
     {
-      command: "foreman mcp-question --run fix-auth",
+      command: "tidelock mcp-question --run fix-auth",
       description: "What agy runs for run fix-auth's session",
     },
     {
-      command: "foreman mcp-question --run fix-auth < requests.jsonl",
+      command: "tidelock mcp-question --run fix-auth < requests.jsonl",
       description: "Replay MCP requests by hand when debugging the bridge",
     },
   ]),

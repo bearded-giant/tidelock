@@ -1,14 +1,14 @@
-# foreman monitor v1
+# tidelock monitor v1
 
 > **Status:** DRAFT
 > **Author:** Claude (for Riley Hilliard)
 > **Date:** 2026-11-16
 > **Audience:** product owner and design. No code reading required.
-> **Baseline:** `foreman monitor` as shipped in foreman 0.2.0 (commits `f809604` through `26e741e`).
+> **Baseline:** `tidelock monitor` as shipped in tidelock 0.2.0 (commits `f809604` through `26e741e`).
 
 ## TL;DR
 
-`foreman monitor` is a live, read-only terminal screen that shows every Codex run foreman is supervising on a machine: what state each is in, what it is doing this second, and which ones are blocked on a person. In 0.2.0 it is a well-built MVP: two screens (a list and a run detail), eight keys, one dark theme, and no way to act on anything it shows. v1 should make it the place a developer runs their delegated work from, not only the place they watch it, and section 15 sketches the dashboard that gets there. This document describes the shipped product in enough detail to draw mocks against, then lists what the product and design teams need to decide to get to v1.
+`tidelock monitor` is a live, read-only terminal screen that shows every Codex run tidelock is supervising on a machine: what state each is in, what it is doing this second, and which ones are blocked on a person. In 0.2.0 it is a well-built MVP: two screens (a list and a run detail), eight keys, one dark theme, and no way to act on anything it shows. v1 should make it the place a developer runs their delegated work from, not only the place they watch it, and section 15 sketches the dashboard that gets there. This document describes the shipped product in enough detail to draw mocks against, then lists what the product and design teams need to decide to get to v1.
 
 ## How to read this document
 
@@ -16,9 +16,9 @@ Section 15 describes the ideal dashboard the v1 should be heading toward. Sectio
 
 ---
 
-## 1. What foreman is, and where the monitor fits
+## 1. What tidelock is, and where the monitor fits
 
-foreman is a command-line tool that lets an AI coding agent (usually Claude Code) hand a coding task to OpenAI's Codex. The work happens in its own git worktree, so it never touches the developer's checkout. A background process called the daemon keeps the Codex session alive between commands. The delegating agent writes a "contract" (the task, which files may change, which must not), starts a run, answers questions Codex asks, sends corrections, and reviews the result before committing.
+tidelock is a command-line tool that lets an AI coding agent (usually Claude Code) hand a coding task to OpenAI's Codex. The work happens in its own git worktree, so it never touches the developer's checkout. A background process called the daemon keeps the Codex session alive between commands. The delegating agent writes a "contract" (the task, which files may change, which must not), starts a run, answers questions Codex asks, sends corrections, and reviews the result before committing.
 
 Vocabulary the mocks will need:
 
@@ -35,11 +35,11 @@ Vocabulary the mocks will need:
 | Repo group | Runs are grouped by the main checkout of their repository. |
 | Daemon | The local supervisor. The monitor can run with or without it. |
 
-The people involved are two: the delegating agent (Claude Code) which drives foreman through ordinary commands and `--json`, and the developer who owns the machine and wants to see what is going on. The monitor is for the developer. Agents are not meant to use it; they use `foreman status --all`, `wait` and `events`.
+The people involved are two: the delegating agent (Claude Code) which drives tidelock through ordinary commands and `--json`, and the developer who owns the machine and wants to see what is going on. The monitor is for the developer. Agents are not meant to use it; they use `tidelock status --all`, `wait` and `events`.
 
 ## 2. The problem the monitor solves
 
-A developer who has an agent delegating to several Codex runs in parallel, possibly across several repos, has no view of the whole. Each run's state is only visible by asking the delegating agent, or by running `foreman status` per run. The monitor answers three questions in one screen: what is running, what is it doing, and what needs me.
+A developer who has an agent delegating to several Codex runs in parallel, possibly across several repos, has no view of the whole. Each run's state is only visible by asking the delegating agent, or by running `tidelock status` per run. The monitor answers three questions in one screen: what is running, what is it doing, and what needs me.
 
 Evidence: the monitor was built because of this gap and the maintainer calls the result "fantastic". There is no usage data, no telemetry in the tool, and no outside users to cite yet. Treat all demand claims below as hypotheses (see section 11).
 
@@ -49,9 +49,9 @@ Evidence: the monitor was built because of this gap and the maintainer calls the
 
 | Command | Result |
 |---|---|
-| `foreman monitor` | Live list of every run on the machine, grouped by repo. The repo you are standing in is listed first. |
-| `foreman monitor <name>` | Opens straight into that run's detail screen. |
-| `foreman monitor --json`, output piped or redirected, or run inside a Codex delegate | Not interactive. Prints the text or JSON snapshot that `foreman status --all` (or `status <name>`) prints. A one-line note explains why. This path may start the daemon. |
+| `tidelock monitor` | Live list of every run on the machine, grouped by repo. The repo you are standing in is listed first. |
+| `tidelock monitor <name>` | Opens straight into that run's detail screen. |
+| `tidelock monitor --json`, output piped or redirected, or run inside a Codex delegate | Not interactive. Prints the text or JSON snapshot that `tidelock status --all` (or `status <name>`) prints. A one-line note explains why. This path may start the daemon. |
 
 The live view is read-only and never starts, replaces or keeps alive a daemon. Quitting is `q`. Ctrl-C exits with code 130.
 
@@ -69,14 +69,14 @@ The screen works with or without a daemon, and the design has to show which mode
 
 Layout, top to bottom: header bar, attention notes (only if some run needs a person), repo groups with their runs, footer bar. The list scrolls and keeps the selected run in view.
 
-Header bar (one line): the mark `›››` (two chevrons in off-white, the front one orange), `foreman`, the version. On the right, in this order and dropped from the right as width shrinks: daemon status, a chip with the default model settings such as `gpt-6.1-sol · high · fast`, and one count badge per state such as `■ 2 running  ■ 1 waiting`.
+Header bar (one line): the mark `›››` (two chevrons in off-white, the front one orange), `tidelock`, the version. On the right, in this order and dropped from the right as width shrinks: daemon status, a chip with the default model settings such as `gpt-6.1-sol · high · fast`, and one count badge per state such as `■ 2 running  ■ 1 waiting`.
 
-Attention notes: a framed box per pending question, at most three, then `+N more`. Each says which run, which question id, how long it has waited and when it will be deferred, shows the question text on one line truncated with `…`, and shows the exact command to answer it (`foreman answer fix-hooks q2 --file <path>`). For a run in another repo the command is replaced by `other repo: its own session supervises it`.
+Attention notes: a framed box per pending question, at most three, then `+N more`. Each says which run, which question id, how long it has waited and when it will be deferred, shows the question text on one line truncated with `…`, and shows the exact command to answer it (`tidelock answer fix-hooks q2 --file <path>`). For a run in another repo the command is replaced by `other repo: its own session supervises it`.
 
 ```
 ╭─ ■ waiting  fix-hooks q2 · 3m · defers in 12m ───────────────────╮
 │ Keep the existing hook API, or can I change the signature?        │
-│ foreman answer fix-hooks q2 --file <path>                         │
+│ tidelock answer fix-hooks q2 --file <path>                         │
 ╰───────────────────────────────────────────────────────────────────╯
 ```
 
@@ -114,10 +114,10 @@ Flags that can follow the budget bar: `q2 pending 3m` (orange), `2 deferred` (am
 
 ### 3.5 Screen 2: run detail
 
-Opened with Enter on a row or `foreman monitor <name>`. On wide terminals it is two columns: a stack of seven panes on the left and the live feed on the right. Below 120 columns the panes stack.
+Opened with Enter on a row or `tidelock monitor <name>`. On wide terminals it is two columns: a stack of seven panes on the left and the live feed on the right. Below 120 columns the panes stack.
 
 ```
-››› foreman 0.2.0                     daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 waiting
+››› tidelock 0.2.0                     daemon up 2h14m  gpt-6.1-sol · high · fast  ■ 1 waiting
 ╭─ ■ waiting  fix-hooks ─────────────────────╮╭─ Feed ─────────────────── following ─╮
 │ worktree /repo/work   branch work          ││ 12:00:00 … bun run check             │
 │ base abc123           --from main          ││ 12:00:00 ✓ bun run lint              │
@@ -148,12 +148,12 @@ The seven panes, in order:
 | Questions | Every question with id, kind, status (pending, deferred, resolved, cancelled), age and resolution time. |
 | Subagents | Each child agent with working/idle, model, effort, start time, interaction count, last activity. |
 | Hand-off | The latest hand-off text, titled with the turn it came from. |
-| Commands | Copyable foreman commands for this run (answer, steer, followup, and so on). |
+| Commands | Copyable tidelock commands for this run (answer, steer, followup, and so on). |
 | Feed | The event stream, newest at the bottom. Title shows `following` or `paused · f to follow`. |
 
 Feed entry types: a muted timestamp, then commands as `…` (open), `✓` (exit 0) or `×N` (exit N); file writes as `write <path>`; Codex messages as plain text; questions and hook blocks as small framed notes with a badge; and state changes, turn starts, resolutions, retries, steers and interrupts as muted one-liners. Token usage and protocol chatter are hidden. The feed holds the latest 1000 events.
 
-If the run was archived the screen says so; if the daemon is gone, three lines in the middle say what is happening, when it re-checks and the `foreman status <name>` command that would start supervision.
+If the run was archived the screen says so; if the daemon is gone, three lines in the middle say what is happening, when it re-checks and the `tidelock status <name>` command that would start supervision.
 
 ### 3.6 Keys
 
@@ -170,11 +170,11 @@ If the run was archived the screen says so; if the daemon is gone, three lines i
 | `q` | Quit | Quit |
 | `Ctrl-C` | Quit, exit 130 | Quit, exit 130 |
 
-The help overlay is a centred frame with the key table, the glyph legend, and a line pointing scripts to `foreman status --all`.
+The help overlay is a centred frame with the key table, the glyph legend, and a line pointing scripts to `tidelock status --all`.
 
 ### 3.7 Visual system as shipped
 
-One dark theme, painted over the whole screen so contrast does not depend on the user's terminal theme. It is a deliberate port of foreman's website "site office" design.
+One dark theme, painted over the whole screen so contrast does not depend on the user's terminal theme. It is a deliberate port of tidelock's website "site office" design.
 
 | Token | Hex | Use |
 |---|---|---|
@@ -225,7 +225,7 @@ These are the gaps v1 has to take a position on.
 | Delegating developer | Has Claude Code handing three to ten tasks to Codex across one or two repos, and is doing something else in another window or pane | Glance and know: is anything blocked, is anything stuck, is anything done. Open one run and understand it in under 30 seconds. |
 | Supervisor of a long run | One big refactor running for an hour | Confidence it is progressing and a feed they can read without asking an agent. |
 | Reviewer after the fact | Run finished while they were away | What did it do, what did it decide when nobody answered, what did it change outside scope. |
-| Evaluator | Heard about foreman, ran one task | Understand what foreman is from the screen alone. The monitor is likely the first thing a visitor sees that explains the product. |
+| Evaluator | Heard about tidelock, ran one task | Understand what tidelock is from the screen alone. The monitor is likely the first thing a visitor sees that explains the product. |
 
 Hypothesis: most real time in the monitor is spent in a tmux or terminal split next to the agent session, left open all day. That makes glanceability, low CPU and calm motion the quality bar, more than navigation depth.
 
@@ -235,7 +235,7 @@ Hypothesis: most real time in the monitor is spent in a tmux or terminal split n
 - When Codex asks a question, I want to read it with its context and answer it right there, so a run is not stalled while I look up a command. (Functional: unblock. Emotional: in control.)
 - When a run has gone quiet or looks wrong, I want to see the evidence and stop or redirect it, so I do not waste an hour of budget. (Functional: intervene. Emotional: safe.)
 - When a run finishes, I want to see what it changed and decided, so I can accept or reject it quickly. (Functional: review.)
-- When I look at foreman for the first time, I want the screen to teach me the model, so I do not need to read docs. (Functional: onboarding.)
+- When I look at tidelock for the first time, I want the screen to teach me the model, so I do not need to read docs. (Functional: onboarding.)
 
 ## 7. Experience qualities
 
@@ -267,7 +267,7 @@ Everything below is a proposal for product and design to challenge. Grouped by t
 - Notifications for a run that starts waiting, finishes or fails: terminal bell, title or tab-badge update, and optionally a desktop notification when the monitor is not focused.
 - Mouse support (click a row, scroll a pane) as an addition to keys, never required.
 - A light theme and a user-chosen theme, keeping the orange rule.
-- Configuration (default view, grouping, attention-only default, motion off) in the existing foreman config, not a new file.
+- Configuration (default view, grouping, attention-only default, motion off) in the existing tidelock config, not a new file.
 - A command palette (`:` or `/`) listing every action with its key, as the discoverability layer for section 8.1.
 - A compact "one-line status" mode suited to a narrow tmux pane or status bar.
 - Token and time cost views per run and per group.
@@ -361,7 +361,7 @@ No telemetry exists, so these need a measurement plan before they are targets. P
 - Q3. Is a light theme in scope given the website is light with dark console panels? Owner: design.
 - Q4. Should the monitor surface cost (tokens, plan usage) given Codex runs on a ChatGPT login? Owner: product, after checking what Codex exposes.
 - Q5. What is the right name for the three connection modes in user-facing copy? `saved state` is accurate but internal. Owner: design and product.
-- Q6. Which terminals and multiplexers are officially supported for v1 (iTerm2, Terminal.app, Ghostty, kitty, tmux, Zellij, Windows)? foreman ships for macOS, Linux and Windows x64. Owner: product.
+- Q6. Which terminals and multiplexers are officially supported for v1 (iTerm2, Terminal.app, Ghostty, kitty, tmux, Zellij, Windows)? tidelock ships for macOS, Linux and Windows x64. Owner: product.
 
 ## 14. Handoff
 
@@ -371,7 +371,7 @@ Experience qualities: transparent, calm, safe.
 Reference products: k9s (palette, filter, hint bar), lazygit (single-key actions with confirmation), btop (glanceability).
 Key interactions: glance at the list, open a waiting run, answer, return; interrupt a stuck run; review a finished run.
 Source of truth for what exists: this document, `docs/design/monitor.md`, and the render snapshots under `tests/__snapshots__/monitor-*.snap`.
-To see it live: `foreman monitor` in any repo with runs, or `bun run dev monitor` from this repository. `scripts/` includes a quiet replay script used by the tests that can feed a fixture daemon.
+To see it live: `tidelock monitor` in any repo with runs, or `bun run dev monitor` from this repository. `scripts/` includes a quiet replay script used by the tests that can feed a fixture daemon.
 
 ### For technical planning
 
@@ -385,7 +385,7 @@ Dependencies: decision D1, the agent-facing commands (`answer`, `defer`, `steer`
 
 ## 15. The ideal dashboard
 
-This section is the target the v1 scope in section 8 is cut from. It starts from the questions a developer asks when they look at a screen of running agents, says which answers foreman can give today, and flags the ones it cannot yet.
+This section is the target the v1 scope in section 8 is cut from. It starts from the questions a developer asks when they look at a screen of running agents, says which answers tidelock can give today, and flags the ones it cannot yet.
 
 ### 15.1 The questions the screen must answer
 
@@ -404,7 +404,7 @@ The list screen answers 1 to 4 and part of 7. The detail screen answers 6. Nothi
 
 ### 15.2 What data exists for each question
 
-This is the main input for design, because several things people will ask for (progress, time remaining) have no source today. A mock should not draw a number that foreman cannot compute.
+This is the main input for design, because several things people will ask for (progress, time remaining) have no source today. A mock should not draw a number that tidelock cannot compute.
 
 | Wanted | Available today | Gap |
 |---|---|---|
@@ -413,12 +413,12 @@ This is the main input for design, because several things people will ask for (p
 | What it is doing now | Open command and its age, latest commentary, last outcome | Only the latest item; no short rolling "recent steps" in the list |
 | What it is working on | The contract (task and file scope), shown in detail only; run title if set | The list never shows the task. A run named `fix-hooks` is the only clue |
 | Progress | Turn number and kind, elapsed time against the turn budget, counts of commands and files written, token totals | No measure of completion. Codex tasks have no known length |
-| Remaining work | Remaining budget time | No estimate of work left. Foreman does not read any plan or checklist from Codex today. Whether Codex emits one that foreman could surface needs an engineering check (Q7) |
+| Remaining work | Remaining budget time | No estimate of work left. Tidelock does not read any plan or checklist from Codex today. Whether Codex emits one that tidelock could surface needs an engineering check (Q7) |
 | What it changed | Count of files written and how many fell outside scope | No file list, no diff, no line counts in the monitor |
 | Cost | Token totals including cached and reasoning tokens | No money or plan-usage figure; rate and usage-limit retries are visible as a flag only |
 | History | Run records persist on disk; old idle runs collapse | No past-runs view, no durations or outcomes over time |
 
-Design rule that follows: show elapsed against budget as a bar, never as "percent complete". A budget bar says how much time is spent; a completion bar claims how much work is done, and foreman would be guessing. If a plan or checklist can be sourced from Codex later, it becomes the one honest progress display. Until then use activity signals, which are true.
+Design rule that follows: show elapsed against budget as a bar, never as "percent complete". A budget bar says how much time is spent; a completion bar claims how much work is done, and tidelock would be guessing. If a plan or checklist can be sourced from Codex later, it becomes the one honest progress display. Until then use activity signals, which are true.
 
 ### 15.3 The three altitudes
 
@@ -435,7 +435,7 @@ Run detail: the evidence. Answers 5 to 8 for one run.
 Compared with today's: each row gains the task in plain words, a pace sparkline, a progress cluster and the model, and the header gains a fleet summary. The selected run opens a preview strip at the bottom, so most questions are answered without leaving the list.
 
 ```
-››› foreman 0.4.0     daemon up 2h14m  ·  4 working  ■ 1 waiting  ✓ 2 done  × 0 failed        ctx 38%  1.2M tok today
+››› tidelock 0.4.0     daemon up 2h14m  ·  4 working  ■ 1 waiting  ✓ 2 done  × 0 failed        ctx 38%  1.2M tok today
 ╭─ ■ waiting  fix-hooks q2 · 3m · defers in 12m ───────────────────────────────────────────────────────────────╮
 │ Keep the existing hook API, or can I change the signature of runHook()?              [a] answer  [d] defer   │
 ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -514,14 +514,14 @@ Because this is the question people will most want, and the data is thinnest, th
 ### 15.7 Principles for the ideal screen
 
 - The orange rule stays: orange means a person is needed, on every new element.
-- Every number on the screen has a source foreman can name. If it cannot be computed, it is not drawn.
+- Every number on the screen has a source tidelock can name. If it cannot be computed, it is not drawn.
 - The list stays readable at 100 columns with 10 runs. New columns drop in a fixed order as width shrinks (budget label, pace, progress, model, task), and the name, state and status never drop.
 - The preview strip and detail are the only places text wraps or runs long; rows never wrap.
 - Motion shows work, not decoration. A pace sparkline updates at most once a second.
 
 ### 15.8 Open questions specific to the ideal dashboard
 
-- Q7. Does Codex expose a plan or todo stream that foreman can read and show? Engineering to check the app-server protocol before design commits to a step counter.
+- Q7. Does Codex expose a plan or todo stream that tidelock can read and show? Engineering to check the app-server protocol before design commits to a step counter.
 - Q8. Is a line-count diff stat cheap enough to compute continuously, or only on demand? It requires a worktree read, and the monitor currently avoids worktree refreshes in detail.
 - Q9. Where does the task line come from? The contract's first heading is the likely source; confirm it is reliably present.
 - Q10. Is "tokens today" and a context-window figure available per run, or only totals?

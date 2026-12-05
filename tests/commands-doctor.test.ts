@@ -29,8 +29,8 @@ import { runCli, tempDir } from "./helpers/cli";
 import {
   bunExecutable,
   claimFixtureEndpoint,
-  foremanAlias,
   testTempRoot,
+  tidelockAlias,
 } from "./helpers/platform";
 
 const platform = Layer.mergeAll(
@@ -40,7 +40,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -53,7 +53,7 @@ const platform = Layer.mergeAll(
 const settings = (home: string, agyBin: string) =>
   AppConfig.layer({
     HOME: home,
-    FOREMAN_HOME: home,
+    TIDELOCK_HOME: home,
     AGY_BIN: agyBin,
   }).pipe(Layer.provideMerge(platform));
 
@@ -95,7 +95,7 @@ it.live("doctor lists clean and dirty managed orphan worktrees but excludes regi
         "worktree",
         "add",
         "-qb",
-        `foreman/${name}`,
+        `tidelock/${name}`,
         join(repo, `.claude/worktrees/${name}`),
       ]);
     yield* fs.writeFileString(join(repo, ".claude/worktrees/dirty/result.txt"), "work");
@@ -116,8 +116,8 @@ it.live("doctor lists clean and dirty managed orphan worktrees but excludes regi
     const result = yield* doctor(repo).pipe(Effect.provide(settings(root, join(root, "missing"))));
     expect(result).toMatchObject({
       orphans: [
-        { path: join(repo, ".claude/worktrees/clean"), branch: "foreman/clean", holdsWork: false },
-        { path: join(repo, ".claude/worktrees/dirty"), branch: "foreman/dirty", holdsWork: true },
+        { path: join(repo, ".claude/worktrees/clean"), branch: "tidelock/clean", holdsWork: false },
+        { path: join(repo, ".claude/worktrees/dirty"), branch: "tidelock/dirty", holdsWork: true },
       ],
     });
   }).pipe(Effect.provide(platform)),
@@ -180,7 +180,7 @@ describe("bounded doctor diagnostics", () => {
           const result = yield* Effect.promise(() =>
             runCli(["doctor", ...(json ? ["--json"] : [])], {
               home,
-              env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+              env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
             }),
           );
           expect(result).toMatchObject({ status: 0, stderr: "" });
@@ -204,7 +204,7 @@ describe("bounded doctor diagnostics", () => {
           } else if (mode === "absent")
             // Not running is normal before the first run command; say so, so it doesn't read as a fault.
             expect(result.stdout).toContain(
-              "Daemon: not running (normal before first use: the first run command, such as `foreman status`, starts it)",
+              "Daemon: not running (normal before first use: the first run command, such as `tidelock status`, starts it)",
             );
           else {
             expect(result.stdout).toContain(`(pid ${pid})`);
@@ -215,17 +215,17 @@ describe("bounded doctor diagnostics", () => {
           }
         }
         if (mode === "absent")
-          for (const file of ["foreman.sock", "daemon.lock", "daemon.guard.sqlite"])
+          for (const file of ["tidelock.sock", "daemon.lock", "daemon.guard.sqlite"])
             expect(yield* fs.exists(join(home, file))).toBe(false);
       }).pipe(Effect.provide(platform)),
   );
   it.each(["same", "different", "absent"] as const)(
-    "reports whether foreman on PATH is this executable: %s",
+    "reports whether tidelock on PATH is this executable: %s",
     async (target) => {
       const home = await tempDir();
-      const executable = target === "same" ? foremanAlias(home) : process.execPath;
+      const executable = target === "same" ? tidelockAlias(home) : process.execPath;
       if (target === "different") {
-        const other = join(home, "foreman");
+        const other = join(home, "tidelock");
         await writeFile(other, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o755 });
       }
       for (const json of [false, true]) {
@@ -237,9 +237,9 @@ describe("bounded doctor diagnostics", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         if (json)
-          expect(JSON.parse(result.stdout)).toMatchObject({ foremanOnPath: target === "same" });
+          expect(JSON.parse(result.stdout)).toMatchObject({ tidelockOnPath: target === "same" });
         else
-          expect(result.stdout).toContain(`foreman on PATH is this binary: ${target === "same"}`);
+          expect(result.stdout).toContain(`tidelock on PATH is this binary: ${target === "same"}`);
       }
     },
   );
@@ -283,7 +283,7 @@ it("reports a writable home owned by another user", async () => {
   expect((await stat(home)).uid).not.toBe(process.getuid?.());
   const result = await runCli(["doctor", "--json"], {
     home: root,
-    env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+    env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
   });
   expect(result.status).toBe(0);
   expect(JSON.parse(result.stdout)).toMatchObject({
@@ -299,14 +299,14 @@ it.live("reports an unreadable daemon socket as unavailable", () =>
     const home = yield* temp();
     const fs = yield* FileSystem.FileSystem;
     yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
-    yield* fs.chmod(join(home, "foreman.sock"), 0);
+    yield* fs.chmod(join(home, "tidelock.sock"), 0);
     yield* Effect.addFinalizer(() =>
-      fs.chmod(join(home, "foreman.sock"), 0o600).pipe(Effect.orDie),
+      fs.chmod(join(home, "tidelock.sock"), 0o600).pipe(Effect.orDie),
     );
     const result = yield* doctor(home).pipe(Effect.provide(settings(home, join(home, "missing"))));
     expect(result.daemon).toEqual({
       state: "unavailable",
-      detail: `Cannot connect to daemon socket ${home}/foreman.sock. Check the socket and directory permissions, then retry.`,
+      detail: `Cannot connect to daemon socket ${home}/tidelock.sock. Check the socket and directory permissions, then retry.`,
     });
   }).pipe(Effect.provide(platform)),
 );
@@ -326,7 +326,7 @@ it.each(["private", "public", "unwritable", "file", "missing", "blocked-parent"]
       for (const json of [false, true]) {
         const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
           home: root,
-          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+          env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
         });
         expect(result).toMatchObject({ status: 0, stderr: "" });
         const state = {
@@ -353,11 +353,11 @@ it.each(["private", "public", "unwritable", "file", "missing", "blocked-parent"]
           }
           if (state === "missing")
             expect(decoded.homePermissions.detail).toBe(
-              `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.`,
+              `Normal before first use: the daemon creates it on the first run command, such as \`tidelock status\`. Its parent ${root} is writable.`,
             );
         } else if (state === "missing")
           expect(result.stdout).toContain(
-            `Home permissions: not created yet (Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.)`,
+            `Home permissions: not created yet (Normal before first use: the daemon creates it on the first run command, such as \`tidelock status\`. Its parent ${root} is writable.)`,
           );
         else expect(result.stdout).toContain(`Home permissions: ${state}`);
       }
@@ -397,7 +397,7 @@ it.live("reports a malformed daemon reply as unavailable in text and JSON", () =
       const result = yield* Effect.promise(() =>
         runCli(["doctor", ...(json ? ["--json"] : [])], {
           home,
-          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+          env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
         }),
       );
       expect(result.status).toBe(0);
@@ -429,14 +429,14 @@ it.live("reports an invalid daemon handshake and that the command was not sent",
     const result = yield* Effect.promise(() =>
       runCli(["status", "unit", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Ping");
     expect(result.stderr).toContain("not sent");
-    expect(result.stderr).toContain("foreman doctor");
+    expect(result.stderr).toContain("tidelock doctor");
   }).pipe(Effect.provide(platform)),
 );
 
@@ -460,7 +460,7 @@ it.live("reports an unexpected valid daemon handshake without sending the comman
     const result = yield* Effect.promise(() =>
       runCli(["status", "unit", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(result.status).toBe(4);
@@ -468,7 +468,7 @@ it.live("reports an unexpected valid daemon handshake without sending the comman
     expect(result.stderr).toContain("Ping");
     expect(result.stderr).toContain("Ok");
     expect(result.stderr).toContain("not sent");
-    expect(result.stderr).toContain("foreman doctor");
+    expect(result.stderr).toContain("tidelock doctor");
   }).pipe(Effect.provide(platform)),
 );
 
@@ -492,14 +492,14 @@ it.live("reports an unrecognized daemon error without exposing its detail", () =
     const result = yield* Effect.promise(() =>
       runCli(["status", "unit", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Ping");
     expect(result.stderr).toContain("not sent");
-    expect(result.stderr).toContain("foreman doctor");
+    expect(result.stderr).toContain("tidelock doctor");
     expect(result.stderr).not.toContain("private response");
   }).pipe(Effect.provide(platform)),
 );
@@ -529,13 +529,13 @@ it.live.each<"timeout" | "unreadable">(["timeout", "unreadable"])(
       const result = yield* Effect.promise(() =>
         runCli(["daemon", "stop", "--json"], {
           home,
-          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+          env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
         }),
       );
       expect(result.status).toBe(4);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain(JSON.stringify(home).slice(1, -1));
-      expect(result.stderr).toContain("foreman doctor");
+      expect(result.stderr).toContain("tidelock doctor");
       expect(result.stderr).toContain(mode === "timeout" ? "10 seconds" : "daemon.lock");
     }).pipe(Effect.provide(platform)),
 );
@@ -560,7 +560,7 @@ it.live("reports an unexpected valid shutdown reply and its uncertain state", ()
     const result = yield* Effect.promise(() =>
       runCli(["daemon", "stop", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(result.status).toBe(4);
@@ -568,14 +568,14 @@ it.live("reports an unexpected valid shutdown reply and its uncertain state", ()
     expect(result.stderr).toContain("Shutdown");
     expect(result.stderr).toContain("Pong");
     expect(result.stderr).toContain("may have been accepted");
-    expect(result.stderr).toContain("foreman doctor");
+    expect(result.stderr).toContain("tidelock doctor");
   }).pipe(Effect.provide(platform)),
 );
 
 it.live("identifies a daemon socket permission failure in commands and doctor", () =>
   Effect.gen(function* () {
     const home = yield* temp();
-    const socket = join(home, "foreman.sock");
+    const socket = join(home, "tidelock.sock");
     yield* NodeSocketServer.make({ path: socket });
     const fs = yield* FileSystem.FileSystem;
     yield* fs.chmod(socket, 0);
@@ -583,7 +583,7 @@ it.live("identifies a daemon socket permission failure in commands and doctor", 
     const failed = yield* Effect.promise(() =>
       runCli(["status", "unit", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(failed.status).toBe(6);
@@ -591,7 +591,7 @@ it.live("identifies a daemon socket permission failure in commands and doctor", 
     expect(failed.stderr).toContain(socket);
     expect(failed.stderr).toContain("permissions");
     const checked = yield* Effect.promise(() =>
-      runCli(["doctor", "--json"], { home, env: { FOREMAN_HOME: home, LOG_LEVEL: "none" } }),
+      runCli(["doctor", "--json"], { home, env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" } }),
     );
     expect(checked.status).toBe(0);
     expect(checked.stderr).toBe("");
@@ -623,14 +623,14 @@ it.live("explains an uncertain request after the daemon connection closes", () =
     const result = yield* Effect.promise(() =>
       runCli(["status", "unit", "--json"], {
         home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        env: { TIDELOCK_HOME: home, LOG_LEVEL: "none" },
       }),
     );
     expect(result.status).toBe(4);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("unit");
     expect(result.stderr).toContain("may have been accepted");
-    expect(result.stderr).toContain("foreman doctor");
+    expect(result.stderr).toContain("tidelock doctor");
   }).pipe(Effect.provide(platform)),
 );
 
@@ -692,8 +692,8 @@ it.each(["accepted", "refused", "inaccessible", "not applicable", "unknown"] as 
     const remedy = {
       accepted: null,
       "not applicable": null,
-      refused: "Fix the file, then run foreman doctor.",
-      inaccessible: "Fix the permissions, then run foreman doctor.",
+      refused: "Fix the file, then run tidelock doctor.",
+      inaccessible: "Fix the permissions, then run tidelock doctor.",
       unknown: "check Git and repository permissions",
     }[mode];
     const previous = process.cwd();
@@ -704,7 +704,7 @@ it.each(["accepted", "refused", "inaccessible", "not applicable", "unknown"] as 
           home: root,
           env: {
             ...acpEnvironment(root, scenario),
-            FOREMAN_HOME: join(root, "home"),
+            TIDELOCK_HOME: join(root, "home"),
             PATH: "/usr/bin:/bin",
             LOG_LEVEL: "none",
           },

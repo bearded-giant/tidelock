@@ -66,7 +66,7 @@ const platform = Layer.mergeAll(
     listen: (path) => BunSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: metadata.version ?? "dev",
     build,
     platform: process.platform,

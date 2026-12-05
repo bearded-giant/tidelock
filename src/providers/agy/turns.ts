@@ -3,7 +3,7 @@
  * and their turn id, the agent message buffer the commentary and hand-off come from, a
  * permission refusal that fails the turn, and the session's token totals.
  *
- * ACP has no turn messages: a turn starts when foreman sends `session/prompt` and ends when
+ * ACP has no turn messages: a turn starts when tidelock sends `session/prompt` and ends when
  * the last outstanding prompt replies.
  */
 import { Schema } from "effect";
@@ -39,7 +39,7 @@ export interface AgyTurnState {
   readonly outstanding: number;
   readonly messages: TurnMessages;
   /**
-   * The run failure recorded this turn: foreman refused a permission, or a prompt that didn't
+   * The run failure recorded this turn: tidelock refused a permission, or a prompt that didn't
    * end the turn (one a steer merged) failed.
    */
   readonly refusal: string | null;
@@ -54,7 +54,7 @@ export type PromptOutcome =
       readonly stopReason: string;
       readonly usage: TokenTotals | null;
     }
-  /** agy answered with an error, or a reply foreman can't read; `message` is the failure. */
+  /** agy answered with an error, or a reply tidelock can't read; `message` is the failure. */
   | { readonly _tag: "Failed"; readonly message: string };
 
 const NO_MESSAGES: TurnMessages = { all: "", sinceToolCall: "", answerEnded: false };
@@ -76,7 +76,7 @@ export function openedSession(access: Access, totals: TokenTotals = NO_TOKENS): 
   };
 }
 
-/** agy's turn id for a foreman turn number. */
+/** agy's turn id for a tidelock turn number. */
 export const turnIdFor = (turn: number): TurnId => `t${turn}`;
 
 /** Starts a turn: one more outstanding prompt, with a fresh message buffer and no refusal. */
@@ -104,7 +104,7 @@ export function beginSteer(state: AgyTurnState): AgyTurnState {
 /**
  * Whether a steer for `turn` can join the session's running turn: a prompt is outstanding and
  * it belongs to that turn. Once the last reply is applied the turn's completion is queued, so
- * nothing outstanding means the steer would start a new agy turn foreman isn't tracking.
+ * nothing outstanding means the steer would start a new agy turn tidelock isn't tracking.
  * @throws Never.
  */
 export function acceptsSteer(state: AgyTurnState, turn: TurnId): boolean {
@@ -257,8 +257,8 @@ export function finishPrompt(
 }
 
 /**
- * Converts a reply's ACP usage into foreman's token totals. agy counts cache reads and writes
- * apart from `inputTokens`; foreman's input includes them.
+ * Converts a reply's ACP usage into tidelock's token totals. agy counts cache reads and writes
+ * apart from `inputTokens`; tidelock's input includes them.
  */
 export function tokensOf(usage: Acp.PromptUsage): TokenTotals {
   return {

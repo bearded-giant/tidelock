@@ -85,7 +85,7 @@ function monitor(repo: string, env: Record<string, string>) {
       // Ink paints incremental updates; resizing obtains a fresh, complete visible frame.
       const wider = output.length;
       terminal.resize(101, 30);
-      await waitFor("foreman", wider);
+      await waitFor("tidelock", wider);
       const restored = output.length;
       terminal.resize(100, 30);
       await waitFor(text, restored);
@@ -118,7 +118,7 @@ async function waitingRun(
   const repo = join(root, "repo");
   const env = {
     HOME: root,
-    FOREMAN_HOME: join(root, "d"),
+    TIDELOCK_HOME: join(root, "d"),
     ...acpEnvironment(root, join(root, "scenario.json")),
     PATH: `${root}:/usr/bin:/bin`,
     LOG_LEVEL: "none",
@@ -211,7 +211,7 @@ async function waitingRun(
         expect(resolutions).toEqual([{ id: "q1", resolution: "answered" }]);
         // Status/events omit answer text; the journal and fake's wire log prove exact delivery.
         const questions = (
-          await readFile(join(env.FOREMAN_HOME, "runs/unit/questions.jsonl"), "utf8")
+          await readFile(join(env.TIDELOCK_HOME, "runs/unit/questions.jsonl"), "utf8")
         )
           .trim()
           .split("\n")

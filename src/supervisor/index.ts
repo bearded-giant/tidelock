@@ -61,16 +61,16 @@ const requestFailure = (
   if (isProviderUnavailable(error) && "name" in body && body.name !== undefined) {
     const detail = error.detail ?? `${provider.displayName} is unavailable`;
     return provider.unavailable(
-      `Run ${body.name}, ${provider.displayName} ${JSON.stringify(provider.binary)}: ${detail}${detail.includes("foreman doctor") ? "" : `. Run foreman doctor and inspect ${providerWording.logs} under ${home} before retrying.`}`,
+      `Run ${body.name}, ${provider.displayName} ${JSON.stringify(provider.binary)}: ${detail}${detail.includes("tidelock doctor") ? "" : `. Run tidelock doctor and inspect ${providerWording.logs} under ${home} before retrying.`}`,
     );
   }
   if (error instanceof RpcRequestTimeout)
     return provider.unavailable(
-      `${error.method} timed out after ${error.timeoutMs} ms${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. Run foreman status and foreman doctor before retrying.`,
+      `${error.method} timed out after ${error.timeoutMs} ms${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}. Run tidelock status and tidelock doctor before retrying.`,
     );
   if (error instanceof RpcError)
     return new RunConflict({
-      detail: `${provider.displayName} refused ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}; check the requested model and settings, then run foreman status before retrying.`,
+      detail: `${provider.displayName} refused ${body._tag}${"name" in body && body.name !== undefined ? ` for run ${body.name}` : ""}; check the requested model and settings, then run tidelock status before retrying.`,
     });
   if (PlatformError.isPlatformError(error) && error.reason._tag === "PermissionDenied")
     return new PermissionDenied({
@@ -82,7 +82,7 @@ const requestFailure = (
     });
   if (Schema.isSchemaError(error))
     return new RunConflict({
-      detail: `Cannot decode ${run}; the records may be damaged or from a newer version. Preserve and inspect the run directory, and use a compatible foreman version before retrying.`,
+      detail: `Cannot decode ${run}; the records may be damaged or from a newer version. Preserve and inspect the run directory, and use a compatible tidelock version before retrying.`,
     });
   return failure(Cause.fail(error));
 };
@@ -159,7 +159,7 @@ function askFailure<E>(error: E | QuestionRefused | QuestionCancelled): E | RunC
 /** The monitor's refusal when another actor already answered or ended a question. */
 const alreadyResolved = (name: string, id: string, state: string | undefined) =>
   new RunConflict({
-    detail: `Question ${id} in run ${name} was resolved as ${state}; nothing was sent. Use foreman answer ${name} ${id} "<text>" to send a late answer or correction.`,
+    detail: `Question ${id} in run ${name} was resolved as ${state}; nothing was sent. Use tidelock answer ${name} ${id} "<text>" to send a late answer or correction.`,
   });
 
 const buildSupervisor = Effect.fn("supervisor.build")(function* (provider: Provider) {
@@ -308,7 +308,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (provider: Provi
           return yield* alreadyResolved(body.name, body.question, question.state);
         if (!question.open && question.pending[0])
           return yield* new RunConflict({
-            detail: `Cannot answer ${body.question} in run ${body.name} while ${question.pending[0].id} is pending. Use foreman answer ${body.name} ${question.pending[0].id} "<answer>"; it can include this change.`,
+            detail: `Cannot answer ${body.question} in run ${body.name} while ${question.pending[0].id} is pending. Use tidelock answer ${body.name} ${question.pending[0].id} "<answer>"; it can include this change.`,
           });
         if (question.open) {
           const accepted = yield* acceptedCursor(run);
@@ -437,7 +437,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (provider: Provi
             const starting = [...registry.reservations.values()];
             if (active.length > 0 || starting.length > 0)
               return yield* new RunConflict({
-                detail: `Active runs: ${[...new Set([...active, ...starting])].join(", ")}. Wait for them to finish or interrupt their active turns, then retry foreman daemon stop.`,
+                detail: `Active runs: ${[...new Set([...active, ...starting])].join(", ")}. Wait for them to finish or interrupt their active turns, then retry tidelock daemon stop.`,
               });
             stopping = true;
             return { _tag: "Ok" as const };
@@ -553,7 +553,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (provider: Provi
                 const question = yield* questions.inspect(run, body.question);
                 if (!question.open)
                   return yield* new RunConflict({
-                    detail: `${body.question} in run ${body.name} is ${question.state}; only a pending question can be deferred. Run foreman status ${body.name} to see its questions.`,
+                    detail: `${body.question} in run ${body.name} is ${question.state}; only a pending question can be deferred. Run tidelock status ${body.name} to see its questions.`,
                   });
                 yield* questions.resolve(
                   run,

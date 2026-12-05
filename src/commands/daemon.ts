@@ -40,9 +40,9 @@ const stopCommand = Command.make(
   ),
   Command.withShortDescription("Stop an inactive daemon without starting one."),
   Command.withExamples([
-    { command: "foreman daemon stop", description: "Stop an idle daemon after its runs finish" },
+    { command: "tidelock daemon stop", description: "Stop an idle daemon after its runs finish" },
     {
-      command: "foreman daemon stop --json",
+      command: "tidelock daemon stop --json",
       description: "Get an Ok result even if no daemon is running",
     },
   ]),
@@ -160,8 +160,8 @@ export const daemonCommand = Command.make(
     "Run the supervisor in the foreground (normally started automatically).",
   ),
   Command.withExamples([
-    { command: "foreman daemon", description: "Run foreground supervision for diagnostics" },
-    { command: "foreman daemon stop", description: "Stop it from another process once idle" },
+    { command: "tidelock daemon", description: "Run foreground supervision for diagnostics" },
+    { command: "tidelock daemon stop", description: "Stop it from another process once idle" },
   ]),
   Command.withSubcommands([stopCommand]),
 );

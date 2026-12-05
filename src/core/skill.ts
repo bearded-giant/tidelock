@@ -11,7 +11,7 @@ export const installSkill = Effect.fn("skill.install")(function* (options: {
 }) {
   if (options.print)
     return {
-      name: "foreman",
+      name: "tidelock",
       path: null,
       action: "printed",
       text: skillText,
@@ -21,17 +21,17 @@ export const installSkill = Effect.fn("skill.install")(function* (options: {
   if (home === null) {
     const variable = (yield* CurrentPlatform).homeVariables[0];
     return yield* new PermissionDenied({
-      detail: `${variable} is unset. Set ${variable} to your user directory or use foreman skill install --print.`,
+      detail: `${variable} is unset. Set ${variable} to your user directory or use tidelock skill install --print.`,
     });
   }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const target = path.join(home, ".claude", "skills", "foreman", "SKILL.md");
+  const target = path.join(home, ".claude", "skills", "tidelock", "SKILL.md");
   return yield* Effect.gen(function* () {
     // Resolve HOME itself, but refuse links inside the install target rather than writing elsewhere.
     yield* fs.makeDirectory(home, { recursive: true });
     let directory = yield* fs.realPath(home);
-    for (const part of [".claude", "skills", "foreman"]) {
+    for (const part of [".claude", "skills", "tidelock"]) {
       directory = path.join(directory, part);
       const info = yield* fs
         .lstat(directory)
@@ -58,17 +58,17 @@ export const installSkill = Effect.fn("skill.install")(function* (options: {
       const current = yield* fs.readFileString(file);
       if (current === skillText)
         return {
-          name: "foreman",
+          name: "tidelock",
           path: target,
           action: "unchanged",
         } satisfies typeof SkillResult.Type;
       if (!options.force)
         return yield* new Usage({
-          detail: `A different skill already exists at ${target}. Inspect it, then use foreman skill install --force to replace it.`,
+          detail: `A different skill already exists at ${target}. Inspect it, then use tidelock skill install --force to replace it.`,
         });
     }
     yield* fs.writeFileString(file, skillText, { flag: info === null ? "wx" : "w" });
-    return { name: "foreman", path: target, action: "written" } satisfies typeof SkillResult.Type;
+    return { name: "tidelock", path: target, action: "written" } satisfies typeof SkillResult.Type;
   }).pipe(
     Effect.catchTag("PlatformError", (error) =>
       Effect.fail(

@@ -1,15 +1,15 @@
-/** The fillable implementation contract Claude copies, fills and passes to foreman start. */
+/** The fillable implementation contract Claude copies, fills and passes to tidelock start. */
 // agy's print mode takes the prompt as the -p argument (stdin is not read) and can't show a
 // permission prompt: it refuses the tool, prints nothing and exits 0. Checked against agy 1.5.14.
 export const contractText = `# Contract: {TITLE}
 
 <!-- Claude: copy to a scratch file outside the worktree, fill task placeholders and remove
 this comment and inapplicable sections. Leave REVIEW DIR for the delegate's mktemp output.
-Choose a model from foreman models and pass it to foreman start --model. Fill REVIEW MODEL and REVIEW EFFORT
+Choose a model from tidelock models and pass it to tidelock start --model. Fill REVIEW MODEL and REVIEW EFFORT
 with the model and effort the digest's run: header shows ("<model>, <effort>": the family,
 without any agy: prefix or effort suffix), and check them there. When the effort is none (a
 model with a fixed effort), delete --effort "{REVIEW EFFORT}" from the review command.
-Start with foreman start <name> --worktree <path> --contract <this-file> --write --model <model>.
+Start with tidelock start <name> --worktree <path> --contract <this-file> --write --model <model>.
 Run the printed next: wait command in the background and follow each subsequent next: command.
 agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/ itself, walking from the
 worktree to the repo root, so don't ask it to read those.

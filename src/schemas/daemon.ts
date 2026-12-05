@@ -2,8 +2,8 @@ import { Schema } from "effect";
 import { InterruptedBy, makeDetailSchema, Overview } from "./monitor";
 import { ProviderId } from "./provider";
 
-// Shapes shared by the foreman CLI, the daemon and the run store: run state on disk, the
-// normalized event log, the digest, and the socket protocol. docs/rfcs/0001-foreman.md is the
+// Shapes shared by the tidelock CLI, the daemon and the run store: run state on disk, the
+// normalized event log, the digest, and the socket protocol. docs/rfcs/0001-tidelock.md is the
 // design these implement.
 
 export const RunName = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,63}$/)).pipe(
@@ -178,7 +178,7 @@ export const RunEventBody = Schema.TaggedUnion({
       "correction",
       "superseded",
     ]),
-    // Present when a person answered or deferred from foreman monitor.
+    // Present when a person answered or deferred from tidelock monitor.
     source: Schema.optionalKey(Schema.Literal("monitor")),
   },
   Steered: { message: Schema.String },
@@ -197,7 +197,7 @@ export const RunEvent = Schema.Struct({
 });
 export type RunEvent = typeof RunEvent.Type;
 
-// Kinds older foreman versions journaled and this one no longer writes.
+// Kinds older tidelock versions journaled and this one no longer writes.
 const RETIRED_EVENTS: ReadonlySet<unknown> = new Set([
   "HookBlocked",
   "Retrying",
@@ -342,7 +342,7 @@ export const DaemonRequestBody = Schema.TaggedUnion({
     effort: Schema.optionalKey(Schema.String),
   },
   Interrupt: { name: RunName, source: Schema.optionalKey(Schema.Literal("monitor")) },
-  // A person marked the run's result reviewed in foreman monitor.
+  // A person marked the run's result reviewed in tidelock monitor.
   Review: { name: RunName },
   Answer: {
     name: RunName,
@@ -359,7 +359,7 @@ export const DaemonRequestBody = Schema.TaggedUnion({
     source: Schema.optionalKey(Schema.Literal("monitor")),
   },
   Result: { name: RunName },
-  // A question from agy's ask_orchestrator bridge (`foreman mcp-question`). The socket request
+  // A question from agy's ask_orchestrator bridge (`tidelock mcp-question`). The socket request
   // stays open until the question is answered, deferred or refused.
   Ask: {
     name: RunName,

@@ -20,7 +20,7 @@ import { bunExecutable, daemonEndpoint, testTempRoot } from "./platform";
 export { eventsPlatform as agyPlatform } from "./events";
 
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
-const cliEntry = fileURLToPath(new URL("../fixtures/foreman-cli/entry.ts", import.meta.url));
+const cliEntry = fileURLToPath(new URL("../fixtures/tidelock-cli/entry.ts", import.meta.url));
 const fakeAgent = fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url));
 
 export function acpEnvironment(root: string, scenarioFile: string) {
@@ -40,7 +40,7 @@ export function acpEnvironment(root: string, scenarioFile: string) {
   };
 }
 
-// The `foreman mcp-question` bridge agy launches is then a process of the daemon's build.
+// The `tidelock mcp-question` bridge agy launches is then a process of the daemon's build.
 export const bridgeHost = (host: Host["Service"], build = "test") =>
   Host.layer({ ...host, build, executable: [bunExecutable(), cliEntry] });
 
@@ -84,7 +84,7 @@ export const agyFixture = Effect.fnUntraced(function* (
   const acp = acpEnvironment(root, scenarioFile);
   const env: Record<string, string> = {
     HOME: root,
-    FOREMAN_HOME: dataDir,
+    TIDELOCK_HOME: dataDir,
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
     ...acp,
     LOG_LEVEL: "none",
@@ -124,7 +124,7 @@ export const agyFixture = Effect.fnUntraced(function* (
   let daemonScope = yield* launch();
   yield* Effect.addFinalizer(() => Scope.close(daemonScope, Exit.void));
   /**
-   * Stops the daemon, which ends its agy child, and starts a new one over the same foreman
+   * Stops the daemon, which ends its agy child, and starts a new one over the same tidelock
    * home. With `next`, agy launched from now on plays that scenario instead.
    */
   const restart = Effect.fnUntraced(function* (next?: AcpScenario) {
@@ -208,7 +208,7 @@ export const agyFixture = Effect.fnUntraced(function* (
     useScenario: writeScenario,
     gate,
     openGate,
-    /** Every message foreman sent the fake agent, in order. */
+    /** Every message tidelock sent the fake agent, in order. */
     received: readLines(acp.FAKE_ACP_LOG),
     /** One entry per agy launch: argv, cwd and environment. */
     launches: readLines(acp.FAKE_ACP_ARGS),

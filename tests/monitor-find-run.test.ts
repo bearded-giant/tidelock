@@ -148,7 +148,7 @@ it.effect("writes OSC 52 with exact base64 text once per clipboard id regardless
         done();
       },
     });
-    const text = "foreman steer 界\n--file <path>";
+    const text = "tidelock steer 界\n--file <path>";
     const request = { history: null, clipboard: { id: 1, text } };
     yield* runFind(
       () => Effect.succeed({ entries: [], skipped: 0 }),

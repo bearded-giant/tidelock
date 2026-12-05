@@ -125,7 +125,7 @@ export const createWorktree = Effect.fn("worktrees.create")(function* (
   const main = yield* mainCheckout(cwd);
   if (main === null) return yield* notGitRepository(cwd);
   const worktree = path.join(main, ".claude/worktrees", name);
-  const branch = `foreman/${name}`;
+  const branch = `tidelock/${name}`;
   if (yield* fs.exists(worktree))
     return yield* new WorktreeInvalid({
       detail: `Worktree path already exists: ${worktree}; leave it in place and choose another name.`,
@@ -142,12 +142,12 @@ export const createWorktree = Effect.fn("worktrees.create")(function* (
     const ignored = yield* gitResult(main, [
       "check-ignore",
       "-q",
-      ".claude/worktrees/.foreman-probe",
+      ".claude/worktrees/.tidelock-probe",
     ]);
     if (ignored.code !== 0 && ignored.code !== 1)
       return yield* gitError(
         main,
-        ["check-ignore", "-q", ".claude/worktrees/.foreman-probe"],
+        ["check-ignore", "-q", ".claude/worktrees/.tidelock-probe"],
         ignored,
       );
     if (ignored.code === 1) {
@@ -263,7 +263,7 @@ export const archiveWorktree = Effect.fn("worktrees.archive")(function* (
   const fs = yield* FileSystem.FileSystem;
   const conflict = (reason: string) =>
     new RunConflict({
-      detail: `${record.worktree} (${managed.branch}) holds ${reason}; keep it with: foreman archive ${record.name} --keep-worktree`,
+      detail: `${record.worktree} (${managed.branch}) holds ${reason}; keep it with: tidelock archive ${record.name} --keep-worktree`,
     });
   if (!(yield* fs.exists(record.worktree)))
     return yield* conflict("a missing worktree; inspect its branch before cleanup");
@@ -330,7 +330,7 @@ export const orphanWorktrees = Effect.fn("worktrees.orphans")(function* (
     const listed = fields.find((field) => field.startsWith("worktree "))?.slice(9);
     const worktree = listed ? path.normalize(listed) : undefined;
     const branch = fields
-      .find((field) => field.startsWith("branch refs/heads/foreman/"))
+      .find((field) => field.startsWith("branch refs/heads/tidelock/"))
       ?.slice(18);
     if (
       !worktree ||

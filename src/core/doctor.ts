@@ -5,7 +5,7 @@ import { probe } from "../daemon/client";
 import { errorText } from "../errors";
 import type { DoctorResult } from "../schemas/doctor";
 import { Host } from "../services/host";
-import { foremanExecutable } from "./command-output";
+import { tidelockExecutable } from "./command-output";
 import { agyDoctor } from "./doctor-providers";
 import { orphanWorktrees } from "./managed-worktree";
 import { readAllRuns } from "./runs/store";
@@ -60,7 +60,7 @@ export const homePermissions = Effect.fnUntraced(
     if (info === null || info.type !== "Directory")
       return result(
         "unusable",
-        `Home or parent is not a directory: ${target}. Choose a directory for FOREMAN_HOME.`,
+        `Home or parent is not a directory: ${target}. Choose a directory for TIDELOCK_HOME.`,
       );
     const access = yield* fs.access(target, { readable: true, writable: true }).pipe(Effect.result);
     const searchable = yield* spawner.exitCode(
@@ -69,12 +69,12 @@ export const homePermissions = Effect.fnUntraced(
     if (access._tag === "Failure" || searchable !== 0)
       return result(
         "unusable",
-        `Home or parent needs read, write and search access: ${target}. Correct its permissions or choose another FOREMAN_HOME.`,
+        `Home or parent needs read, write and search access: ${target}. Correct its permissions or choose another TIDELOCK_HOME.`,
       );
     if (target !== home)
       return result(
         "missing",
-        `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${target} is writable.`,
+        `Normal before first use: the daemon creates it on the first run command, such as \`tidelock status\`. Its parent ${target} is writable.`,
       );
     const uid = yield* spawner
       .string(ChildProcess.make("/usr/bin/id", ["-u"]))
@@ -87,7 +87,7 @@ export const homePermissions = Effect.fnUntraced(
     if (info.uid.value !== uid)
       return result(
         "unsafe",
-        "Home is owned by another user. Choose a FOREMAN_HOME owned by your user or correct its ownership.",
+        "Home is owned by another user. Choose a TIDELOCK_HOME owned by your user or correct its ownership.",
       );
     if ((info.mode & 0o077) !== 0)
       return result(
@@ -135,7 +135,7 @@ export const doctor = Effect.fn("doctor")(function* (cwd = ".") {
     version: host.version,
     platform: host.platform,
     compiled: host.compiled,
-    foremanOnPath: (yield* foremanExecutable()).onPath,
+    tidelockOnPath: (yield* tidelockExecutable()).onPath,
     configFile: config.configFile,
     home: config.home,
     homePermissions: yield* homePermissions(config.home),

@@ -11,7 +11,7 @@ export type SpawnCommand = {
 type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
- * The operating-system conventions foreman depends on. Core code asks this interface instead
+ * The operating-system conventions tidelock depends on. Core code asks this interface instead
  * of branching on the platform name, so each OS difference lives in one implementation.
  */
 export interface Platform {
@@ -60,7 +60,7 @@ export interface Platform {
   readonly defaultPager: string;
 }
 
-/** The platform foreman runs on. It has a default, so nothing has to provide it. */
+/** The platform tidelock runs on. It has a default, so nothing has to provide it. */
 export const CurrentPlatform = Context.Reference<Platform>("app/Platform", {
   defaultValue: () => posix,
 });

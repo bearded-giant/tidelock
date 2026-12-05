@@ -68,6 +68,6 @@ function interruptLines(state: State, run: ReturnType<typeof findRun>): string[]
     lines.push(
       `${run.outsideMayChange} ${run.outsideMayChange === 1 ? "file" : "files"} outside scope`,
     );
-  lines.push("The session that started this run will see it as interrupted from foreman monitor.");
+  lines.push("The session that started this run will see it as interrupted from tidelock monitor.");
   return lines;
 }

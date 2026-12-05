@@ -24,7 +24,7 @@ export const renderEventLines = (
     ),
 ];
 
-export const foremanExecutable = Effect.fn("output.foremanExecutable")(function* () {
+export const tidelockExecutable = Effect.fn("output.tidelockExecutable")(function* () {
   const host = yield* Host;
   const config = yield* AppConfig;
   const fs = yield* FileSystem.FileSystem;
@@ -32,7 +32,7 @@ export const foremanExecutable = Effect.fn("output.foremanExecutable")(function*
   const platform = yield* CurrentPlatform;
   const executable = host.executable.map((part) => path.resolve(part));
   const running = yield* fs.realPath(executable[0] ?? "").pipe(Effect.result);
-  const candidate = yield* platform.findExecutable("foreman", config.inheritedEnvironment);
+  const candidate = yield* platform.findExecutable("tidelock", config.inheritedEnvironment);
   const resolved =
     candidate === undefined ? undefined : yield* fs.realPath(candidate).pipe(Effect.option);
   const hit = resolved?._tag === "Some" ? resolved.value : undefined;
@@ -43,12 +43,12 @@ export const foremanExecutable = Effect.fn("output.foremanExecutable")(function*
     running._tag === "Success" &&
     hit !== undefined &&
     samePath(hit, running.success);
-  const command = onPath ? "foreman" : executable.map(shellQuote).join(" ");
+  const command = onPath ? "tidelock" : executable.map(shellQuote).join(" ");
   return {
     onPath,
     command: samePath(config.home, config.defaultHome)
       ? command
-      : `FOREMAN_HOME=${shellQuote(config.home)} ${command}`,
+      : `TIDELOCK_HOME=${shellQuote(config.home)} ${command}`,
   };
 });
 
@@ -103,7 +103,7 @@ const worktreeLines = (started: { worktree?: string; branch?: string }) =>
 export function renderResult(
   result: DaemonResult,
   compact = false,
-  executable = "foreman",
+  executable = "tidelock",
   eventsName?: string,
   verbose = false,
   overviewContext = { group: "", now: 0 },

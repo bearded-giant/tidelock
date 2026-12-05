@@ -107,7 +107,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
   ) {
     if (!run.record.threadId || !run.record.activeTurnId)
       return yield* new RunConflict({
-        detail: `No turn is in progress for run ${run.record.name}; run foreman status ${run.record.name} before choosing the next action.`,
+        detail: `No turn is in progress for run ${run.record.name}; run tidelock status ${run.record.name} before choosing the next action.`,
       });
     // A held bridge call blocks agy's turn from ending, so its questions are cancelled first.
     yield* registry.cancelQuestions(run);
@@ -142,8 +142,8 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       warnings: [
         ...run.record.warnings,
         by === "budget"
-          ? `Budget expired for run ${run.record.name}, but ${provider.displayName} did not confirm the interrupt (${reason}). Run foreman wait ${run.record.name}; execution remains unconfirmed until the run becomes inactive.`
-          : `Interrupt of run ${run.record.name} was not confirmed by ${provider.displayName} (${reason}). Run foreman wait ${run.record.name}; execution remains unconfirmed until the run becomes inactive.`,
+          ? `Budget expired for run ${run.record.name}, but ${provider.displayName} did not confirm the interrupt (${reason}). Run tidelock wait ${run.record.name}; execution remains unconfirmed until the run becomes inactive.`
+          : `Interrupt of run ${run.record.name} was not confirmed by ${provider.displayName} (${reason}). Run tidelock wait ${run.record.name}; execution remains unconfirmed until the run becomes inactive.`,
       ],
     });
   });
@@ -224,7 +224,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
           (run.record.name === body.name || run.record.worktree === destination)
         )
           return yield* new RunConflict({
-            detail: `${run.record.name} is ${run.record.state}; run foreman wait ${run.record.name} before starting another run here.`,
+            detail: `${run.record.name} is ${run.record.state}; run tidelock wait ${run.record.name} before starting another run here.`,
           });
       }
     });
@@ -361,7 +361,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
                 (turnRequested && run.record.state === "unknown") ||
                 (yield* createdWorktreeHasWork(created))
               ) {
-                const warning = `Start refused; retained ${created.worktree} (${created.managed.branch}) because execution is unconfirmed or it holds work. Run foreman status ${body.name}${activeStates.has(run.record.state) ? " and wait until the run is inactive" : ""}, then use foreman archive ${body.name} --keep-worktree to retain it.`;
+                const warning = `Start refused; retained ${created.worktree} (${created.managed.branch}) because execution is unconfirmed or it holds work. Run tidelock status ${body.name}${activeStates.has(run.record.state) ? " and wait until the run is inactive" : ""}, then use tidelock archive ${body.name} --keep-worktree to retain it.`;
                 const retained = yield* registry
                   .save(run, { warnings: [...run.record.warnings, warning] })
                   .pipe(Effect.exit);
@@ -458,7 +458,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     }
     if (activeStates.has(run.record.state))
       return yield* new RunConflict({
-        detail: `${run.record.name} is ${run.record.state}; run foreman wait ${run.record.name} before sending a followup.`,
+        detail: `${run.record.name} is ${run.record.state}; run tidelock wait ${run.record.name} before sending a followup.`,
       });
     yield* registry.requireWorktreeAvailable(run.record.name, run.record.worktree);
     if (!(yield* fs.exists(run.record.worktree)))
@@ -467,7 +467,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       });
     if (!run.record.threadId)
       return yield* new RunConflict({
-        detail: `${run.record.name} has no ${connections.provider.displayName} thread because its start did not create one. Start a new run with a different name; see foreman start --help.`,
+        detail: `${run.record.name} has no ${connections.provider.displayName} thread because its start did not create one. Start a new run with a different name; see tidelock start --help.`,
       });
     yield* registry
       .state(run, "starting")
@@ -501,11 +501,11 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     const pending = Store.pendingQuestions(yield* Store.readQuestions(run.dir))[0];
     if (pending)
       return yield* new RunConflict({
-        detail: `${run.record.name} is waiting on ${pending.id}; use foreman answer ${run.record.name} ${pending.id} "<answer>" and include the change.`,
+        detail: `${run.record.name} is waiting on ${pending.id}; use tidelock answer ${run.record.name} ${pending.id} "<answer>" and include the change.`,
       });
     if (run.record.state !== "running" || !run.record.activeTurnId || !run.record.threadId)
       return yield* new RunConflict({
-        detail: `No steerable turn is in progress for run ${run.record.name}; run foreman status ${run.record.name} before choosing the next action.`,
+        detail: `No steerable turn is in progress for run ${run.record.name}; run tidelock status ${run.record.name} before choosing the next action.`,
       });
     const connection = yield* connections.get;
     yield* connection.steer(run.record.threadId, run.record.activeTurnId, message);
@@ -517,7 +517,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       Effect.catchTag("SteerRefused", () =>
         Effect.gen(function* () {
           return yield* new RunConflict({
-            detail: `${connections.provider.displayName} refused the steer for run ${run.record.name}; run foreman status ${run.record.name}, then wait for the active turn before sending a followup.`,
+            detail: `${connections.provider.displayName} refused the steer for run ${run.record.name}; run tidelock status ${run.record.name}, then wait for the active turn before sending a followup.`,
           });
         }),
       ),

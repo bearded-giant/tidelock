@@ -54,7 +54,7 @@ import {
 import * as acp from "./fixtures/fake-acp-agent/scenarios";
 import { acpEnvironment, bridgeHost } from "./helpers/agy";
 import { runCli } from "./helpers/cli";
-import { foremanAlias, nextPrefix, nodeSetup, testTempRoot } from "./helpers/platform";
+import { nextPrefix, nodeSetup, testTempRoot, tidelockAlias } from "./helpers/platform";
 
 const errorDetail = (stderr: string) =>
   Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(stderr)).error.detail;
@@ -116,7 +116,7 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -204,7 +204,7 @@ const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, re
   const acpEnv = acpEnvironment(root, scenarioFile);
   const log = acpEnv.FAKE_ACP_LOG;
   yield* fs.makeDirectory(repo);
-  const cliHost = Host.layer({ ...host, executable: [foremanAlias(root)] });
+  const cliHost = Host.layer({ ...host, executable: [tidelockAlias(root)] });
   const daemonHost = bridgeHost(host, legacy ? "old" : host.build);
   const git = (cwd: string, args: string[]) =>
     commandResult(ChildProcess.make("git", args, { cwd, stderr: "ignore" })).pipe(
@@ -230,7 +230,7 @@ const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, re
   const env = {
     HOME: root,
     PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin`,
-    FOREMAN_HOME: dataDir,
+    TIDELOCK_HOME: dataDir,
     ...acpEnv,
   };
   const request = (body: D.DaemonRequestBody) =>
@@ -1732,7 +1732,7 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.status).toBe(8);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
-      expect(result.stderr).toContain("foreman wait unit");
+      expect(result.stderr).toContain("tidelock wait unit");
       expect(result.stderr).not.toContain("interrupt");
       yield* TestClock.adjust("180 seconds");
       yield* f.untilState("unknown");
@@ -1743,7 +1743,7 @@ describe("supervisor over the real daemon socket", () => {
       );
       expect(followup.status).toBe(8);
       expect(followup.stdout).toBe("");
-      expect(followup.stderr).toContain("foreman wait unit");
+      expect(followup.stderr).toContain("tidelock wait unit");
       expect(followup.stderr).not.toContain("interrupt");
     }).pipe(Effect.provide(platform)),
   );
@@ -1766,7 +1766,7 @@ describe("supervisor over the real daemon socket", () => {
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain("unit");
         expect(result.stderr).toContain("wait for the start to finish");
-        expect(result.stderr).not.toContain("foreman wait unit");
+        expect(result.stderr).not.toContain("tidelock wait unit");
         expect(result.stderr).not.toContain("interrupt");
       }).pipe(Effect.provide(platform)),
   );
@@ -1830,7 +1830,7 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stderr).toContain("unit");
       expect(result.stderr).toContain("session/new");
       expect(result.stderr).toContain("180000");
-      expect(result.stderr).toContain("foreman doctor");
+      expect(result.stderr).toContain("tidelock doctor");
     }).pipe(Effect.provide(platform)),
   );
   it.live("diagnostics: inaccessible repo hook configuration names its path", () =>
@@ -1963,7 +1963,7 @@ describe("supervisor over the real daemon socket", () => {
       assert(started._tag === "AgyUnavailable");
       expect(started.detail).toContain(JSON.stringify(missing));
       expect(started.detail).toContain("Install agy or set AGY_BIN");
-      expect(started.detail).toContain("foreman doctor");
+      expect(started.detail).toContain("tidelock doctor");
       expect(started.detail).not.toContain("PRIVATE_CONTRACT_CONTENT");
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "PRIVATE_CONTRACT_CONTENT");
@@ -1988,7 +1988,7 @@ describe("supervisor over the real daemon socket", () => {
           JSON.stringify(missing),
         );
         expect(result.stderr).toContain("Install agy or set AGY_BIN");
-        expect(result.stderr).toContain("foreman doctor");
+        expect(result.stderr).toContain("tidelock doctor");
         expect(result.stderr).not.toContain("PRIVATE_CONTRACT_CONTENT");
         if (json) Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr));
       }
@@ -2391,7 +2391,7 @@ describe("supervisor over the real daemon socket", () => {
       ).toMatchObject({
         _tag: "RunConflict",
         detail:
-          'Cannot answer q1 in run unit while q2 is pending. Use foreman answer unit q2 "<answer>"; it can include this change.',
+          'Cannot answer q1 in run unit while q2 is pending. Use tidelock answer unit q2 "<answer>"; it can include this change.',
       });
       const answer = yield* Effect.promise(() =>
         runCli(["answer", "unit", "q1", "A", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
@@ -2400,20 +2400,20 @@ describe("supervisor over the real daemon socket", () => {
       expect(answer.stdout).toBe("");
       expect.soft(answer.stderr).toContain("unit");
       expect.soft(answer.stderr).toContain("q1");
-      expect.soft(answer.stderr).toContain("foreman answer unit q2");
+      expect.soft(answer.stderr).toContain("tidelock answer unit q2");
       const steer = yield* Effect.promise(() =>
         runCli(["steer", "unit", "change", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
       );
       expect(steer.status).toBe(8);
       expect(steer.stdout).toBe("");
       expect.soft(steer.stderr).toContain("unit");
-      expect.soft(steer.stderr).toContain("foreman answer unit q2");
+      expect.soft(steer.stderr).toContain("tidelock answer unit q2");
       expect(
         yield* f.request({ _tag: "Defer", name, question: q1 }).pipe(Effect.flip),
       ).toMatchObject({
         _tag: "RunConflict",
         detail:
-          "q1 in run unit is deferred; only a pending question can be deferred. Run foreman status unit to see its questions.",
+          "q1 in run unit is deferred; only a pending question can be deferred. Run tidelock status unit to see its questions.",
       });
     }).pipe(Effect.provide(platform)),
   );
@@ -2436,13 +2436,13 @@ describe("supervisor over the real daemon socket", () => {
       expect(missing.stdout).toBe("");
       expect.soft(missing.stderr).toContain("unit");
       expect.soft(missing.stderr).toContain("q99");
-      expect.soft(missing.stderr).toContain("foreman status unit");
+      expect.soft(missing.stderr).toContain("tidelock status unit");
       expect(
         yield* f.request({ _tag: "Defer", name, question: q1 }).pipe(Effect.flip),
       ).toMatchObject({
         _tag: "RunConflict",
         detail:
-          "q1 in run unit is answered; only a pending question can be deferred. Run foreman status unit to see its questions.",
+          "q1 in run unit is answered; only a pending question can be deferred. Run tidelock status unit to see its questions.",
       });
       const closed = yield* Effect.promise(() =>
         runCli(["defer", "unit", "q1", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
@@ -2451,7 +2451,7 @@ describe("supervisor over the real daemon socket", () => {
       expect(closed.stdout).toBe("");
       expect.soft(closed.stderr).toContain("unit");
       expect.soft(closed.stderr).toContain("q1");
-      expect.soft(closed.stderr).toContain("foreman status unit");
+      expect.soft(closed.stderr).toContain("tidelock status unit");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -2512,16 +2512,16 @@ describe("supervisor over the real daemon socket", () => {
         yield* f.start();
         yield* f.untilState("waiting");
         const asked = yield* f.cli(["wait", "unit", "--timeout", "0ms"]);
-        expect(asked).toContain('foreman answer unit q1 "<answer>"');
+        expect(asked).toContain('tidelock answer unit q1 "<answer>"');
         expect(asked).toContain("or: ");
-        expect(asked).toContain("foreman defer unit q1");
+        expect(asked).toContain("tidelock defer unit q1");
         yield* f.cli(["defer", "unit", "q1"]);
         yield* f.untilState("idle");
         const done = yield* f.cli(["wait", "unit", "--timeout", "0ms"]);
         expect(done).toContain(
           kind === "blocked" ? "blocked on q1" : "done, 1 unanswered question",
         );
-        expect(done).toContain('foreman answer unit q1 "<answer>"');
+        expect(done).toContain('tidelock answer unit q1 "<answer>"');
       }).pipe(Effect.provide(platform)),
   );
 
@@ -2856,7 +2856,7 @@ exec '${realGit}' "$@"
       expect(yield* Fiber.join(cancelled)).toBe(true);
       expect((yield* Fiber.join(pending))._tag).toBe("Failure");
       expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+      expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -2896,8 +2896,8 @@ exec '${realGit}' "$@"
       expect(yield* f.fs.readFileString(join(f.repo, ".claude/worktrees/unit/result.txt"))).toBe(
         "keep",
       );
-      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toContain(
-        "foreman/unit",
+      expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toContain(
+        "tidelock/unit",
       );
       expect(yield* f.request({ _tag: "Shutdown" })).toMatchObject({ _tag: "Ok" });
     }).pipe(Effect.provide(platform)),
@@ -2972,7 +2972,7 @@ exec '${realGit}' "$@"
         });
         expect(yield* f.fs.readFileString(join(f.root, "stopped"))).toBe("stopped");
         expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-        expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+        expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
         expect(yield* f.readLog).toEqual([]);
         expect(yield* f.start({ worktree: f.repo, newWorktree: true })).toMatchObject({
           _tag: "Started",
@@ -3268,7 +3268,7 @@ exec '${realGit}' "$@"
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(result.stdout).toContain(JSON.stringify(f.worktree).slice(1, -1));
-      expect(result.stdout).toContain("foreman doctor");
+      expect(result.stdout).toContain("tidelock doctor");
       expect(records.filter(({ msg }) => msg === "supervisor.appServer.ended")).toMatchObject([
         { names: "unit", lossReason: "agy exited with code 17" },
       ]);
@@ -3289,7 +3289,7 @@ exec '${realGit}' "$@"
       // the interrupt holds the run lock, so the loss queued by agy's exit always lands after it
       const lost = yield* f.untilState("lost");
       expect(lost.warnings).toContain(
-        "Interrupt of run unit was not confirmed by agy (agy exited with code 17). Run foreman wait unit; execution remains unconfirmed until the run becomes inactive.",
+        "Interrupt of run unit was not confirmed by agy (agy exited with code 17). Run tidelock wait unit; execution remains unconfirmed until the run becomes inactive.",
       );
       expect(lost.failure?.message).toContain("agy exited with code 17");
       const events = (yield* Store.readEvents(f.runDir)).events.map(({ event }) => event);
@@ -3339,7 +3339,7 @@ exec '${realGit}' "$@"
       expect(result.stderr).toBe("");
       expect(result.stdout).toContain("unit");
       expect(result.stdout).toContain(JSON.stringify(f.rawLog).slice(1, -1));
-      expect(result.stdout).toContain("foreman doctor");
+      expect(result.stdout).toContain("tidelock doctor");
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
 
@@ -3547,7 +3547,7 @@ exec '${realGit}' "$@"
         "-qm",
         "work",
       ]);
-      yield* f.git(f.repo, ["update-ref", "refs/heads/landing", "refs/heads/foreman/unit"]);
+      yield* f.git(f.repo, ["update-ref", "refs/heads/landing", "refs/heads/tidelock/unit"]);
       expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
         _tag: "RunConflict",
         detail: expect.stringContaining("unmerged commits"),
@@ -3566,7 +3566,7 @@ exec '${realGit}' "$@"
         _tag: "Archived",
       });
       expect(yield* f.fs.exists(worktree)).toBe(false);
-      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+      expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
     }).pipe(Effect.provide(platform)),
   );
   it.live("review: a managed child can start from an active parent's checkout", () =>
@@ -3580,7 +3580,7 @@ exec '${realGit}' "$@"
           worktree: join(f.repo, ".claude/worktrees/unit"),
           newWorktree: true,
         }),
-      ).toMatchObject({ _tag: "Started", branch: "foreman/child" });
+      ).toMatchObject({ _tag: "Started", branch: "tidelock/child" });
     }).pipe(Effect.provide(platform)),
   );
   it.live("review: archive preserves a managed worktree reserved by another active run", () =>
@@ -3654,7 +3654,7 @@ exec '${realGit}' "$@"
         detail: expect.stringContaining("detached HEAD"),
       });
       expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
-        detail: expect.stringContaining("foreman archive unit --keep-worktree"),
+        detail: expect.stringContaining("tidelock archive unit --keep-worktree"),
       });
       expect(yield* f.fs.exists(worktree)).toBe(true);
     }).pipe(Effect.provide(platform)),
@@ -3680,7 +3680,7 @@ exec '${realGit}' "$@"
       const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
       yield* f.fs.writeFileString(
         join(f.root, "git"),
-        `#!/bin/sh\nif [ "$1" = worktree ] && [ "$2" = remove ]; then '${realGit}' -C '${f.repo}' update-ref refs/heads/foreman/unit '${advanced}'; fi\nexec '${realGit}' "$@"\n`,
+        `#!/bin/sh\nif [ "$1" = worktree ] && [ "$2" = remove ]; then '${realGit}' -C '${f.repo}' update-ref refs/heads/tidelock/unit '${advanced}'; fi\nexec '${realGit}' "$@"\n`,
         { mode: 0o755 },
       );
       const previous = process.env.PATH;
@@ -3692,9 +3692,9 @@ exec '${realGit}' "$@"
           Effect.gen(function* () {
             expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
               _tag: "RunConflict",
-              detail: expect.stringContaining("foreman/unit"),
+              detail: expect.stringContaining("tidelock/unit"),
             });
-            expect((yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout.trim()).toBe(
+            expect((yield* f.git(f.repo, ["rev-parse", "tidelock/unit"])).stdout.trim()).toBe(
               advanced,
             );
           }),
@@ -3710,7 +3710,7 @@ exec '${realGit}' "$@"
     Effect.gen(function* () {
       const f = yield* agy({ rules: [acp.prompt([])] });
       const orphan = join(f.repo, ".claude/worktrees/gone");
-      yield* f.git(f.repo, ["worktree", "add", "-qb", "foreman/gone", orphan]);
+      yield* f.git(f.repo, ["worktree", "add", "-qb", "tidelock/gone", orphan]);
       yield* f.fs.remove(orphan, { recursive: true });
       yield* f.launch();
       yield* f.start();
@@ -3783,20 +3783,20 @@ exec '${realGit}' "$@"
         yield* f.start({ worktree: f.repo, newWorktree: true }).pipe(Effect.flip),
       ).toMatchObject({ _tag: "WorktreeInvalid" });
       expect(yield* f.fs.readFileString(join(worktree, "existing.txt"))).toBe("keep");
-      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+      expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
     }).pipe(Effect.provide(platform)),
   );
   it.live("review: managed creation preserves an existing branch with an absent destination", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [] });
-      yield* f.git(f.repo, ["branch", "foreman/unit"]);
-      const tip = (yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout;
+      yield* f.git(f.repo, ["branch", "tidelock/unit"]);
+      const tip = (yield* f.git(f.repo, ["rev-parse", "tidelock/unit"])).stdout;
       yield* f.launch();
       expect(
         yield* f.start({ worktree: f.repo, newWorktree: true }).pipe(Effect.flip),
       ).toMatchObject({ _tag: "WorktreeInvalid" });
       expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-      expect((yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout).toBe(tip);
+      expect((yield* f.git(f.repo, ["rev-parse", "tidelock/unit"])).stdout).toBe(tip);
     }).pipe(Effect.provide(platform)),
   );
   it.live("review: successful managed creation preserves an existing ignore rule", () =>
@@ -3832,7 +3832,7 @@ exec '${realGit}' "$@"
         yield* f.start({ worktree: f.repo, newWorktree: true }).pipe(Effect.flip),
       ).toMatchObject({ _tag: "RepoHooksUntrusted" });
       expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+      expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
       expect((yield* f.readLog).some((entry) => entry.method === "session/new")).toBe(false);
     }).pipe(Effect.provide(platform)),
   );
@@ -3946,7 +3946,7 @@ exec '${realGit}' "$@"
               'const fs = require("node:fs"); fs.mkdirSync("node_modules"); fs.writeFileSync("node_modules/setup", "ready");',
             ),
           }),
-        ).toMatchObject({ _tag: "Started", worktree, branch: "foreman/unit" });
+        ).toMatchObject({ _tag: "Started", worktree, branch: "tidelock/unit" });
         yield* f.wait();
         expect((yield* f.git(worktree, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
           from ? base : caller,
@@ -3956,7 +3956,7 @@ exec '${realGit}' "$@"
           ".claude/worktrees/",
         );
         expect(yield* Store.readRun(f.runDir)).toMatchObject({
-          managedWorktree: { branch: "foreman/unit", baseCommit: from ? base : caller },
+          managedWorktree: { branch: "tidelock/unit", baseCommit: from ? base : caller },
         });
       }).pipe(Effect.provide(platform)),
   );
@@ -4002,7 +4002,7 @@ exec '${realGit}' "$@"
             detail: expect.stringMatching(/exit(?:ed)? 23[\s\S]*setup tail/),
           });
         expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-        expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+        expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
         expect(yield* f.fs.exists(f.worktree)).toBe(true);
         if (stage !== "thread") expect(yield* f.readLog).toEqual([]);
       }).pipe(Effect.provide(platform)),
@@ -4030,30 +4030,30 @@ exec '${realGit}' "$@"
             "work",
           ]);
         }
-        if (kind === "merged") yield* f.git(f.repo, ["merge", "--ff-only", "foreman/unit"]);
+        if (kind === "merged") yield* f.git(f.repo, ["merge", "--ff-only", "tidelock/unit"]);
         if (kind === "dirty" || kind === "committed") {
           const error = yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip);
           expect(error).toMatchObject({
             _tag: "RunConflict",
             detail: expect.stringContaining(worktree),
           });
-          expect(error).toMatchObject({ detail: expect.stringContaining("foreman/unit") });
+          expect(error).toMatchObject({ detail: expect.stringContaining("tidelock/unit") });
           expect(error).toMatchObject({
             detail: expect.stringContaining(kind === "dirty" ? "uncommitted" : "unmerged commits"),
           });
           expect(error).toMatchObject({
-            detail: expect.stringContaining("foreman archive unit --keep-worktree"),
+            detail: expect.stringContaining("tidelock archive unit --keep-worktree"),
           });
           yield* f.request({ _tag: "Archive", name, keepWorktree: true });
           expect(yield* f.fs.exists(worktree)).toBe(true);
           const status = yield* f.request({ _tag: "Status", cwd: f.repo });
           expect(status).toMatchObject({
-            orphans: [{ path: worktree, branch: "foreman/unit", holdsWork: true }],
+            orphans: [{ path: worktree, branch: "tidelock/unit", holdsWork: true }],
           });
         } else {
           yield* f.request({ _tag: "Archive", name });
           expect(yield* f.fs.exists(worktree)).toBe(false);
-          expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+          expect((yield* f.git(f.repo, ["branch", "--list", "tidelock/unit"])).stdout).toBe("");
         }
       }).pipe(Effect.provide(platform)),
   );
@@ -4145,7 +4145,7 @@ exec '${realGit}' "$@"
           state: "unknown",
           failure: {
             message: expect.stringMatching(
-              /^Supervisor operation failed \(PlatformError: [^)]+\) for run unit at .+\. Run foreman doctor and inspect .+ before retrying\.$/,
+              /^Supervisor operation failed \(PlatformError: [^)]+\) for run unit at .+\. Run tidelock doctor and inspect .+ before retrying\.$/,
             ),
           },
         });
@@ -4621,13 +4621,13 @@ exec '${realGit}' "$@"
               expect(result).toMatchObject({ runs: [{ handoff: { text: "Finished work." } }] });
           } else {
             expect(stdout).toContain(`unit\n${f.runDir}\n${kind.padEnd(12)}unit`);
-            expect(stdout).not.toContain("next: foreman wait unit\n");
+            expect(stdout).not.toContain("next: tidelock wait unit\n");
             if (kind === "done") expect(stdout).toContain("Hand-off (turn 1):\nFinished work.");
           }
           if (kind === "done") expect(stdout).toContain(" --timeout 2s");
           else {
-            expect(stdout).toContain(`foreman answer unit q1`);
-            expect(stdout).toContain(`foreman defer unit q1`);
+            expect(stdout).toContain(`tidelock answer unit q1`);
+            expect(stdout).toContain(`tidelock defer unit q1`);
             expect(stdout).not.toContain(" --timeout 2s");
           }
         }).pipe(Effect.provide(platform)),
@@ -5146,7 +5146,7 @@ exec '${realGit}' "$@"
       expect(result.status).toBe(8);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
-      expect(result.stderr).toContain("foreman start --help");
+      expect(result.stderr).toContain("tidelock start --help");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -5187,7 +5187,7 @@ exec '${realGit}' "$@"
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
       expect(errorDetail(result.stderr)).toContain(JSON.stringify(join(f.root, "agy")));
-      expect(result.stderr).toContain("foreman doctor");
+      expect(result.stderr).toContain("tidelock doctor");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -5206,7 +5206,7 @@ exec '${realGit}' "$@"
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
       expect(result.stderr).toContain("17");
-      expect(result.stderr).toContain("foreman doctor");
+      expect(result.stderr).toContain("tidelock doctor");
     }).pipe(Effect.provide(platform)),
   );
 
@@ -5319,7 +5319,7 @@ else {
     Effect.gen(function* () {
       const f = yield* agy({ rules: [] });
       const app = AppLayer(
-        { ...f.env, FOREMAN_LOG_FILE: `${f.scenarioFile}/blocked/log`, LOG_LEVEL: "debug" },
+        { ...f.env, TIDELOCK_LOG_FILE: `${f.scenarioFile}/blocked/log`, LOG_LEVEL: "debug" },
         false,
         async () => {},
         async () => {},
@@ -5574,7 +5574,7 @@ else {
         expect.soft(refused.status).toBe(8);
         expect.soft(refused.stdout).toBe("");
         expect.soft(refused.stderr).toContain("unit");
-        expect.soft(refused.stderr).toContain("foreman status unit");
+        expect.soft(refused.stderr).toContain("tidelock status unit");
         expect.soft(refused.stderr).not.toContain("send a followup");
       }
     }).pipe(Effect.provide(platform)),
@@ -5663,7 +5663,7 @@ else {
           outcome: "timeout",
           runs: [],
           cursor: asked.cursor,
-          next: `foreman wait unit --after ${asked.cursor}`,
+          next: `tidelock wait unit --after ${asked.cursor}`,
         });
         expect(
           yield* f
@@ -5747,7 +5747,7 @@ else {
           ? join(f.root, "custom-daemon.jsonl")
           : join(f.dataDir, "logs/daemon.jsonl");
         const app = AppLayer(
-          { ...f.env, ...(override ? { FOREMAN_LOG_FILE: logFile } : {}), LOG_LEVEL: "debug" },
+          { ...f.env, ...(override ? { TIDELOCK_LOG_FILE: logFile } : {}), LOG_LEVEL: "debug" },
           false,
           async () => {},
           async () => {},
@@ -5760,7 +5760,7 @@ else {
           yield* Effect.yieldNow;
         expect(yield* f.fs.readFileString(logFile)).toContain("daemon.connection.closed");
         yield* Fiber.interrupt(pending);
-        expect(yield* f.fs.exists(join(f.dataDir, "foreman.sock"))).toBe(false);
+        expect(yield* f.fs.exists(join(f.dataDir, "tidelock.sock"))).toBe(false);
       }).pipe(Effect.provide(platform)),
   );
   it.live(
@@ -5795,17 +5795,17 @@ else {
           outcome: "none",
           runs: [],
           cursor: waited.cursor,
-          next: `foreman wait --all --after ${waited.cursor}`,
+          next: `tidelock wait --all --after ${waited.cursor}`,
         });
         const log = yield* f.readLog;
         expect(log.find((entry) => entry.method === "session/new")?.params).toEqual({
           cwd: f.worktree,
           mcpServers: [
             {
-              name: "foreman",
+              name: "tidelock",
               command: expect.any(String),
               args: [expect.any(String), "mcp-question", "--run", "unit"],
-              env: [{ name: "FOREMAN_HOME", value: f.dataDir }],
+              env: [{ name: "TIDELOCK_HOME", value: f.dataDir }],
             },
           ],
           _meta: { antigravity: { systemPrompt: { append: expect.any(String) } } },
@@ -5933,7 +5933,7 @@ else {
       yield* f.untilState("interrupted");
       expect(yield* f.request({ _tag: "Shutdown" })).toEqual({ _tag: "Ok" });
       yield* Fiber.join(fiber).pipe(Effect.timeout("2 seconds"));
-      expect(yield* f.fs.exists(join(f.dataDir, "foreman.sock"))).toBe(false);
+      expect(yield* f.fs.exists(join(f.dataDir, "tidelock.sock"))).toBe(false);
       expect(yield* f.fs.exists(join(f.dataDir, "daemon.lock"))).toBe(false);
     }).pipe(Effect.provide(platform)),
   );
@@ -5957,7 +5957,7 @@ else {
       });
       const error = yield* f.request({ _tag: "Steer", name, message: "late" }).pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "RunConflict", detail: expect.stringContaining("unit") });
-      expect(error).toMatchObject({ detail: expect.stringContaining("foreman status unit") });
+      expect(error).toMatchObject({ detail: expect.stringContaining("tidelock status unit") });
     }).pipe(Effect.provide(platform)),
   );
 
@@ -6044,7 +6044,7 @@ else {
       ).toMatchObject({
         _tag: "RunConflict",
         detail:
-          'unit is waiting on q1; use foreman answer unit q1 "<answer>" and include the change.',
+          'unit is waiting on q1; use tidelock answer unit q1 "<answer>" and include the change.',
       });
       yield* f.request({ _tag: "Answer", name, question: q1, text: "Take path A" });
       expect((yield* f.status()).state).toBe("running");

@@ -3,7 +3,8 @@ import { Effect, FileSystem, Path, Result } from "effect";
 import { CommandLine } from "effect/process";
 import type { Platform } from "./index";
 
-const daemonEndpoint = (dataDir: string) => Effect.succeed(posixPath.join(dataDir, "foreman.sock"));
+const daemonEndpoint = (dataDir: string) =>
+  Effect.succeed(posixPath.join(dataDir, "tidelock.sock"));
 
 export const posix: Platform = {
   name: "posix",

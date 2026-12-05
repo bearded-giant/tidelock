@@ -28,7 +28,7 @@ export function reduceActMessage(
       },
       false,
       intent && "name" in intent
-        ? `connection closed; outcome unknown · foreman status ${intent.name}`
+        ? `connection closed; outcome unknown · tidelock status ${intent.name}`
         : msg.text,
     );
   }
@@ -148,7 +148,7 @@ function open(state: State, resume: ActAction, name?: RunName): State {
     return notice(
       state,
       false,
-      "Acting needs a running foreman daemon of this build; foreman status <run> starts supervision.",
+      "Acting needs a running tidelock daemon of this build; tidelock status <run> starts supervision.",
     );
   const answer = resume === "answer" || resume === "defer" ? answerTarget(state) : null;
   const run = selectedRun(state, name);

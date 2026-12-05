@@ -26,7 +26,7 @@ export function Help({ model, colors }: { model: ViewModel; colors: Theme }) {
     ...legendLines(),
     "◐ starting / unknown   ■ interrupted   ◌ lost",
     "━━━─── budget: time used of the turn's limit, not progress",
-    "foreman status --all for scripts and agents",
+    "tidelock status --all for scripts and agents",
   ];
   return (
     <Box

@@ -32,7 +32,7 @@ const name = Schema.decodeUnknownSync(RunName)("unit");
 const platform = Layer.mergeAll(
   NodeServices.layer,
   Host.layer({
-    name: "foreman",
+    name: "tidelock",
     version: "test",
     build: "test",
     platform: "node",
@@ -259,7 +259,7 @@ it.effect.each(clients)(
       assert.strictEqual(result._tag, "Failure");
       if (result._tag === "Failure") assert.strictEqual(result.failure._tag, "DaemonUnavailable");
       const fs = yield* FileSystem.FileSystem;
-      assert.isFalse(yield* fs.exists(join(server.home, "foreman.sock")));
+      assert.isFalse(yield* fs.exists(join(server.home, "tidelock.sock")));
       assert.isFalse(yield* fs.exists(join(server.home, "daemon.lock")));
     }).pipe(Effect.provide(platform)),
 );

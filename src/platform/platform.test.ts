@@ -28,12 +28,12 @@ describe("daemon endpoint", () => {
     Effect.gen(function* () {
       const platform = yield* CurrentPlatform;
       assert.strictEqual(
-        yield* platform.daemonEndpoint("/home/me/.foreman"),
-        "/home/me/.foreman/foreman.sock",
+        yield* platform.daemonEndpoint("/home/me/.tidelock"),
+        "/home/me/.tidelock/tidelock.sock",
       );
       assert.strictEqual(
-        yield* platform.claimDaemonEndpoint("/home/me/.foreman/"),
-        "/home/me/.foreman/foreman.sock",
+        yield* platform.claimDaemonEndpoint("/home/me/.tidelock/"),
+        "/home/me/.tidelock/tidelock.sock",
       );
     }).pipe(Effect.provide(filesystemWith([]))),
   );
@@ -54,9 +54,9 @@ describe("environment", () => {
 describe("findExecutable", () => {
   it.effect("treats an empty PATH entry as the current directory, like the shell", () =>
     Effect.gen(function* () {
-      const local = `${process.cwd()}/foreman`;
-      assert.strictEqual(yield* posix.findExecutable("foreman", { PATH: ":/opt/bin" }), local);
-    }).pipe(Effect.provide(filesystemWith([`${process.cwd()}/foreman`]))),
+      const local = `${process.cwd()}/tidelock`;
+      assert.strictEqual(yield* posix.findExecutable("tidelock", { PATH: ":/opt/bin" }), local);
+    }).pipe(Effect.provide(filesystemWith([`${process.cwd()}/tidelock`]))),
   );
 
   it.effect(

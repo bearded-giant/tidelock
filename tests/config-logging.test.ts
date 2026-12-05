@@ -9,7 +9,7 @@ import { ndjson, runCli, tempDir } from "./helpers/cli";
 
 async function configFile(content: string) {
   const home = await tempDir();
-  const dir = join(home, ".foreman");
+  const dir = join(home, ".tidelock");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "config.json"), content);
   return home;
@@ -20,7 +20,7 @@ describe("real config and emitted logging", () => {
     "uses only AGY_DELEGATE=%j as the delegate marker",
     async (marker) => {
       const result = await runCli(["--json"], {
-        env: { AGY_DELEGATE: marker, FOREMAN_AGY_DELEGATE: "1" },
+        env: { AGY_DELEGATE: marker, TIDELOCK_AGY_DELEGATE: "1" },
         program: Effect.gen(function* () {
           yield* (yield* Output).result((yield* AppConfig).inDelegate, "delegate");
         }),
@@ -56,8 +56,8 @@ describe("real config and emitted logging", () => {
   it("reads settings and preserves inherited key spellings", async () => {
     const home = await tempDir();
     const env = {
-      Foreman_Home: join(home, "preferred"),
-      foreman_home: join(home, "other"),
+      Tidelock_Home: join(home, "preferred"),
+      tidelock_home: join(home, "other"),
       AGY_BIN: undefined,
       Agy_Bin: "mixed-case-agy",
       Agy_Delegate: "1",
@@ -72,7 +72,7 @@ describe("real config and emitted logging", () => {
         yield* (yield* Output).result(
           {
             home: config.home,
-            defaultHome: path.join(home, ".foreman"),
+            defaultHome: path.join(home, ".tidelock"),
             agyBin: config.agyBin,
             inDelegate: config.inDelegate,
             level: (yield* config.logging).level,
@@ -86,8 +86,8 @@ describe("real config and emitted logging", () => {
     });
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(JSON.parse(result.stdout)).toEqual({
-      home: join(home, ".foreman"),
-      defaultHome: join(home, ".foreman"),
+      home: join(home, ".tidelock"),
+      defaultHome: join(home, ".tidelock"),
       agyBin: "agy",
       inDelegate: false,
       level: "Warn",
@@ -95,13 +95,13 @@ describe("real config and emitted logging", () => {
     });
   });
   it.each([undefined, "", " ", "absolute", "relative"])(
-    "uses FOREMAN_HOME=%s for configuration and state, ignoring legacy paths",
+    "uses TIDELOCK_HOME=%s for configuration and state, ignoring legacy paths",
     async (setting) => {
       const home = await tempDir();
       let override = setting;
       if (setting === "absolute") override = join(home, "selected");
       if (setting === "relative") override = relative(process.cwd(), join(home, "selected"));
-      const expected = override?.trim() ? resolve(override) : join(home, ".foreman");
+      const expected = override?.trim() ? resolve(override) : join(home, ".tidelock");
       await mkdir(expected, { recursive: true });
       await writeFile(join(expected, "config.json"), '{"agyBin":"/missing/home-agy"}');
       const oldConfig = join(home, "old-config", "test-cli");
@@ -110,8 +110,8 @@ describe("real config and emitted logging", () => {
       const result = await runCli(["doctor", "--json"], {
         home,
         env: {
-          FOREMAN_HOME: override,
-          FOREMAN_DATA_DIR: join(home, "old-data"),
+          TIDELOCK_HOME: override,
+          TIDELOCK_DATA_DIR: join(home, "old-data"),
           TEST_CLI_DATA_DIR: join(home, "old-test-data"),
           XDG_CONFIG_HOME: join(home, "old-config"),
           XDG_DATA_HOME: join(home, "old-xdg-data"),
@@ -132,7 +132,7 @@ describe("real config and emitted logging", () => {
     async (bin) => {
       const result = await runCli(["--json"], {
         env: {
-          FOREMAN_HOME: "./relative-data",
+          TIDELOCK_HOME: "./relative-data",
           AGY_BIN: bin,
         },
         program: Effect.gen(function* () {
@@ -211,7 +211,7 @@ describe("real config and emitted logging", () => {
   it("takes the user home from HOME", async () => {
     const home = "/home/me";
     const result = await runCli(["--json"], {
-      env: { FOREMAN_HOME: undefined, HOME: home },
+      env: { TIDELOCK_HOME: undefined, HOME: home },
       program: Effect.gen(function* () {
         const config = yield* AppConfig;
         yield* (yield* Output).result(
@@ -222,13 +222,13 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
-      home: resolve(home, ".foreman"),
+      home: resolve(home, ".tidelock"),
       userHome: resolve(home),
     });
   });
   it.each([
     { env: {}, bin: "agy" },
-    { env: { AGY_BIN: "/tools/agy", FOREMAN_AGY_BIN: "ignored" }, bin: "/tools/agy" },
+    { env: { AGY_BIN: "/tools/agy", TIDELOCK_AGY_BIN: "ignored" }, bin: "/tools/agy" },
     { env: { AGY_BIN: " " }, bin: "agy" },
   ])("resolves the agy executable from $env", async ({ env, bin }) => {
     const result = await runCli(["--json"], {
@@ -416,7 +416,7 @@ describe("real config and emitted logging", () => {
     });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      configFile: join(home, ".foreman", "config.json"),
+      configFile: join(home, ".tidelock", "config.json"),
     });
     expect(
       ndjson(result.stderr).filter((record) =>
@@ -441,7 +441,7 @@ describe("real config and emitted logging", () => {
       env: { TEST_CLI_LOG_FILE: join(occupied, "log"), TEST_CLI_LOG_FORMAT: "json" },
     });
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`Config file: ${join(home, ".foreman", "config.json")}`);
+    expect(result.stdout).toContain(`Config file: ${join(home, ".tidelock", "config.json")}`);
     expect(ndjson(result.stderr)).toEqual([
       expect.objectContaining({ msg: "configuration checked", level: "debug" }),
       expect.objectContaining({

@@ -5,9 +5,9 @@ import { Schema } from "effect";
 import { QuestionId } from "../src/schemas/daemon";
 import { type Fixture, fixture } from "./helpers";
 
-const model = process.env.FOREMAN_SMOKE_AGY_MODEL ?? "gemini-4-neon";
-const enabled = process.env.FOREMAN_SMOKE === "1" && Bun.which("agy") !== null;
-if (process.env.FOREMAN_SMOKE === "1" && !enabled)
+const model = process.env.TIDELOCK_SMOKE_AGY_MODEL ?? "gemini-4-neon";
+const enabled = process.env.TIDELOCK_SMOKE === "1" && Bun.which("agy") !== null;
+if (process.env.TIDELOCK_SMOKE === "1" && !enabled)
   console.log("agy smoke tests skipped: agy is not on PATH");
 
 function smoke(name: string, body: (f: Fixture) => Promise<void>) {

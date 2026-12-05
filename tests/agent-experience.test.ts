@@ -1,6 +1,6 @@
 // RFC 0002 "Model routing and its errors" and "The agent experience": what Claude sees through the
 // CLI. Routing errors name the input, the reason and the fix, exit 2 before any daemon is
-// contacted, and carry candidates in --json; `foreman models` lists agy's catalog; `foreman doctor`
+// contacted, and carry candidates in --json; `tidelock models` lists agy's catalog; `tidelock doctor`
 // reports each provider.
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,18 +31,18 @@ const AGY_CACHE_MODELS = AGY_MODELS.map(([id, name]) => {
 });
 
 /**
- * foreman's home with a fresh agy catalog cache, and a fake `agy` that prints its version and
+ * tidelock's home with a fresh agy catalog cache, and a fake `agy` that prints its version and
  * model list and logs each invocation. `agy: false` leaves agy uninstalled instead.
  */
 async function setup(options: { agy?: boolean } = {}) {
   const home = await tempDir();
-  const foremanHome = join(home, "foreman");
+  const tidelockHome = join(home, "tidelock");
   const bin = join(home, "bin");
   const calls = join(home, "agy-calls.log");
-  await mkdir(join(foremanHome, "providers", "agy"), { recursive: true });
+  await mkdir(join(tidelockHome, "providers", "agy"), { recursive: true });
   await mkdir(bin, { recursive: true });
   await writeFile(
-    join(foremanHome, "providers", "agy", "models.json"),
+    join(tidelockHome, "providers", "agy", "models.json"),
     JSON.stringify({
       fetchedAt: new Date().toISOString(),
       agyVersion: AGY_VERSION,
@@ -66,7 +66,7 @@ else process.exit(2);
   const contract = join(home, "contract.md");
   await writeFile(contract, "Work");
   const env = {
-    FOREMAN_HOME: foremanHome,
+    TIDELOCK_HOME: tidelockHome,
     AGY_BIN: options.agy === false ? "agy" : agy,
     PATH: `${bin}:/usr/bin:/bin`,
   };
@@ -85,12 +85,13 @@ else process.exit(2);
   const agyCalls = async () =>
     (await readFile(calls, "utf8").catch(() => "")).split("\n").filter(Boolean);
   const exists = (file: string) =>
-    access(join(foremanHome, file)).then(
+    access(join(tidelockHome, file)).then(
       () => true,
       () => false,
     );
-  /** True when the CLI reached for a daemon: a socket or lock appeared in foreman's home. */
-  const daemonTouched = async () => (await exists("foreman.sock")) || (await exists("daemon.lock"));
+  /** True when the CLI reached for a daemon: a socket or lock appeared in tidelock's home. */
+  const daemonTouched = async () =>
+    (await exists("tidelock.sock")) || (await exists("daemon.lock"));
   return { run, start, agyCalls, daemonTouched };
 }
 
@@ -109,7 +110,7 @@ describe("start with a model agy doesn't resolve", () => {
         tag: "ModelUnresolved",
         message: errorTable.ModelUnresolved.message,
         detail:
-          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+          'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.',
         retryable: false,
       },
     });
@@ -129,7 +130,7 @@ describe("start with a model agy doesn't resolve", () => {
     expect(result.status).toBe(2);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(
-      'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run foreman models to see every model.',
+      'Unknown model "gemini-4-neo": agy doesn\'t list it. Did you mean gemini-4-neon (agy)? Run tidelock models to see every model.',
     );
   });
 
@@ -137,7 +138,7 @@ describe("start with a model agy doesn't resolve", () => {
     [
       "no near miss",
       ["--model", "gemini-9-ultra"],
-      'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run foreman models to see the available models.',
+      'Unknown model "gemini-9-ultra": agy doesn\'t list it. Run tidelock models to see the available models.',
     ],
     [
       "an effort suffix that disagrees with --effort",
@@ -175,7 +176,7 @@ describe("start with a model agy doesn't resolve", () => {
 const byModel = (left: { model: string }, right: { model: string }) =>
   left.model.localeCompare(right.model);
 
-describe("foreman models", () => {
+describe("tidelock models", () => {
   it("lists agy's catalog with efforts, default efforts and the default model", async () => {
     const f = await setup();
     const result = await f.run(["models", "--json"]);
@@ -217,7 +218,7 @@ describe("foreman models", () => {
   });
 });
 
-describe("foreman doctor", () => {
+describe("tidelock doctor", () => {
   it("reports agy as the only provider section in --json", async () => {
     const f = await setup();
     const result = await f.run(["doctor", "--json"]);
@@ -229,11 +230,11 @@ describe("foreman doctor", () => {
       "configError",
       "configFile",
       "daemon",
-      "foremanOnPath",
       "home",
       "homePermissions",
       "name",
       "platform",
+      "tidelockOnPath",
       "version",
     ]);
     expect(typeof report.agy).toBe("object");

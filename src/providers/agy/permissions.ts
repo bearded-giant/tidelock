@@ -1,5 +1,5 @@
 /**
- * How foreman answers agy's permission requests: the decision for a tool call given the run's
+ * How tidelock answers agy's permission requests: the decision for a tool call given the run's
  * access and turn kind, the option that carries it, and the run failure a refusal causes.
  * docs/rfcs/0002-providers.md "Permissions" is the table. Pure functions.
  */
@@ -12,7 +12,7 @@ export type PermissionDecision = "approved" | "rejected";
 export interface PermissionRequest {
   /** The tool call's ACP kind: execute, edit, delete, move, read, fetch, other, ... */
   readonly kind: string;
-  /** agy's tool name (`run_command`, `mcp_foreman_ask_orchestrator`), when it sent one. */
+  /** agy's tool name (`run_command`, `mcp_tidelock_ask_orchestrator`), when it sent one. */
   readonly name: string | null;
   readonly access: Access;
   readonly turnKind: TurnKind;
@@ -27,7 +27,7 @@ export interface PermissionOption {
   readonly kind: string;
 }
 
-const ASK_ORCHESTRATOR_TOOL = "mcp_foreman_ask_orchestrator";
+const ASK_ORCHESTRATOR_TOOL = "mcp_tidelock_ask_orchestrator";
 const EDIT_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move"]);
 
 /** Decides a permission request from the tool, the run's access and the turn kind. */
@@ -48,7 +48,7 @@ const firstRejection = (options: readonly PermissionOption[]): string | null =>
 
 /**
  * Picks the option id that carries a decision, never an `allow_always`. An approval with no
- * `allow_once` option falls back to the rejection choice, so foreman never grants more than
+ * `allow_once` option falls back to the rejection choice, so tidelock never grants more than
  * it decided. Returns null when no option fits; the caller then answers
  * `{outcome: {outcome: "cancelled"}}`.
  */
@@ -63,8 +63,8 @@ export function pickOption(
   return firstOfKind(options, "reject_once") ?? firstRejection(options);
 }
 
-/** The run failure message after foreman refused a tool call (agy then ends the turn). */
+/** The run failure message after tidelock refused a tool call (agy then ends the turn). */
 export function refusalMessage(title: string, kind: string, turnKind: TurnKind): string {
   const where = turnKind === "handoff" ? "the budget hand-off turn" : "a read-only run";
-  return `foreman refused ${title} (${kind}) in ${where}; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.`;
+  return `tidelock refused ${title} (${kind}) in ${where}; agy ends a turn when a permission is refused. Follow up with narrower instructions or start a write run.`;
 }

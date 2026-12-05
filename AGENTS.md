@@ -1,12 +1,12 @@
-# foreman
+# tidelock
 
 Instructions for coding agents working in this repository. Keep this file under 200 lines: it is loaded at the start of every session. Put area-specific detail in a doc and link it from Deeper context.
 
 ## Overview
 
-foreman 0.6.0 lets Claude Code delegate coding tasks to agy (Gemini) in git worktrees and supervise them through a local daemon. agy is Google's Antigravity CLI and the only provider; foreman drives `agy acp` (the Agent Client Protocol, JSON-RPC over stdio) with agy's own sign-in. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `foreman`, built from source.
+tidelock 0.6.0 lets Claude Code delegate coding tasks to agy (Gemini) in git worktrees and supervise them through a local daemon. agy is Google's Antigravity CLI and the only provider; tidelock drives `agy acp` (the Agent Client Protocol, JSON-RPC over stdio) with agy's own sign-in. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `tidelock`, built from source.
 
-The daemon owns turns, question deferral and late answers, and budgets. Mutation continuations wait on the named run; explicit `wait --all` supervises a repo group. `foreman monitor` is the human's live view and can act after confirmation; agents use `status --all`, `wait` and `events`. Agents learn the installed version through `foreman guide` and command `--help`; `foreman skill install` installs the thin entry point. Read [repo setup](README.md#one-time-repo-setup) before delegating into another repo and [architecture](docs/architecture.md) before changing supervision or storage.
+The daemon owns turns, question deferral and late answers, and budgets. Mutation continuations wait on the named run; explicit `wait --all` supervises a repo group. `tidelock monitor` is the human's live view and can act after confirmation; agents use `status --all`, `wait` and `events`. Agents learn the installed version through `tidelock guide` and command `--help`; `tidelock skill install` installs the thin entry point. Read [repo setup](README.md#one-time-repo-setup) before delegating into another repo and [architecture](docs/architecture.md) before changing supervision or storage.
 
 ## Commands
 
@@ -20,11 +20,11 @@ Run these from the repo root. They are the only supported way to build, test, an
 | `bun run test:unit tests/cli.test.ts` | One test file (any path or name filter works) |
 | `bun run coverage` | The unit suite with V8 coverage into `coverage/` |
 | `bun run e2e` | Build, then run `e2e/` against the compiled binary with Bun's runner |
-| `bun run smoke` | Development only: `smoke/real-agy.test.ts` runs real agy turns, plus harness regressions; build first, then set `FOREMAN_SMOKE=1` (uses your agy sign-in) |
+| `bun run smoke` | Development only: `smoke/real-agy.test.ts` runs real agy turns, plus harness regressions; build first, then set `TIDELOCK_SMOKE=1` (uses your agy sign-in) |
 | `bun run lint` | Biome checks, including the `biome-plugins/` Grit rules |
 | `bun run format` | Biome formatting and safe fixes |
 | `bun run typecheck` | `tsc --noEmit` |
-| `bun run build` | Compile `dist/foreman` for this host |
+| `bun run build` | Compile `dist/tidelock` for this host |
 | `bun scripts/generate-skill.ts` | Regenerate the checked-in skill from `src/guide/skill.ts` |
 | `bun run check` | lint, typecheck, test and e2e: the gate before a commit |
 | `bun run clean` | Remove `dist/`, `coverage/`, `logs/`, `.dev/` |
@@ -80,7 +80,7 @@ Claude Code loads the path-scoped rules below natively; agy doesn't see them, so
 
 - Commands follow `src/commands/doctor.ts`: a thin handler calling a program in `core/`, schemas in `schemas/`, results through Output. Register new commands in `cli.ts`.
 - Services are namespaced `Context.Service` classes with static layers. Only `bin.ts` supplies Bun services; tests supply Node services. Core code stays platform-free (enforced by `guard-boundaries.ts` and `biome-plugins/boundaries.grit`).
-- Only `config.ts` reads the environment. Project variables use the `FOREMAN_` prefix. A new setting gets schema validation, a precedence test, and entries in `.env.example` and README.
+- Only `config.ts` reads the environment. Project variables use the `TIDELOCK_` prefix. A new setting gets schema validation, a precedence test, and entries in `.env.example` and README.
 - stdout carries results only; `--json` prints one JSON value. Failures leave stdout empty and render once on stderr.
 - Schema comes from `effect`; never add `@effect/schema` or zod.
 - Prefer the project's existing patterns and dependencies over new ones. Add a dependency only when nothing in the project already covers the need.
@@ -122,7 +122,7 @@ Errors are `Schema.TaggedError` classes in `src/errors.ts`, each with a row in t
 - If a fix hasn't worked after two attempts with no new diagnostic step in between, stop. Write down what you learned, list two or three other root-cause hypotheses, and ask which to pursue. Running a new diagnostic between attempts resets the count.
 - Read logs and error output before guessing.
 
-`bun run dev` appends JSON records to `logs/cli.jsonl` and copies stderr to `logs/cli.log` (rotated past 5 MB). Set `LOG_LEVEL=debug` for more; `FOREMAN_LOG_FORMAT=json` switches stderr to JSON. Each run emits one `command` record (command, exit code, error tag, duration): debug on success, error on failure, filtered by the configured level.
+`bun run dev` appends JSON records to `logs/cli.jsonl` and copies stderr to `logs/cli.log` (rotated past 5 MB). Set `LOG_LEVEL=debug` for more; `TIDELOCK_LOG_FORMAT=json` switches stderr to JSON. Each run emits one `command` record (command, exit code, error tag, duration): debug on success, error on failure, filtered by the configured level.
 
 ## Git hooks
 
@@ -142,7 +142,7 @@ The MCP server wrapper, Channels push, launchd installation and an archive-delet
 
 ## Pending user actions
 
-Verify that the repository branch ruleset requires `ci-ok`; repository files do not establish the hosted setting. Confirm that agy accepts the repo's hooks with `foreman doctor`; follow [README repo setup](README.md#one-time-repo-setup) for this repo and others.
+Verify that the repository branch ruleset requires `ci-ok`; repository files do not establish the hosted setting. Confirm that agy accepts the repo's hooks with `tidelock doctor`; follow [README repo setup](README.md#one-time-repo-setup) for this repo and others.
 
 ## Deeper context
 
@@ -156,4 +156,4 @@ Read these only when the task needs them.
 | CLI, services, testing and verification guidance | [`docs/guidance/typescript-cli/index.md`](docs/guidance/typescript-cli/index.md) |
 | Effect names and patterns | [`docs/guidance/effect/index.md`](docs/guidance/effect/index.md) |
 | Config and logging acceptance matrix | [`docs/acceptance/typescript-cli.md`](docs/acceptance/typescript-cli.md) |
-| `foreman monitor` TUI colors, glyphs, motion and layout | [`docs/design/monitor.md`](docs/design/monitor.md) |
+| `tidelock monitor` TUI colors, glyphs, motion and layout | [`docs/design/monitor.md`](docs/design/monitor.md) |

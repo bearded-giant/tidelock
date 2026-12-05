@@ -1,5 +1,5 @@
 /**
- * Starting `agy acp`: its directories under foreman's home, the ordered channel, the
+ * Starting `agy acp`: its directories under tidelock's home, the ordered channel, the
  * initialize handshake with its protocol check, and agy's wording for every way that fails.
  */
 import { type Duration, Effect, FileSystem, Path, type Schema } from "effect";
@@ -9,20 +9,21 @@ import * as Acp from "../../schemas/acp";
 import { type ChannelEnd, openChannel, type RpcError } from "../jsonrpc";
 import type { AgyChannel } from "./live";
 
-/** The ACP version foreman speaks. */
+/** The ACP version tidelock speaks. */
 export const ACP_PROTOCOL_VERSION = 1;
 
 const INITIALIZE_TIMEOUT = "60 seconds";
 
 /** The failure when agy refuses a session or turn because nobody is signed in. */
-export const SIGNED_OUT = "agy isn't signed in. Run agy once and sign in, then run foreman doctor.";
+export const SIGNED_OUT =
+  "agy isn't signed in. Run agy once and sign in, then run tidelock doctor.";
 
 /** Whether an agy error message is about signing in (agy 1.5.14 says `auth_required`). */
 export const mentionsAuth = (message: string) => /auth/i.test(message);
 
 /** The failure when agy's reply to `method` doesn't decode. */
 export const mismatchDetail = (method: string) =>
-  `agy's reply to ${method} did not match the supported protocol; run foreman doctor and check the agy version.`;
+  `agy's reply to ${method} did not match the supported protocol; run tidelock doctor and check the agy version.`;
 
 /** AgyUnavailable for a reply to `method` that doesn't decode. */
 export const replyMismatch = (method: string) =>
@@ -31,11 +32,11 @@ export const replyMismatch = (method: string) =>
 /** Settings for one `agy acp` child. */
 export interface AgyLaunchOptions {
   readonly agyBin: string;
-  /** foreman's home: the ACP log and agy's empty launch directory live under it. */
+  /** tidelock's home: the ACP log and agy's empty launch directory live under it. */
   readonly home: string;
   /** The complete child environment. */
   readonly env: Readonly<Record<string, string>>;
-  /** foreman's version, sent in the initialize handshake. */
+  /** tidelock's version, sent in the initialize handshake. */
   readonly version: string;
   readonly stderr: (line: string) => Effect.Effect<void>;
 }
@@ -43,7 +44,7 @@ export interface AgyLaunchOptions {
 function endDetail(agyBin: string, end: ChannelEnd): string {
   if (end._tag === "Closed") return "agy connection closed";
   if (end.reason === "launch") {
-    return `could not launch agy (${end.detail}). Install agy or set AGY_BIN, then run foreman doctor.`;
+    return `could not launch agy (${end.detail}). Install agy or set AGY_BIN, then run tidelock doctor.`;
   }
   if (end.reason === "exit") return `agy exited with code ${end.exitCode}`;
   return `agy ${JSON.stringify(agyBin)}: ${end.detail}`;
@@ -57,7 +58,7 @@ const initialize = Effect.fnUntraced(function* (channel: AgyChannel, version: st
       {
         protocolVersion: ACP_PROTOCOL_VERSION,
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-        clientInfo: { name: "foreman", version },
+        clientInfo: { name: "tidelock", version },
       },
       Acp.InitializeResult,
       { timeout: INITIALIZE_TIMEOUT },
@@ -67,14 +68,14 @@ const initialize = Effect.fnUntraced(function* (channel: AgyChannel, version: st
       Effect.catchTag("RpcError", (error) =>
         Effect.fail(
           new AgyUnavailable({
-            detail: `agy refused initialize (${error.message}); run foreman doctor and check the agy version.`,
+            detail: `agy refused initialize (${error.message}); run tidelock doctor and check the agy version.`,
           }),
         ),
       ),
       Effect.catchTag("RpcRequestTimeout", (error) =>
         Effect.fail(
           new AgyUnavailable({
-            detail: `agy did not answer initialize within ${error.timeoutMs} ms; run foreman doctor before retrying.`,
+            detail: `agy did not answer initialize within ${error.timeoutMs} ms; run tidelock doctor before retrying.`,
           }),
         ),
       ),
@@ -83,11 +84,11 @@ const initialize = Effect.fnUntraced(function* (channel: AgyChannel, version: st
 });
 
 /**
- * Starts `agy acp` in an empty directory under foreman's home and sends initialize, without
+ * Starts `agy acp` in an empty directory under tidelock's home and sends initialize, without
  * judging the protocol version it answers with. The child closes with the caller's scope.
  * @returns The ordered channel and what initialize reported (agentVersion null when none).
  * @throws {AgyUnavailable} When agy can't be launched, refuses or times out on initialize,
- * answers with a reply that doesn't decode, or its directories under foreman's home can't
+ * answers with a reply that doesn't decode, or its directories under tidelock's home can't
  * be created.
  */
 export const startAgy = Effect.fn("agy.start")(function* (options: AgyLaunchOptions) {
@@ -127,13 +128,13 @@ export const startAgy = Effect.fn("agy.start")(function* (options: AgyLaunchOpti
  * The child closes with the caller's scope.
  * @returns The ordered channel and the agy version initialize reported (null when none).
  * @throws {AgyUnavailable} When agy can't be launched, refuses or times out on initialize,
- * speaks another ACP protocol, or its directories under foreman's home can't be created.
+ * speaks another ACP protocol, or its directories under tidelock's home can't be created.
  */
 export const launchAgy = Effect.fn("agy.launch")(function* (options: AgyLaunchOptions) {
   const { channel, protocolVersion, agentVersion } = yield* startAgy(options);
   if (protocolVersion !== ACP_PROTOCOL_VERSION) {
     return yield* new AgyUnavailable({
-      detail: `agy speaks ACP protocol ${protocolVersion}; foreman supports ${ACP_PROTOCOL_VERSION}. Install agy 1.5.25 or a compatible version, then run foreman doctor.`,
+      detail: `agy speaks ACP protocol ${protocolVersion}; tidelock supports ${ACP_PROTOCOL_VERSION}. Install agy 1.5.25 or a compatible version, then run tidelock doctor.`,
     });
   }
   return { channel, agentVersion };
@@ -164,7 +165,7 @@ export const sessionRequest = <A, I>(
  * with the work half done.
  */
 export const UNATTENDED_INSTRUCTIONS =
-  "foreman is running you unattended for an orchestrator, and only foreman starts your next turn. " +
+  "tidelock is running you unattended for an orchestrator, and only tidelock starts your next turn. " +
   "Run every command in the foreground and wait for it to finish before you continue: set " +
   "WaitMsBeforeAsync to cover the command's whole runtime, and never end your turn while a " +
   "command you started is still running. When you need a decision, call ask_orchestrator " +

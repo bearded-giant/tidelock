@@ -1,5 +1,5 @@
 /**
- * The agy `Provider`: `agy acp` (Agent Client Protocol over stdio) with foreman answering
+ * The agy `Provider`: `agy acp` (Agent Client Protocol over stdio) with tidelock answering
  * agy's permission requests. Wiring only: names, the filtered environment,
  * the version warning from the last handshake, repo hook checks and how to connect.
  * docs/rfcs/0002-providers.md "The agy adapter" is the design.
@@ -15,7 +15,7 @@ import { checkAgyEffort } from "./effort";
 import { agyEnvironment } from "./environment";
 import { findAgyHooks } from "./hooks";
 
-/** The oldest agy release and the ACP version this foreman was verified against. */
+/** The oldest agy release and the ACP version this tidelock was verified against. */
 export const supportedAgy = { version: "1.5.25", protocolVersion: 1 } as const;
 
 /** The model an agy run uses when the start names none. */
@@ -24,12 +24,12 @@ export const DEFAULT_MODEL = "gemini-4-neon";
 /** What the agy provider needs from configuration. */
 export interface AgyProviderOptions {
   readonly agyBin: string;
-  /** foreman's home: logs, the model cache and agy's launch directory live under it. */
+  /** tidelock's home: logs, the model cache and agy's launch directory live under it. */
   readonly home: string;
   readonly inheritedEnvironment: Readonly<Record<string, string | undefined>>;
-  /** foreman's version, sent in the initialize handshake. */
+  /** tidelock's version, sent in the initialize handshake. */
   readonly version: string;
-  /** foreman's own command line (Host.executable), which agy runs as the question bridge. */
+  /** tidelock's own command line (Host.executable), which agy runs as the question bridge. */
   readonly executable: readonly string[];
 }
 
@@ -58,7 +58,7 @@ const atLeastSupported = (version: string) => {
 export function versionWarning(agyBin: string, agentVersion: string | null | undefined) {
   if (agentVersion === undefined || (agentVersion !== null && atLeastSupported(agentVersion)))
     return null;
-  const action = `Install agy ${supportedAgy.version} or newer, or correct AGY_BIN, then run foreman doctor to check compatibility.`;
+  const action = `Install agy ${supportedAgy.version} or newer, or correct AGY_BIN, then run tidelock doctor to check compatibility.`;
   const found = agentVersion === null ? "reported no version" : `is version ${agentVersion}`;
   return `agy ${JSON.stringify(agyBin)} ${found}; compatibility is unverified. ${action}`;
 }

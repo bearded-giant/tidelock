@@ -74,7 +74,7 @@ const runFixture = Effect.fnUntraced(function* <E extends Record<string, string>
   yield* fs.writeFileString(scenarioFile, scenario);
   const env = {
     HOME: root,
-    FOREMAN_HOME: dataDir,
+    TIDELOCK_HOME: dataDir,
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
     ...providerEnv(root, scenarioFile),
     LOG_LEVEL: "none",
