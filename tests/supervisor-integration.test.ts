@@ -3268,6 +3268,32 @@ exec '${realGit}' "$@"
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
 
+  it.live("an interrupt agy dies on stays unconfirmed, then the run is lost", () =>
+    Effect.gen(function* () {
+      const f = yield* agy({
+        rules: [acp.prompt([{ awaitRequest: "session/cancel" }, { exit: 17 }])],
+      });
+      yield* f.launch();
+      yield* f.start();
+      // well under agy's 30 s cancel wait, so only the exit can end the interrupt
+      expect(
+        yield* f.request({ _tag: "Interrupt", name }).pipe(Effect.timeout("10 seconds")),
+      ).toMatchObject({ _tag: "Accepted" });
+      // the interrupt holds the run lock, so the loss queued by agy's exit always lands after it
+      const lost = yield* f.untilState("lost");
+      expect(lost.warnings).toContain(
+        "Interrupt of run unit was not confirmed by agy (agy exited with code 17). Run foreman wait unit; execution remains unconfirmed until the run becomes inactive.",
+      );
+      expect(lost.failure?.message).toContain("agy exited with code 17");
+      const events = (yield* Store.readEvents(f.runDir)).events.map(({ event }) => event);
+      expect(events.filter(({ _tag }) => _tag === "StateChanged").slice(-2)).toEqual([
+        { _tag: "StateChanged", from: "running", to: "unknown" },
+        { _tag: "StateChanged", from: "unknown", to: "lost" },
+      ]);
+      expect(events.some(({ _tag }) => _tag === "Interrupted")).toBe(false);
+    }).pipe(Effect.provide(platform)),
+  );
+
   it.live("release O6: background persistence failures keep safe operation context", () => {
     const records: LogEntry[] = [];
     const logger = Logger.make((input) =>
