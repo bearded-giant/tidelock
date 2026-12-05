@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
 import {
@@ -179,6 +179,36 @@ const splitCommand = (commandLine: string) => {
   const [started, completed] = acp.command(commandLine, "");
   assert(started !== undefined && completed !== undefined);
   return { started, completed };
+};
+// agy's prompt gets no reply until the turn ends, so a start fails at the record of turn t1.
+const failTurnRecord = (
+  f: { readonly fs: FileSystem.FileSystem; readonly runDir: string },
+  { beforeFault = Effect.void, persist = false } = {},
+) => {
+  let injected = false;
+  return {
+    ...f.fs,
+    writeFileString: (
+      file: string,
+      text: string,
+      options?: Parameters<typeof f.fs.writeFileString>[2],
+    ) =>
+      Effect.gen(function* () {
+        if (
+          injected ||
+          file !== join(f.runDir, "run.json.tmp") ||
+          !text.includes('"activeTurnId":"t1"')
+        )
+          return yield* f.fs.writeFileString(file, text, options);
+        injected = true;
+        yield* beforeFault;
+        yield* f.fs.makeDirectory(file);
+        if (persist) return yield* f.fs.writeFileString(file, text, options);
+        yield* f.fs
+          .writeFileString(file, text, options)
+          .pipe(Effect.ensuring(f.fs.remove(file, { recursive: true }).pipe(Effect.orDie)));
+      }),
+  };
 };
 const LogMessage = Schema.Struct({
   method: Schema.optionalKey(Schema.String),
@@ -3061,7 +3091,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("socket interrupt cancels a start during setup before looking up its run", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const pending = yield* f
         .start({
@@ -3142,7 +3172,7 @@ exec '${realGit}' "$@"
 
   it.live("failed setup retains dirty work and reports both the exit and retained path", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const error = yield* f
         .start({
@@ -3168,26 +3198,7 @@ exec '${realGit}' "$@"
 
   it.live("preflight cancellation joins setup and releases ownership before acknowledging", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
-      const config = yield* Effect.service(AppConfig).pipe(Effect.provide(AppConfig.layer(f.env)));
-      const registry = yield* makeRegistry(f.dataDir);
-      const servers = yield* makeConnections(
-        config,
-        "test",
-        registry,
-        () => Effect.void,
-        () => Effect.void,
-      );
-      const turns = yield* makeTurns(registry, servers, config);
-      const body = {
-        _tag: "Start" as const,
-        name,
-        worktree: f.repo,
-        newWorktree: true,
-        contract: "Do the work",
-        write: false,
-        skipDepsCheck: false,
-      };
+      const { turns, body, ...f } = yield* agyPreflightFixture();
       const pending = yield* turns
         .start(
           {
@@ -3214,7 +3225,7 @@ exec '${realGit}' "$@"
     "socket Start refuses %s without managed mode before touching the repository",
     (option) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* agy({ rules: [] });
         yield* f.launch();
         const exclude = yield* f.fs.readFileString(join(f.repo, ".git/info/exclude"));
         const result = yield* f
@@ -3236,7 +3247,7 @@ exec '${realGit}' "$@"
     "setup deadline %s joins its process group, rolls back and releases the reservation",
     (budgetMs) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         yield* f.launch();
         const pending = yield* f
           .start({
@@ -3265,7 +3276,7 @@ exec '${realGit}' "$@"
 
   it.live("release B1: refuses a skipped name and preserves all of its history", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.fs.makeDirectory(f.runDir, { recursive: true });
       yield* f.fs.writeFileString(join(f.runDir, "run.json"), "unreadable record");
       yield* f.fs.writeFileString(join(f.runDir, "last-message.md"), "irreplaceable work");
@@ -3308,8 +3319,8 @@ exec '${realGit}' "$@"
 
   it.live("release B2: Unicode named, group and accepted cursors round-trip without replay", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([complete()]), { ...turnRule(), repeat: true }),
+      const f = yield* agy(
+        { rules: [acp.prompt([]), { ...acp.held([]), repeat: true }] },
         false,
         "项目-東京",
       );
@@ -3330,7 +3341,7 @@ exec '${realGit}' "$@"
 
   it.live("release O3: group waits preserve git discovery failures", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
+      const f = yield* agy({ rules: [acp.held([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.fs.writeFileString(join(f.repo, ".git/config"), "[broken");
@@ -3344,30 +3355,18 @@ exec '${realGit}' "$@"
     "release O7: diagnostic capture retains useful output and redacts token-shaped secrets",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
+        const f = yield* agy({
+          rules: [
+            acp.prompt([
               { stderr: "useful stderr sk-testPrivateSentinel" },
-              notify(Codex.Method.itemCompleted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: {
-                  type: "commandExecution",
-                  id: "cmd",
-                  command: "test",
-                  status: "completed",
-                  aggregatedOutput: "useful command output sk-testPrivateSentinel",
-                  exitCode: 0,
-                },
-              }),
-              complete(),
+              ...acp.command("test", "useful command output sk-testPrivateSentinel"),
             ]),
-          ),
-        );
+          ],
+        });
         yield* f.launch();
         yield* f.start();
         yield* f.wait();
-        const stderr = join(f.dataDir, "logs/app-server.log");
+        const stderr = join(f.dataDir, "logs/agy-stderr.log");
         while (!(yield* f.fs.exists(stderr))) yield* Effect.yieldNow;
         while (!(yield* f.fs.readFileString(stderr)).includes("useful stderr [redacted]\n"))
           yield* Effect.yieldNow;
@@ -3375,17 +3374,15 @@ exec '${realGit}' "$@"
         expect(yield* f.fs.readFileString(join(f.runDir, "events.jsonl"))).toContain(
           "useful command output [redacted]",
         );
-        expect(yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"))).toContain(
-          "useful command output [redacted]",
-        );
-        for (const file of [stderr, join(f.runDir, "codex.jsonl"), join(f.runDir, "events.jsonl")])
+        expect(yield* f.fs.readFileString(f.rawLog)).toContain("useful command output [redacted]");
+        for (const file of [stderr, f.rawLog, join(f.runDir, "events.jsonl")])
           expect(yield* f.fs.readFileString(file)).not.toContain("sk-testPrivateSentinel");
       }).pipe(Effect.provide(platform)),
   );
 
   it.live("release B2: legacy Latin-1 cursors retain paths whose bytes also form valid UTF-8", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()), false, "Ã©");
+      const f = yield* agy({ rules: [acp.held([])] }, false, "Ã©");
       yield* f.launch();
       yield* f.start();
       const legacy = Schema.decodeUnknownSync(D.Cursor)(
@@ -3399,22 +3396,21 @@ exec '${realGit}' "$@"
 
   it.live("review: stderr redacts private-key blocks across transport lines", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
+      const f = yield* agy({
+        rules: [
+          acp.prompt([
             { stderr: "before-private-key" },
             { stderr: "-----BEGIN RSA PRIVATE KEY-----" }, // pragma: allowlist secret -- synthetic fixture
             { stderr: "short-private-key-payload" },
             { stderr: "-----END RSA PRIVATE KEY-----" }, // pragma: allowlist secret -- synthetic fixture
             { stderr: "after-private-key" },
-            complete(),
           ]),
-        ),
-      );
+        ],
+      });
       yield* f.launch();
       yield* f.start();
       yield* f.wait();
-      const file = join(f.dataDir, "logs/app-server.log");
+      const file = join(f.dataDir, "logs/agy-stderr.log");
       while (!(yield* f.fs.exists(file))) yield* Effect.yieldNow;
       while (!(yield* f.fs.readFileString(file)).includes("after-private-key\n"))
         yield* Effect.yieldNow;
@@ -3430,17 +3426,19 @@ exec '${realGit}' "$@"
 
   it.live("review: concurrent retirement joins the first connection cleanup", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const registry = yield* makeRegistry(f.dataDir);
       const config = yield* AppConfig.pipe(Effect.provide(AppConfig.layer(f.env)));
+      const bridge = yield* Effect.service(Host).pipe(Effect.provide(bridgeHost(yield* Host)));
       const servers = yield* makeConnections(
         config,
         "test",
         registry,
         () => Effect.void,
         () => Effect.void,
+        yield* makeProviders(config, "test", bridge.executable),
       );
-      const server = yield* servers.get("codex");
+      const server = yield* servers.get("agy");
       const held = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const completed = yield* Deferred.make<void>();
@@ -3466,7 +3464,7 @@ exec '${realGit}' "$@"
 
   it.live("review: journal reconciliation stops after finding its published transition", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       const first = yield* f.launch();
       yield* f.start();
       yield* f.wait();
@@ -3488,7 +3486,7 @@ exec '${realGit}' "$@"
 
   it.live("release B5: future formats refuse archive before managed-worktree cleanup", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true });
       yield* f.wait();
@@ -3520,7 +3518,7 @@ exec '${realGit}' "$@"
 
   it.live("diagnostics: archive explains an active persisted run record", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
@@ -3550,18 +3548,12 @@ exec '${realGit}' "$@"
       ),
     );
     return Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule(), {
-          method: Codex.Method.turnSteer,
-          respond: { result: { turnId: "{{turn}}" } },
-          steps: [{ exit: 17 }],
-        }),
-      );
+      const f = yield* agy({ rules: [untilSteered([]), acp.prompt([{ exit: 17 }])] });
       yield* f.launch();
       yield* f.start();
       yield* f.request({ _tag: "Steer", name, message: "crash" });
       expect((yield* f.untilState("lost")).failure).toMatchObject({
-        message: expect.stringContaining("app server exited with code 17"),
+        message: expect.stringContaining("agy exited with code 17"),
       });
       const result = yield* Effect.promise(() =>
         runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
@@ -3571,7 +3563,7 @@ exec '${realGit}' "$@"
       expect(result.stdout).toContain(JSON.stringify(f.worktree).slice(1, -1));
       expect(result.stdout).toContain("foreman doctor");
       expect(records.filter(({ msg }) => msg === "supervisor.appServer.ended")).toMatchObject([
-        { names: "unit", lossReason: "app server exited with code 17" },
+        { names: "unit", lossReason: "agy exited with code 17" },
       ]);
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
@@ -3589,18 +3581,12 @@ exec '${realGit}' "$@"
       ),
     );
     return Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule(), {
-          method: Codex.Method.turnSteer,
-          respond: { result: { turnId: "{{turn}}" } },
-          steps: [notify("probe", { threadId: "{{thread}}" })],
-        }),
-      );
+      const f = yield* agy({ rules: [untilSteered([]), acp.held([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("running");
-      yield* f.fs.remove(join(f.runDir, "codex.jsonl"), { force: true });
-      yield* f.fs.makeDirectory(join(f.runDir, "codex.jsonl"));
+      yield* f.fs.remove(f.rawLog, { force: true });
+      yield* f.fs.makeDirectory(f.rawLog);
       yield* f.request({ _tag: "Steer", name, message: "trigger" });
       yield* f.untilState("unknown");
       expect(records.filter(({ msg }) => msg === "supervisor.run.failed")).toMatchObject([
@@ -3608,7 +3594,7 @@ exec '${realGit}' "$@"
           name: "unit",
           reasonTag: "PlatformError",
           method: expect.any(String),
-          path: join(f.runDir, "codex.jsonl"),
+          path: f.rawLog,
           reason: expect.any(String),
         },
       ]);
@@ -3619,14 +3605,14 @@ exec '${realGit}' "$@"
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
       expect(result.stdout).toContain("unit");
-      expect(result.stdout).toContain(JSON.stringify(join(f.runDir, "codex.jsonl")).slice(1, -1));
+      expect(result.stdout).toContain(JSON.stringify(f.rawLog).slice(1, -1));
       expect(result.stdout).toContain("foreman doctor");
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
 
   it.live("release C5: a journal failure recovers a reserved follow-up", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()]), turnRule()));
+      const f = yield* agy({ rules: [acp.prompt([]), acp.held([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.wait();
@@ -3645,7 +3631,7 @@ exec '${realGit}' "$@"
       // The damaged journal prevents persisting recovery; public state still fails closed.
       expect((yield* f.status()).state).toBe("failed");
       expect(
-        (yield* f.readLog).filter((message) => message.method === Codex.Method.turnStart),
+        (yield* f.readLog).filter((message) => message.method === "session/prompt"),
       ).toHaveLength(2);
     }).pipe(Effect.provide(platform)),
   );
@@ -3654,7 +3640,7 @@ exec '${realGit}' "$@"
     "release C10: restart publishes a state outcome lost between run rename and event append",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         const live = yield* f.launch();
         yield* f.start();
         const completed = yield* f.wait();
@@ -3687,7 +3673,7 @@ exec '${realGit}' "$@"
     "%s publication finishes its journal when interrupted after the run record changes",
     (operation) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         const daemon = yield* f.launch();
         yield* f.start();
         yield* f.wait();
@@ -3733,73 +3719,45 @@ exec '${realGit}' "$@"
       }).pipe(Effect.provide(platform)),
   );
 
-  it.effect(
-    "release C3: unknown expiry retires Codex before another run can own the worktree",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
-        const pidFile = join(f.root, "app.pid");
-        const wrapper = join(f.root, "tracked-codex");
-        yield* f.fs.writeFileString(
-          wrapper,
-          String.raw`#!${process.execPath}
-if (process.argv[2] === "app-server" && process.argv[3] === "--listen")
-  require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid) + "\n");
-import(${JSON.stringify(pathToFileURL(fake).href)});
-`,
-          { mode: 0o755 },
-        );
-        f.env.CODEX_BIN = wrapper;
-        yield* f.launch();
-        const pending = yield* f.start().pipe(Effect.result, Effect.forkChild);
-        yield* f.awaitLog(Codex.Method.turnStart);
-        const pid = Number((yield* f.fs.readFileString(pidFile)).trim());
-        yield* TestClock.adjust("30 seconds");
-        expect((yield* Fiber.join(pending))._tag).toBe("Failure");
-        expect((yield* f.status()).state).toBe("unknown");
-        yield* TestClock.adjust("5 minutes");
-        yield* f.untilState("lost");
-        expect(() => process.kill(pid, 0)).toThrow();
-        yield* f.fs.writeFileString(
-          f.scenarioFile,
-          Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario(turnRule([complete()]))),
-        );
-        expect(
-          yield* f.start({ name: Schema.decodeUnknownSync(D.RunName)("replacement") }),
-        ).toMatchObject({ _tag: "Started" });
-        expect(
-          (yield* f.wait({ names: [Schema.decodeUnknownSync(D.RunName)("replacement")] })).runs,
-        ).toMatchObject([{ kind: "done" }]);
-      }).pipe(Effect.provide(platform)),
+  it.effect("release C3: unknown expiry retires agy before another run can own the worktree", () =>
+    Effect.gen(function* () {
+      const f = yield* agy({ rules: [{ method: "session/new", respond: "none" }] });
+      const pidFile = join(f.root, "agy.pid");
+      const agyBin = join(f.root, "agy");
+      yield* f.fs.rename(agyBin, `${agyBin}-untracked`);
+      yield* f.fs.writeFileString(
+        agyBin,
+        `#!/bin/sh\nif [ "$1" = acp ]; then echo $$ > '${pidFile}'; fi\nexec '${agyBin}-untracked' "$@"\n`,
+        { mode: 0o755 },
+      );
+      yield* f.launch();
+      const pending = yield* f.start().pipe(Effect.result, Effect.forkChild);
+      yield* f.awaitLog("session/new");
+      const pid = Number((yield* f.fs.readFileString(pidFile)).trim());
+      yield* TestClock.adjust("180 seconds");
+      expect((yield* Fiber.join(pending))._tag).toBe("Failure");
+      expect((yield* f.status()).state).toBe("unknown");
+      yield* TestClock.adjust("5 minutes");
+      yield* f.untilState("lost");
+      expect(() => process.kill(pid, 0)).toThrow();
+      yield* f.rescript({ rules: [acp.prompt([])] });
+      expect(
+        yield* f.start({ name: Schema.decodeUnknownSync(D.RunName)("replacement") }),
+      ).toMatchObject({ _tag: "Started" });
+      expect(
+        (yield* f.wait({ names: [Schema.decodeUnknownSync(D.RunName)("replacement")] })).runs,
+      ).toMatchObject([{ kind: "done" }]);
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live(
-    "release C3: a turn reply followed by a failed state write retains worktree ownership",
+    "release C3: a started turn followed by a failed state write retains worktree ownership",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
-        const wrapper = join(f.root, "fault-after-turn-reply");
-        yield* f.fs.writeFileString(
-          wrapper,
-          `#!${process.execPath}
-const fs = require("node:fs");
-const child = require("node:child_process").spawn(process.execPath, [${JSON.stringify(fake)}, ...process.argv.slice(2)], { stdio: ["pipe", "pipe", "inherit"] });
-process.stdin.pipe(child.stdin);
-let injected = false;
-require("node:readline").createInterface({ input: child.stdout }).on("line", line => {
-  const message = JSON.parse(line);
-  if (!injected && message.result?.turn?.status === "inProgress") {
-    injected = true;
-    fs.mkdirSync(${JSON.stringify(join(f.runDir, "run.json.tmp"))});
-  }
-  process.stdout.write(line + "\\n");
-});
-child.on("exit", code => process.exit(code ?? 1));
-`,
-          { mode: 0o755 },
-        );
-        f.env.CODEX_BIN = wrapper;
-        yield* f.launch();
+        const f = yield* agy({ rules: [{ ...acp.held([]), repeat: true }] });
+        yield* f
+          .launch()
+          .pipe(Effect.provideService(FileSystem.FileSystem, failTurnRecord(f, { persist: true })));
         expect((yield* f.start().pipe(Effect.result))._tag).toBe("Failure");
         expect((yield* f.status()).state).toBe("unknown");
         expect(
@@ -3811,7 +3769,7 @@ child.on("exit", code => process.exit(code ?? 1));
 
   it.live("archive preserves unmerged commits when the source branch has been deleted", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.git(f.repo, ["branch", "source"]);
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true, from: "source" });
@@ -3837,7 +3795,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("archive --merged-into accepts a lane merged into a landing branch, not its source", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       const base = (yield* f.git(f.repo, ["rev-parse", "HEAD"])).stdout.trim();
       yield* f.git(f.repo, ["branch", "landing"]);
       yield* f.git(f.repo, ["branch", "elsewhere"]);
@@ -3880,7 +3838,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: a managed child can start from an active parent's checkout", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
+      const f = yield* agy({ rules: [{ ...acp.held([]), repeat: true }] });
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true });
       expect(
@@ -3894,7 +3852,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: archive preserves a managed worktree reserved by another active run", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()]), turnRule()));
+      const f = yield* agy({ rules: [acp.prompt([]), acp.held([])] });
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true });
       yield* f.wait();
@@ -3911,7 +3869,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: setup reserves its new path against a differently named start", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
+      const f = yield* agy({ rules: [{ ...acp.held([]), repeat: true }] });
       yield* f.launch();
       yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
       const first = yield* f
@@ -3952,7 +3910,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: detached managed worktrees refuse archive with the keep command", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true });
       yield* f.wait();
@@ -4034,7 +3992,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: an advancing branch survives archive's checked-tip deletion", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.launch();
       yield* f.start({ worktree: f.repo, newWorktree: true });
       yield* f.wait();
@@ -4177,7 +4135,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("orphan diagnostics skip worktree directories already removed outside Git", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       const orphan = join(f.repo, ".claude/worktrees/gone");
       yield* f.git(f.repo, ["worktree", "add", "-qb", "foreman/gone", orphan]);
       yield* f.fs.remove(orphan, { recursive: true });
@@ -4190,17 +4148,25 @@ child.on("exit", code => process.exit(code ?? 1));
       });
     }).pipe(Effect.provide(platform)),
   );
-  it.effect("a refused managed turn start retains work written before its timeout", () =>
+  it.effect("a refused managed turn start retains work written before its failure", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
-      yield* f.launch();
+      const f = yield* agy({ rules: [acp.held([])] });
+      const written = yield* Deferred.make<void>();
+      yield* f
+        .launch()
+        .pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            failTurnRecord(f, { beforeFault: Deferred.await(written) }),
+          ),
+        );
       const pending = yield* f
         .start({ worktree: f.repo, newWorktree: true })
         .pipe(Effect.flip, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.turnStart);
+      yield* f.awaitLog("session/prompt");
       const worktree = join(f.repo, ".claude/worktrees/unit");
       yield* f.fs.writeFileString(join(worktree, "result.txt"), "preserve");
-      yield* TestClock.adjust("31 seconds");
+      yield* Deferred.succeed(written, undefined);
       const error = yield* Fiber.join(pending);
       expect(error).toMatchObject({ detail: expect.stringContaining(worktree) });
       expect(yield* f.fs.readFileString(join(worktree, "result.txt"))).toBe("preserve");
@@ -4209,7 +4175,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("a managed setup holds its own run lock without blocking another start", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
+      const f = yield* agy({ rules: [{ ...acp.held([]), repeat: true }] });
       yield* f.launch();
       yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
       const first = yield* f
@@ -4235,7 +4201,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("managed creation preserves an existing path", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const worktree = join(f.repo, ".claude/worktrees/unit");
       yield* f.fs.makeDirectory(worktree, { recursive: true });
       yield* f.fs.writeFileString(join(worktree, "existing.txt"), "keep");
@@ -4249,7 +4215,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: managed creation preserves an existing branch with an absent destination", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.git(f.repo, ["branch", "foreman/unit"]);
       const tip = (yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout;
       yield* f.launch();
@@ -4262,7 +4228,7 @@ child.on("exit", code => process.exit(code ?? 1));
   );
   it.live("review: successful managed creation preserves an existing ignore rule", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
+      const f = yield* agy({ rules: [acp.held([])] });
       yield* f.fs.writeFileString(join(f.repo, ".gitignore"), ".claude/worktrees/\n");
       const exclude = yield* f.fs.readFileString(join(f.repo, ".git/info/exclude"));
       yield* f.launch();
@@ -4273,30 +4239,28 @@ child.on("exit", code => process.exit(code ?? 1));
       expect(yield* f.fs.readFileString(join(f.repo, ".git/info/exclude"))).toBe(exclude);
     }).pipe(Effect.provide(platform)),
   );
-  it.live("managed hook-trust refusal rolls back the created worktree before thread/start", () =>
+  it.live("managed hook-trust refusal rolls back the created worktree before session/new", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
-      yield* f.fs.makeDirectory(join(f.repo, ".codex"));
-      yield* f.fs.writeFileString(join(f.repo, ".codex/hooks.json"), '{"hooks":{}}');
-      yield* f.fs.writeFileString(
-        f.scenarioFile,
-        Schema.encodeSync(Schema.fromJsonString(Scenario))(
-          repoHooks(
-            join(f.repo, ".claude/worktrees/unit"),
-            join(f.repo, ".codex/hooks.json"),
-            "untrusted",
-          ),
-        ),
-      );
+      const f = yield* agy({ rules: [] });
+      yield* f.fs.makeDirectory(join(f.repo, ".agents"));
+      yield* f.fs.writeFileString(join(f.repo, ".agents/hooks.json"), '{"guard":{"PreToolUse":7}}');
+      yield* f.git(f.repo, ["add", ".agents/hooks.json"]);
+      yield* f.git(f.repo, [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "invalid agy hooks",
+      ]);
       yield* f.launch();
       expect(
         yield* f.start({ worktree: f.repo, newWorktree: true }).pipe(Effect.flip),
       ).toMatchObject({ _tag: "RepoHooksUntrusted" });
       expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
       expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
-      expect((yield* f.readLog).some((entry) => entry.method === Codex.Method.threadStart)).toBe(
-        false,
-      );
+      expect((yield* f.readLog).some((entry) => entry.method === "session/new")).toBe(false);
     }).pipe(Effect.provide(platform)),
   );
   it.live.each(["Answer", "Steer", "Followup", "Interrupt"] as const)(
