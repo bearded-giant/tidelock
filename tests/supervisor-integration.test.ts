@@ -43,7 +43,7 @@ import { Overview } from "../src/schemas/monitor";
 import { askOrchestratorDefinition } from "../src/schemas/questions";
 import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
-import { makeConnections } from "../src/supervisor/connections";
+import { makeConnections, makeProviders } from "../src/supervisor/connections";
 import { deferral, preamble, timeUp } from "../src/supervisor/prompts";
 import { makeQuestions } from "../src/supervisor/questions";
 import { UNSANDBOXED_READ_ONLY } from "../src/supervisor/read-only-check";
@@ -162,6 +162,11 @@ const ask = (label = "q", question = "Which path?", kind = "blocked") =>
   acp.askStart(label, question, { kind });
 const untilSteered = (steps: AcpStep[]) =>
   acp.prompt([...steps, { awaitRequest: "session/prompt" }]);
+const splitCommand = (commandLine: string) => {
+  const [started, completed] = acp.command(commandLine, "");
+  assert(started !== undefined && completed !== undefined);
+  return { started, completed };
+};
 const LogMessage = Schema.Struct({
   method: Schema.optionalKey(Schema.String),
   params: Schema.optionalKey(Schema.Unknown),
@@ -480,6 +485,34 @@ const preflightFixture = Effect.fnUntraced(function* () {
     contract: "Do the work",
     write: false,
     skipDepsCheck: false,
+  };
+  return { ...f, registry, turns, body };
+});
+
+const agyPreflightFixture = Effect.fnUntraced(function* () {
+  const f = yield* agy({ rules: [acp.held([])] });
+  const config = yield* Effect.service(AppConfig).pipe(Effect.provide(AppConfig.layer(f.env)));
+  const bridge = yield* Effect.service(Host).pipe(Effect.provide(bridgeHost(yield* Host)));
+  const registry = yield* makeRegistry(f.dataDir);
+  const servers = yield* makeConnections(
+    config,
+    "test",
+    registry,
+    () => Effect.void,
+    () => Effect.void,
+    yield* makeProviders(config, "test", bridge.executable),
+  );
+  const turns = yield* makeTurns(registry, servers, config);
+  const body = {
+    _tag: "Start" as const,
+    name,
+    worktree: f.repo,
+    newWorktree: true,
+    contract: "Do the work",
+    write: false,
+    skipDepsCheck: false,
+    provider: "agy" as const,
+    model: "gemini-4-neon",
   };
   return { ...f, registry, turns, body };
 });
@@ -957,71 +990,27 @@ describe("supervisor over the real daemon socket", () => {
       }).pipe(Effect.provide(platform)),
   );
 
-  it.effect("tracks live commands, commentary and independent subagents through the daemon", () =>
+  it.effect("tracks live commands and commentary through the daemon", () =>
     Effect.gen(function* () {
-      const item = (method: string, value: unknown) =>
-        notify(method, { threadId: "{{thread}}", turnId: "{{turn}}", item: value });
-      const child = (kind: string, id: string, thread = "child-a", at = 100) => ({
-        type: "subAgentActivity",
-        id,
-        kind,
-        agentThreadId: thread,
-        agentPath: `/root/${thread}`,
-        model: kind === "started" ? "gpt-6.1-sol" : null,
-        reasoningEffort: kind === "started" ? "high" : null,
-        startedAtMs: at,
-        completedAtMs: at,
+      const command = splitCommand("bun run check");
+      const unrelated = sessionUpdate({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call_other",
+        kind: "read",
+        status: "completed",
       });
-      const childSteps = (kind: string, id: string, thread = "child-a", at = 100) => [
-        item(Codex.Method.itemStarted, child(kind, id, thread, at)),
-        item(Codex.Method.itemCompleted, child(kind, id, thread, at)),
+      const batches: AcpStep[][] = [
+        [unrelated],
+        [command.completed],
+        [acp.message("Working on it"), ...acp.command("ls", "a.txt\n"), acp.message("Done")],
       ];
-      const command = {
-        type: "commandExecution",
-        id: "command",
-        command: "bun run check",
-        status: "inProgress",
-        aggregatedOutput: null,
-        exitCode: null,
-      };
-      const batches: Step[][] = [
-        [item(Codex.Method.itemCompleted, { type: "reasoning", id: "other" })],
-        [item(Codex.Method.itemCompleted, { ...command, status: "completed", exitCode: 0 })],
-        [
-          item(Codex.Method.itemStarted, { type: "reasoning", id: "reasoning" }),
-          item(Codex.Method.itemCompleted, message("Working on it", "commentary")),
-          item(Codex.Method.itemCompleted, message("Done")),
+      const f = yield* agy({
+        rules: [
+          untilSteered([command.started, acpNotify("ready")]),
+          ...batches.map((steps, index) => untilSteered([...steps, acpNotify(`batch-${index}`)])),
+          acp.prompt([]),
         ],
-        [complete()],
-      ];
-      const checkpoint = (id: string) => notify(id, { threadId: "{{thread}}" });
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            ...childSteps("started", "a-start"),
-            ...childSteps("interacted", "a-interact", "child-a", 200),
-            ...childSteps("completed", "a-done"),
-            ...childSteps("interacted", "a-wake", "child-a", 300),
-            item(Codex.Method.itemCompleted, {
-              ...child("started", "a-repeat"),
-              model: "other-model",
-              reasoningEffort: "low",
-            }),
-            ...childSteps("completed", "b-done", "child-b"),
-            ...childSteps("interacted", "c-wake", "child-c"),
-            ...childSteps("future_kind", "future", "ignored"),
-            item(Codex.Method.itemStarted, command),
-            checkpoint("ready"),
-          ]),
-          ...batches.map(
-            (steps, index): Rule => ({
-              method: Codex.Method.turnSteer,
-              respond: { result: { turnId: "{{turn}}" } },
-              steps: [...steps, checkpoint(`batch-${index}`)],
-            }),
-          ),
-        ),
-      );
+      });
       yield* TestClock.setTime(1000);
       const server = yield* f.launch();
       yield* f.start({ contract: "# Add the thing" });
@@ -1034,39 +1023,6 @@ describe("supervisor over the real daemon socket", () => {
         since: DateTime.makeUnsafe(1000),
       };
       expect(initial?.activity).toEqual(commandActivity);
-      const agents = [
-        {
-          threadId: "child-a",
-          path: "/root/child-a",
-          model: "gpt-6.1-sol",
-          effort: "high",
-          state: "working",
-          startedAt: DateTime.makeUnsafe(100),
-          lastInteractionAt: DateTime.makeUnsafe(300),
-          interactions: 2,
-        },
-        {
-          threadId: "child-b",
-          path: "/root/child-b",
-          model: null,
-          effort: null,
-          state: "idle",
-          startedAt: DateTime.makeUnsafe(100),
-          lastInteractionAt: DateTime.makeUnsafe(100),
-          interactions: 0,
-        },
-        {
-          threadId: "child-c",
-          path: "/root/child-c",
-          model: null,
-          effort: null,
-          state: "working",
-          startedAt: DateTime.makeUnsafe(100),
-          lastInteractionAt: DateTime.makeUnsafe(100),
-          interactions: 1,
-        },
-      ];
-      expect(initial?.subagents).toEqual(agents);
       yield* f.request({ _tag: "Steer", name, message: "unrelated completion" });
       yield* f.untilEvent("batch-0");
       expect((yield* f.view()).runs[0]?.activity).toEqual(commandActivity);
@@ -1082,17 +1038,13 @@ describe("supervisor over the real daemon socket", () => {
       });
       yield* f.request({ _tag: "Steer", name, message: "finish" });
       yield* f.wait({ timeoutMs: 60000 });
-      const final = (yield* f.view()).runs[0];
-      expect(final?.subagents).toEqual(agents.map((agent) => ({ ...agent, state: "idle" })));
-      expect(final?.activity).toEqual({
+      expect((yield* f.view()).runs[0]?.activity).toEqual({
         kind: "outcome",
         text: "Done",
         since: DateTime.makeUnsafe(1000),
       });
-      expect(yield* Store.readRun(join(f.dataDir, "runs/unit"))).not.toHaveProperty("subagents");
       yield* server.stop;
       const recoveredServer = yield* f.launch();
-      expect((yield* f.view()).runs[0]?.subagents).toEqual([]);
       expect((yield* f.view()).runs[0]?.title).toBe("Add the thing");
       yield* recoveredServer.stop;
       const contract = join(f.dataDir, "runs/unit/contract.md");
@@ -1230,38 +1182,13 @@ describe("supervisor over the real daemon socket", () => {
 
   it.effect("Quiet respects an open command", () =>
     Effect.gen(function* () {
-      const command = {
-        type: "commandExecution",
-        id: "check",
-        command: "bun run check",
-        status: "inProgress",
-        aggregatedOutput: null,
-        exitCode: null,
-      };
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.itemStarted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: command,
-            }),
-            notify("command-open", { threadId: "{{thread}}" }),
-          ]),
-          {
-            method: Codex.Method.turnSteer,
-            respond: { result: { turnId: "{{turn}}" } },
-            steps: [
-              notify(Codex.Method.itemCompleted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: { ...command, status: "completed", exitCode: 0 },
-              }),
-              notify("command-closed", { threadId: "{{thread}}" }),
-            ],
-          },
-        ),
-      );
+      const command = splitCommand("bun run check");
+      const f = yield* agy({
+        rules: [
+          untilSteered([command.started, acpNotify("command-open")]),
+          acp.held([command.completed, acpNotify("command-closed")]),
+        ],
+      });
       yield* TestClock.setTime(1000);
       yield* f.launch();
       yield* f.start({ budgetMs: 3600000 });
@@ -1294,43 +1221,17 @@ describe("supervisor over the real daemon socket", () => {
 
   it.effect("redacts command and commentary activity through both status --all outputs", () =>
     Effect.gen(function* () {
-      const command = {
-        type: "commandExecution",
-        id: "check",
-        command: "check token=PRIVATE_COMMAND",
-        status: "inProgress",
-        aggregatedOutput: null,
-        exitCode: null,
-      };
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.itemCompleted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: message("Checking token=PRIVATE_COMMENTARY", "commentary"),
-            }),
-            notify(Codex.Method.itemStarted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: command,
-            }),
-            notify("redaction-ready", { threadId: "{{thread}}" }),
+      const command = splitCommand("check token=PRIVATE_COMMAND");
+      const f = yield* agy({
+        rules: [
+          untilSteered([
+            acp.message("Checking token=PRIVATE_COMMENTARY"),
+            command.started,
+            acpNotify("redaction-ready"),
           ]),
-          {
-            method: Codex.Method.turnSteer,
-            respond: { result: { turnId: "{{turn}}" } },
-            steps: [
-              notify(Codex.Method.itemCompleted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: { ...command, status: "completed", exitCode: 0 },
-              }),
-              notify("redaction-closed", { threadId: "{{thread}}" }),
-            ],
-          },
-        ),
-      );
+          acp.held([command.completed, acpNotify("redaction-closed")]),
+        ],
+      });
       yield* TestClock.setTime(1000);
       yield* f.launch();
       yield* f.start();
@@ -1493,7 +1394,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("review audit: retained managed work never hides a defect", () =>
     Effect.gen(function* () {
-      const f = yield* preflightFixture();
+      const f = yield* agyPreflightFixture();
       const file = join(f.repo, ".claude/worktrees/unit/retained.txt");
       Object.defineProperty(f.body, "budgetMs", {
         get() {
@@ -1539,7 +1440,7 @@ describe("supervisor over the real daemon socket", () => {
     "review audit: skipped %s metadata stays accurate",
     (mode) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         yield* f.fs.makeDirectory(f.runDir, { recursive: true });
         if (mode === "symlink") {
           yield* f.fs.remove(f.runDir, { recursive: true });
@@ -1628,12 +1529,10 @@ describe("supervisor over the real daemon socket", () => {
       });
     }).pipe(Effect.provide(platform)),
   );
-  it.live("review audit: app-server log failure is visible once with its path", () =>
+  it.live("review audit: agy stderr log failure is visible once with its path", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([{ stderr: "first" }, { stderr: "second" }, complete()])),
-      );
-      yield* f.fs.makeDirectory(join(f.dataDir, "logs/app-server.log"), { recursive: true });
+      const f = yield* agy({ rules: [acp.prompt([{ stderr: "first" }, { stderr: "second" }])] });
+      yield* f.fs.makeDirectory(join(f.dataDir, "logs/agy-stderr.log"), { recursive: true });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
@@ -1646,7 +1545,7 @@ describe("supervisor over the real daemon socket", () => {
         value.includes("stderr log"),
       );
       expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain(join(f.dataDir, "logs/app-server.log"));
+      expect(warnings[0]).toContain(join(f.dataDir, "logs/agy-stderr.log"));
       expect(warnings[0]).toContain("permissions");
     }).pipe(Effect.provide(platform)),
   );
@@ -1681,7 +1580,7 @@ describe("supervisor over the real daemon socket", () => {
     "review audit: Git %s keeps its command and remedy",
     (mode) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* agy({ rules: [] });
         yield* f.launch();
         if (mode === "missing") yield* f.fs.symlink("/missing/git", join(f.root, "git"));
         else
@@ -1724,7 +1623,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("review audit: dependency inspection permissions keep their path and category", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const blocked = join(f.root, "private");
       yield* f.fs.makeDirectory(`${blocked}/modules`, { recursive: true });
@@ -1749,7 +1648,7 @@ describe("supervisor over the real daemon socket", () => {
     "diagnostics: Git %s probe failures retain the command, output and remedy",
     (probe) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         yield* f.launch();
         if (probe !== "check-ignore") {
           yield* f.start({ worktree: f.repo, newWorktree: true });
@@ -1807,7 +1706,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("diagnostics: an unresolvable run entry does not hide the rest of the group", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.fs.makeDirectory(join(f.dataDir, "runs"), { recursive: true });
       const broken = join(f.dataDir, "runs/broken");
       yield* f.fs.symlink(join(f.root, "missing"), broken);
@@ -1830,9 +1729,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.effect("diagnostics: a cancelled start identifies the run and retry action", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.hooksList, respond: "none" }));
-      yield* f.fs.makeDirectory(join(f.repo, ".codex"), { recursive: true });
-      yield* f.fs.writeFileString(join(f.repo, ".codex/hooks.json"), "{}");
+      const f = yield* agy({ rules: [acp.initRule({ respond: "none" })] });
       yield* f.launch();
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "work");
@@ -1841,7 +1738,7 @@ describe("supervisor over the real daemon socket", () => {
           env: { ...f.env, LOG_LEVEL: "none" },
         }),
       ).pipe(Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.hooksList);
+      yield* f.awaitLog("initialize");
       const interrupt = yield* Effect.promise(() =>
         runCli(["interrupt", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
       );
@@ -1855,7 +1752,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: managed Git failure retains only its useful output tail", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.fs.writeFileString(
         join(f.repo, ".git/hooks/post-checkout"),
         "#!/bin/sh\nprintf START_MARKER >&2\nprintf '%05000d' 0 >&2\nprintf TAIL_MARKER >&2\nprintf 'HOOK_STDOUT token=LOCAL_TOOL_MESSAGE'\nexit 1\n",
@@ -1895,7 +1792,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("diagnostics: excessive Git output names the command and remedy", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.fs.writeFileString(
         join(f.repo, ".git/hooks/post-checkout"),
         "#!/bin/sh\nprintf '%01050000d' 0 >&2\nprintf 'HOOK_TAIL'\nexit 1\n",
@@ -1944,7 +1841,7 @@ describe("supervisor over the real daemon socket", () => {
     },
   ])("diagnostics: setup $kind gives a safe next step", ({ setup, extra }) =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "work");
@@ -1989,7 +1886,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("diagnostics: worktree inspection names the failed Git command", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
@@ -2010,7 +1907,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: managed starts outside Git explain where to run them", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "work");
@@ -2040,7 +1937,7 @@ describe("supervisor over the real daemon socket", () => {
     "diagnostics: %s Git checkout discovery names the command",
     (mode) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* agy({ rules: [] });
         yield* f.launch();
         yield* f.fs.writeFileString(
           join(f.root, "git"),
@@ -2080,10 +1977,10 @@ describe("supervisor over the real daemon socket", () => {
 
   it.effect("diagnostics: worktree conflicts do not suggest interrupting an unconfirmed turn", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
+      const f = yield* agy({ rules: [{ method: "session/new", respond: "none" }] });
       yield* f.launch();
       yield* f.start().pipe(Effect.result, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.turnStart);
+      yield* f.awaitLog("session/new");
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "work");
       const result = yield* Effect.promise(() =>
@@ -2096,7 +1993,7 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stderr).toContain("unit");
       expect(result.stderr).toContain("foreman wait unit");
       expect(result.stderr).not.toContain("interrupt");
-      yield* TestClock.adjust("30 seconds");
+      yield* TestClock.adjust("180 seconds");
       yield* f.untilState("unknown");
       const followup = yield* Effect.promise(() =>
         runCli(["followup", "unit", "continue", "--json"], {
@@ -2113,12 +2010,10 @@ describe("supervisor over the real daemon socket", () => {
     "diagnostics: a reserved worktree does not suggest waiting on an unregistered run",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario({ method: Codex.Method.hooksList, respond: "none" }));
-        yield* f.fs.makeDirectory(join(f.repo, ".codex"), { recursive: true });
-        yield* f.fs.writeFileString(join(f.repo, ".codex/hooks.json"), "{}");
+        const f = yield* agy({ rules: [acp.initRule({ respond: "none" })] });
         yield* f.launch();
         yield* f.start().pipe(Effect.result, Effect.forkChild);
-        yield* f.awaitLog(Codex.Method.hooksList);
+        yield* f.awaitLog("initialize");
         const contract = join(f.root, "contract.md");
         yield* f.fs.writeFileString(contract, "work");
         const result = yield* Effect.promise(() =>
@@ -2138,7 +2033,7 @@ describe("supervisor over the real daemon socket", () => {
     "reports skipped run directories in %s group results",
     (command) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* agy({ rules: [] });
         yield* f.fs.makeDirectory(f.runDir, { recursive: true });
         yield* f.fs.writeFileString(join(f.runDir, "run.json"), "secret=private invalid JSON");
         yield* f.launch();
@@ -2175,9 +2070,9 @@ describe("supervisor over the real daemon socket", () => {
         expect(after.stdout).not.toContain(f.runDir);
       }).pipe(Effect.provide(platform)),
   );
-  it.effect("diagnostics: a Codex timeout names the run, method and recovery", () =>
+  it.effect("diagnostics: an agy timeout names the run, method and recovery", () =>
     Effect.gen(function* () {
-      const f = yield* fixture({ rules: [{ method: Codex.Method.threadStart, respond: "none" }] });
+      const f = yield* agy({ rules: [{ method: "session/new", respond: "none" }] });
       yield* f.launch();
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "work");
@@ -2186,21 +2081,21 @@ describe("supervisor over the real daemon socket", () => {
           env: { ...f.env, LOG_LEVEL: "none" },
         }),
       ).pipe(Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.threadStart);
+      yield* f.awaitLog("session/new");
       yield* TestClock.adjust("180 seconds");
       const result = yield* Fiber.join(pending);
       expect(result.status).toBe(5);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("unit");
-      expect(result.stderr).toContain(Codex.Method.threadStart);
+      expect(result.stderr).toContain("session/new");
       expect(result.stderr).toContain("180000");
       expect(result.stderr).toContain("foreman doctor");
     }).pipe(Effect.provide(platform)),
   );
   it.live("diagnostics: inaccessible repo hook configuration names its path", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
-      const hookDir = join(f.repo, ".codex");
+      const f = yield* agy({ rules: [] });
+      const hookDir = join(f.worktree, ".agents");
       yield* f.fs.makeDirectory(hookDir);
       yield* f.fs.writeFileString(`${hookDir}/hooks.json`, "{}");
       yield* f.fs.chmod(hookDir, 0);
@@ -2221,7 +2116,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: daemon shutdown identifies active runs and how to stop them", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
+      const f = yield* agy({ rules: [acp.held([])] });
       yield* f.launch();
       yield* f.start();
       const result = yield* Effect.promise(() =>
@@ -2236,7 +2131,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: worktree preflight names each failed rule and its remedy", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.fs.makeDirectory(join(f.worktree, "nested"));
       yield* f.fs.writeFileString(join(f.worktree, "package.json"), "{}");
       const outside = join(f.root, "outside");
@@ -2266,7 +2161,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: wait without a target explains the available targets", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       const result = yield* Effect.promise(() =>
         runCli(["wait", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
@@ -2279,7 +2174,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: an invalid wait cursor identifies --after and how to resume", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       yield* f.launch();
       for (const json of [false, true]) {
         const result = yield* Effect.promise(() =>
@@ -2297,7 +2192,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("diagnostics: waiting followup names the question and valid actions", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([question(), { awaitResponse: "q" }])));
+      const f = yield* agy({ rules: [acp.held(ask())] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("waiting");
@@ -2317,11 +2212,19 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("diagnostics: Codex launch failure names the executable and recovery", () =>
+  it.live("diagnostics: agy launch failure names the executable and recovery", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
-      f.env.CODEX_BIN = join(f.root, "missing-codex");
+      const f = yield* agy({ rules: [acp.held([])] });
+      const missing = join(f.root, "missing-agy");
+      Object.assign(f.env, { AGY_BIN: missing });
       yield* f.launch();
+      // The CLI refuses a missing agy at its model check; only a socket start reaches the launch.
+      const started = yield* f.start({ contract: "PRIVATE_CONTRACT_CONTENT" }).pipe(Effect.flip);
+      assert(started._tag === "AgyUnavailable");
+      expect(started.detail).toContain(JSON.stringify(missing));
+      expect(started.detail).toContain("Install agy or set AGY_BIN");
+      expect(started.detail).toContain("foreman doctor");
+      expect(started.detail).not.toContain("PRIVATE_CONTRACT_CONTENT");
       const contract = join(f.root, "contract.md");
       yield* f.fs.writeFileString(contract, "PRIVATE_CONTRACT_CONTENT");
       for (const json of [false, true]) {
@@ -2339,13 +2242,12 @@ describe("supervisor over the real daemon socket", () => {
             { env: { ...f.env, LOG_LEVEL: "none" } },
           ),
         );
-        expect(result.status).toBe(5);
+        expect(result.status).toBe(2);
         expect(result.stdout).toBe("");
         expect(json ? errorDetail(result.stderr) : result.stderr).toContain(
-          JSON.stringify(f.env.CODEX_BIN),
+          `agy is unavailable (${missing} not found)`,
         );
-        expect(result.stderr).toContain("Install Codex or set CODEX_BIN");
-        expect(result.stderr).toContain("foreman doctor");
+        expect(result.stderr).toContain("Install agy or set AGY_BIN");
         expect(result.stderr).not.toContain("PRIVATE_CONTRACT_CONTENT");
         if (json) Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(result.stderr));
       }
