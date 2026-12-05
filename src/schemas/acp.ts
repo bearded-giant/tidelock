@@ -63,7 +63,7 @@ export const ToolCall = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(Schema.String),
   args: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  rawOutput: Schema.optionalKey(RawOutput),
+  rawOutput: Schema.optionalKey(Schema.Union([RawOutput, Schema.String])),
   // Entries other than diffs are skipped, so content is decoded entry by entry.
   content: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   locations: Schema.optionalKey(Schema.Array(ToolLocation)),

@@ -176,13 +176,14 @@ function summarize(call: Acp.ToolCall, info: ToolCallInfo): ItemSummary {
   const id = call.toolCallId;
   const status = call.status ?? "completed";
   if (info.kind === "execute") {
+    const raw = typeof call.rawOutput === "string" ? { output: call.rawOutput } : call.rawOutput;
     return {
       kind: "command",
       id,
       command: info.command ?? "",
       status,
-      exitCode: call.rawOutput?.exit_code ?? null,
-      outputTail: outputTail(call.rawOutput?.output ?? null),
+      exitCode: (raw && "exit_code" in raw ? raw.exit_code : undefined) ?? null,
+      outputTail: outputTail(raw?.output ?? null),
     };
   }
   if (FILE_KINDS.has(info.kind) && status === "completed") {

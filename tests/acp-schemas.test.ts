@@ -117,6 +117,48 @@ describe("agy 1.5.14 session updates", () => {
     });
   });
 
+  const textOutputUpdate = (name: string, kind: string, rawOutput: string) => ({
+    method: Acp.Method.update,
+    params: {
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call_1",
+        name,
+        kind,
+        status: "completed",
+        rawInput: { Path: "README.md" },
+        rawOutput,
+      },
+    },
+  });
+
+  it("completes a read tool whose raw output is plain text, as agy 1.5.25 sends it", () => {
+    const { inbound } = readNotification(
+      textOutputUpdate("read_file", "read", "1: # tidelock"),
+      activeSession(),
+    );
+    expect(inbound.events).toEqual([
+      expect.objectContaining({
+        _tag: "ItemCompleted",
+        item: { kind: "tool", id: "call_1", name: "read_file" },
+      }),
+    ]);
+  });
+
+  it("keeps a plain-text raw output as a command's output tail", () => {
+    const { inbound } = readNotification(
+      textOutputUpdate("run_command", "execute", "done"),
+      activeSession(),
+    );
+    expect(inbound.events).toEqual([
+      expect.objectContaining({
+        _tag: "ItemCompleted",
+        item: expect.objectContaining({ kind: "command", exitCode: null, outputTail: "done" }),
+      }),
+    ]);
+  });
+
   it("refuses a tool call update without its id", () => {
     expect(Schema.is(Acp.ToolCall)({ sessionUpdate: "tool_call", kind: "execute" })).toBe(false);
   });
