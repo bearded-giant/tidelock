@@ -8,8 +8,6 @@ The full guide lives in [docs/guide](docs/guide/README.md).
 
 ## How it works
 
-![Claude Code writes contracts, foreman dispatches them to delegated runs in separate worktrees, and the runs report back](docs/media/foreman.webp)
-
 Claude Code is the orchestrator and agy is the delegate. You ask Claude to hand a task to Gemini; Claude does the rest through foreman commands, and you can watch.
 
 | Term | Meaning |
