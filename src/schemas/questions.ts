@@ -1,7 +1,6 @@
 /**
- * The `ask_orchestrator` tool every provider offers its agent: the arguments a call carries and
- * the tool's name, description and JSON Schema. Codex gets it as a dynamic tool; agy gets it from
- * the `foreman mcp-question` MCP server. Provider-neutral, so both share one definition.
+ * The `ask_orchestrator` tool agy's agent calls: the arguments a call carries and the tool's
+ * name, description and JSON Schema, served by the `foreman mcp-question` MCP server.
  */
 import { Schema } from "effect";
 

@@ -80,7 +80,6 @@ function sessionSettings(record: RunRecord): SessionSettings {
     cwd: record.worktree,
     model: record.model,
     effort: record.effort,
-    tier: null,
     access: record.sandbox === "danger-full-access" ? "write" : "read-only",
     priorTokens: record.tokens,
   };
@@ -126,8 +125,8 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         detail: `No turn is in progress for run ${run.record.name}; run foreman status ${run.record.name} before choosing the next action.`,
       });
     // agy's held bridge call blocks its turn from ending, so its questions are cancelled first.
-    // Codex drops them itself; cancelling before a failed interrupt would strand a turn that
-    // is still waiting for the answer.
+    // A provider that drops them itself keeps them until the interrupt is confirmed, so a failed
+    // interrupt doesn't strand a turn that is still waiting for the answer.
     const cancelFirst = (yield* connections.describe(providerOf(run.record))).capabilities
       .cancelsQuestionsBeforeInterrupt;
     if (cancelFirst) yield* registry.cancelQuestions(run);
@@ -257,7 +256,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       return yield* new RunConflict({
         detail: `${body.name} has unreadable run data in ${yield* Store.runDirectory(config.home, body.name)}; preserve and inspect that directory before reusing the name.`,
       });
-    const providerId: ProviderId = body.provider ?? "codex";
+    const providerId: ProviderId = body.provider ?? "agy";
     const prepare = Effect.gen(function* () {
       if (body.newWorktree)
         yield* createWorktree(body.worktree, body.name, body.from, (owned) => {
@@ -328,12 +327,11 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
             detail: `${body.name} has unreadable run data in ${yield* Store.runDirectory(config.home, body.name)}; preserve and inspect that directory before reusing the name.`,
           });
         const now = DateTime.makeUnsafe(yield* Clock.currentTimeMillis);
-        const questions = questionTimeout(providerId, body.questionTimeoutMs, 900_000);
+        const questions = questionTimeout(body.questionTimeoutMs, 900_000);
         const record: RunRecord = {
           name: body.name,
           threadId: null,
-          // Absent for Codex, so Codex runs stay readable by builds that predate providers.
-          ...(providerId === "codex" ? {} : { provider: providerId }),
+          provider: providerId,
           group: validated.mainCheckout,
           worktree: validated.worktree,
           baseCommit: validated.baseCommit,

@@ -134,7 +134,6 @@ const settings = (cwd: string, access: "write" | "read-only" = "write") => ({
   cwd,
   model: "gemini-4-neon",
   effort: "low",
-  tier: null,
   access,
 });
 

@@ -26,13 +26,7 @@ import { contractTitle } from "../core/runs/normalize";
 import { stateSince } from "../core/runs/state-since";
 import * as Store from "../core/runs/store";
 import { computeWorktreeFields, type WorktreeFields } from "../core/runs/worktree";
-import {
-  AgyUnavailable,
-  CodexUnavailable,
-  PermissionDenied,
-  RunConflict,
-  RunNotFound,
-} from "../errors";
+import { AgyUnavailable, PermissionDenied, RunConflict, RunNotFound } from "../errors";
 import { causeFields, redactDiagnosticText } from "../logging";
 import type { QuestionCall } from "../providers/contract";
 import { RpcError, RpcRequestTimeout } from "../providers/jsonrpc";
@@ -473,12 +467,10 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
     const uncertain =
       run.record.activeTurnId !== null ||
       error instanceof RpcRequestTimeout ||
-      error instanceof CodexUnavailable ||
       error instanceof AgyUnavailable;
     const next = uncertain ? "unknown" : "failed";
     const infrastructure = !(
       error instanceof RpcRequestTimeout ||
-      error instanceof CodexUnavailable ||
       error instanceof AgyUnavailable ||
       error instanceof RpcError
     );

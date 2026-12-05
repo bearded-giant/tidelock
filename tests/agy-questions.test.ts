@@ -79,7 +79,7 @@ const fakeAgy = Effect.fnUntraced(function* (
     executable,
     stderr: () => Effect.void,
   });
-  const settings = { cwd: root, model: "gemini-4-neon", effort: "low", tier: null };
+  const settings = { cwd: root, model: "gemini-4-neon", effort: "low" };
   const { session } = yield* connection.open("unit", { ...settings, access: "write" });
   const startTurn = connection.startTurn(session, {
     turn: 1,
@@ -273,20 +273,16 @@ it.effect("reports an ask whose waiter went away as abandoned, once", () =>
 const CAP_WARNING = "agy holds a question for at most 180 seconds; deferring after 100 seconds.";
 
 it("caps agy's question timeout below its MCP hold, warning only for an explicit request", () => {
-  expect(questionTimeout("agy", 900_000, 900_000)).toEqual({
+  expect(questionTimeout(900_000, 900_000)).toEqual({
     timeoutMs: 100_000,
     warning: CAP_WARNING,
   });
-  expect(questionTimeout("agy", undefined, 900_000)).toEqual({
+  expect(questionTimeout(undefined, 900_000)).toEqual({
     timeoutMs: 100_000,
     warning: null,
   });
-  expect(questionTimeout("agy", 100_000, 900_000)).toEqual({ timeoutMs: 100_000, warning: null });
-  expect(questionTimeout("agy", undefined, 30_000)).toEqual({ timeoutMs: 30_000, warning: null });
-  expect(questionTimeout("codex", 900_000, 900_000)).toEqual({
-    timeoutMs: 900_000,
-    warning: null,
-  });
+  expect(questionTimeout(100_000, 900_000)).toEqual({ timeoutMs: 100_000, warning: null });
+  expect(questionTimeout(undefined, 30_000)).toEqual({ timeoutMs: 30_000, warning: null });
 });
 
 const baseRecord = Schema.decodeUnknownSync(Schema.fromJsonString(RunRecord))(

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderEvent } from "../providers/contract";
 import { isStaleMessage } from "./stale";
 
-// Provider-neutral events; tests/providers/codex-events.test.ts covers how Codex decodes them.
+// Provider-neutral events.
 // A turn completion whose items no longer decode, so only the minimal turn shape did.
 const minimalCompletion: readonly ProviderEvent[] = [
   { _tag: "DecodeIssue", turn: "turn-1", method: "turn/completed", issue: "minimal" },

@@ -96,15 +96,15 @@ const requestFailure = (
 };
 
 // Transport errors are logged under the provider's own tags, which operators search for.
-const TRANSPORT_LOG_TAGS: Readonly<Record<ProviderId, Readonly<Record<string, string>>>> = {
-  codex: { RpcError: "CodexRpcError", RpcRequestTimeout: "CodexRequestTimeout" },
-  agy: { RpcError: "AgyRpcError", RpcRequestTimeout: "AgyRequestTimeout" },
+const TRANSPORT_LOG_TAGS: Readonly<Record<string, string>> = {
+  RpcError: "AgyRpcError",
+  RpcRequestTimeout: "AgyRequestTimeout",
 };
 
-function reasonTagOf(cause: Cause.Cause<unknown>, error: unknown, provider: ProviderId): string {
+function reasonTagOf(cause: Cause.Cause<unknown>, error: unknown): string {
   if (Cause.hasDies(cause)) return "Defect";
   if (!Predicate.hasProperty(error, "_tag") || typeof error._tag !== "string") return "Unknown";
-  return TRANSPORT_LOG_TAGS[provider][error._tag] ?? error._tag;
+  return TRANSPORT_LOG_TAGS[error._tag] ?? error._tag;
 }
 
 /** Logs a failed request once and fails with its public error. */
@@ -122,7 +122,7 @@ const rejectRequest = Effect.fnUntraced(function* (
     Effect.annotateLogs({
       request: body._tag,
       name: "name" in body ? body.name : null,
-      reasonTag: reasonTagOf(cause, error, provider.id),
+      reasonTag: reasonTagOf(cause, error),
       method: platform?.method ?? null,
       path: platform && "pathOrDescriptor" in platform ? (platform.pathOrDescriptor ?? null) : null,
       ...(Cause.hasDies(cause) ? { trace: defectTrace(Cause.squash(cause)) } : {}),
@@ -596,12 +596,11 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
       }
     }
   });
-  // Start carries no provider until runs are routed by model, so a new run is a Codex run.
   const requestProvider = (body: DaemonRequestBody): ProviderId => {
-    if (body._tag === "Start") return body.provider ?? "codex";
-    if (!("name" in body) || body.name === undefined) return "codex";
+    if (body._tag === "Start") return body.provider ?? "agy";
+    if (!("name" in body) || body.name === undefined) return "agy";
     const run = registry.runs.get(body.name);
-    return run === undefined ? "codex" : providerOf(run.record);
+    return run === undefined ? "agy" : providerOf(run.record);
   };
   return {
     handler: (body: DaemonRequestBody) =>
@@ -647,7 +646,7 @@ export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
   const host = yield* Host;
   const providers = yield* makeProviders(config, host.version, host.executable);
   // Failures before the supervisor exists can't name a run's provider.
-  const codex = yield* providers.describe("codex");
+  const agy = yield* providers.describe("agy");
   const ready = yield* Deferred.make<Effect.Success<ReturnType<typeof buildSupervisor>>, unknown>();
   const initialize = yield* Effect.cached(
     buildSupervisor(providers).pipe(
@@ -661,7 +660,7 @@ export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
     shutdown: Scope.close(scope, Exit.void),
     handler: (body: DaemonRequestBody) =>
       initialize.pipe(
-        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, codex, path)),
+        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, agy, path)),
         Effect.flatMap((value) => value.handler(body)),
       ),
     busy: initialize.pipe(

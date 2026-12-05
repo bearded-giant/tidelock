@@ -82,7 +82,6 @@ const settings = (cwd: string) => ({
   cwd,
   model: "gemini-4-neon",
   effort: "low",
-  tier: null,
   access: "write" as const,
 });
 

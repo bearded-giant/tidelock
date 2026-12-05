@@ -6,7 +6,7 @@
 import { Clock, DateTime, Effect, Schema } from "effect";
 import * as Store from "../core/runs/store";
 import { RunConflict, RunNotFound } from "../errors";
-import type { ProviderId, QuestionCall } from "../providers/contract";
+import type { QuestionCall } from "../providers/contract";
 import { type AnswerDelivery, QuestionId } from "../schemas/daemon";
 import { cancelEnded, wasAbandoned } from "./abandoned-questions";
 import { deferral } from "./prompts";
@@ -24,16 +24,15 @@ const seconds = (ms: number) => `${Math.round(ms / 1000)} seconds`;
 
 /**
  * The question timeout a new run records: the requested one (or `defaultMs`), capped below
- * agy's MCP hold for agy runs. Warns only when an explicitly requested timeout was cut. Pure.
+ * agy's MCP hold. Warns only when an explicitly requested timeout was cut. Pure.
  * @throws Never.
  */
 export function questionTimeout(
-  provider: ProviderId,
   requestedMs: number | undefined,
   defaultMs: number,
 ): { readonly timeoutMs: number; readonly warning: string | null } {
   const wantedMs = requestedMs ?? defaultMs;
-  if (provider !== "agy" || wantedMs <= AGY_CAP_MS) return { timeoutMs: wantedMs, warning: null };
+  if (wantedMs <= AGY_CAP_MS) return { timeoutMs: wantedMs, warning: null };
   const warning =
     requestedMs === undefined
       ? null

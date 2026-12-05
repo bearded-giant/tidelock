@@ -35,7 +35,6 @@ import { entry, type LogEntry } from "../src/logging";
 import { jsonRequested, main } from "../src/main";
 import type { QuestionCall } from "../src/providers/contract";
 import { AppLayer } from "../src/runtime";
-import * as Codex from "../src/schemas/codex";
 import * as D from "../src/schemas/daemon";
 import { Overview } from "../src/schemas/monitor";
 import { askOrchestratorDefinition } from "../src/schemas/questions";
@@ -183,7 +182,13 @@ const LogMessage = Schema.Struct({
   method: Schema.optionalKey(Schema.String),
   params: Schema.optionalKey(Schema.Unknown),
   result: Schema.optionalKey(Schema.Unknown),
-  error: Schema.optionalKey(Codex.RpcError),
+  error: Schema.optionalKey(
+    Schema.Struct({
+      code: Schema.Number,
+      message: Schema.String,
+      data: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
 });
 
 const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, repoName = "repo") {

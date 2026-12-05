@@ -90,8 +90,8 @@ export const resolveSpawn = Effect.fnUntraced(function* (
 });
 
 /**
- * ChildProcess.make for an executable chosen by the user or an installer (codex, agy, npm, an
- * editor), resolved the platform's way. PATH comes from `options.env`.
+ * ChildProcess.make for an executable chosen by the user or an installer (agy, npm, an editor),
+ * resolved the platform's way. PATH comes from `options.env`.
  */
 export const makeCommand = Effect.fnUntraced(function* (
   command: string,

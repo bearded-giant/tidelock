@@ -24,7 +24,7 @@ import type { Turns } from "./turns";
 export interface ProviderFacts {
   /** The provider reports project hook runs, so the repo hook rule can be enforced. */
   readonly hookEvents: boolean;
-  /** The provider's name in run warnings ("Codex"). */
+  /** The provider's name in run warnings ("agy"). */
   readonly displayName: string;
   /** The run failure when a command started before any project hook ran. */
   readonly hookBypassMessage: (group: string, worktree: string) => string;

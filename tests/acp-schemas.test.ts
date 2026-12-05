@@ -88,7 +88,7 @@ describe("agy 1.5.14 session updates", () => {
       turn: 1,
       kind: "start",
       input: "go",
-      settings: { cwd: "/tmp", model: "m", effort: "low", tier: null, access: "write" },
+      settings: { cwd: "/tmp", model: "m", effort: "low", access: "write" },
     }),
     tools: new Map(),
     cwd: null,

@@ -9,7 +9,7 @@ import { type Cause, Effect, Queue, Stdio, Stream } from "effect";
 import { Command } from "effect/cli";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/cli";
-import { askOrchestratorTool } from "../src/schemas/codex";
+import { askOrchestratorDefinition } from "../src/schemas/questions";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
 import { claimFixtureEndpointPath } from "./helpers/platform";
 
@@ -134,7 +134,7 @@ async function askOnce(home: string, args: unknown) {
 }
 
 describe("foreman mcp-question", () => {
-  it("initializes with the client's protocol version and lists Codex's ask_orchestrator", async () => {
+  it("initializes with the client's protocol version and lists the ask_orchestrator tool", async () => {
     const home = await tempDir();
     const result = await bridge(home, [initialize, initialized, message(3, "tools/list")]);
     expect(result.status).toBe(0);
@@ -155,8 +155,8 @@ describe("foreman mcp-question", () => {
           tools: [
             {
               name: "ask_orchestrator",
-              description: askOrchestratorTool.description,
-              inputSchema: askOrchestratorTool.inputSchema,
+              description: askOrchestratorDefinition.description,
+              inputSchema: askOrchestratorDefinition.inputSchema,
             },
           ],
         },

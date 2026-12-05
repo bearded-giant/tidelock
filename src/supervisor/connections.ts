@@ -24,7 +24,6 @@ import type { ChildProcessSpawner } from "effect/process";
 import type { AppConfig } from "../config";
 import { causeFields } from "../logging";
 import { makeAgyProvider } from "../providers/agy/provider";
-import { makeCodexProvider } from "../providers/codex/provider";
 import {
   type Capabilities,
   type Inbound,
@@ -75,18 +74,12 @@ export interface Providers {
   readonly registrations: Partial<Record<ProviderId, Registration>>;
 }
 
-/** Builds the daemon's providers: Codex and agy. Building starts neither child. */
+/** Builds the daemon's providers. Building starts no child. */
 export const makeProviders = Effect.fn("supervisor.providers")(function* (
   config: AppConfig["Service"],
   version: string,
   executable: readonly string[],
 ) {
-  const codex = yield* makeCodexProvider({
-    codexBin: config.codexBin,
-    codexHome: config.codexHome,
-    inheritedEnvironment: config.inheritedEnvironment,
-    version,
-  });
   const agy = yield* makeAgyProvider({
     agyBin: config.agyBin,
     home: config.home,
@@ -95,7 +88,6 @@ export const makeProviders = Effect.fn("supervisor.providers")(function* (
     executable,
   });
   const registrations: Providers["registrations"] = {
-    codex: { provider: codex, stderrLog: "logs/app-server.log" },
     agy: { provider: agy, stderrLog: "logs/agy-stderr.log" },
   };
   const providers: Providers = {

@@ -1,5 +1,5 @@
 /**
- * The contract between the supervisor and a coding-agent provider (Codex, agy).
+ * The contract between the supervisor and a coding-agent provider (agy).
  *
  * A provider turns its wire protocol into ProviderEvents and QuestionCalls, and accepts the
  * commands the supervisor issues for a run. The supervisor owns every run state machine
@@ -11,7 +11,6 @@
 import { type Cause, Data, type Effect, type Scope, type Stream } from "effect";
 import {
   AgyUnavailable,
-  CodexUnavailable,
   type ModelUnresolved,
   type PermissionDenied,
   type RepoHooksUntrusted,
@@ -25,22 +24,20 @@ import type { RpcError, RpcRequestTimeout } from "./jsonrpc";
 
 export type { Access, ProviderId, RpcError, RpcRequestTimeout };
 
-/** The provider's conversation id: a Codex thread id or an agy session id. */
+/** The provider's conversation id: an agy session id. */
 export type SessionId = string;
-/** The provider's turn id. agy mints `t<turn number>`; Codex supplies its own. */
+/** The provider's turn id. agy mints `t<turn number>`. */
 export type TurnId = string;
 
 /** The public error a provider's failures surface as (exit code 5). */
-export type ProviderUnavailable = CodexUnavailable | AgyUnavailable;
+export type ProviderUnavailable = AgyUnavailable;
 
-/** Reports whether an error is any provider's public unavailable error. */
+/** Reports whether an error is the provider's public unavailable error. */
 export const isProviderUnavailable = (error: unknown): error is ProviderUnavailable =>
-  error instanceof CodexUnavailable || error instanceof AgyUnavailable;
+  error instanceof AgyUnavailable;
 
 /** Static facts about a provider that change what the supervisor and CLI offer. */
 export interface Capabilities {
-  /** `--tier` applies (Codex service tier). */
-  readonly serviceTier: boolean;
   /**
    * The wire reports project hook runs (HookStarted). When false, the "command before any
    * project hook" rule cannot run and is skipped.
@@ -49,7 +46,7 @@ export interface Capabilities {
   /**
    * Cancelling a held question must come before the interrupt, because the held call blocks
    * the turn from ending (agy's bridge). When false the provider drops held calls itself, so
-   * a failed interrupt must leave them answerable (Codex).
+   * a failed interrupt must leave them answerable.
    */
   readonly cancelsQuestionsBeforeInterrupt: boolean;
 }
@@ -59,12 +56,10 @@ export interface SessionSettings {
   readonly cwd: string;
   readonly model: string;
   readonly effort: string;
-  /** Codex service tier; null for providers without one. */
-  readonly tier: string | null;
   readonly access: Access;
   /**
    * The run's recorded token total. agy reports usage per prompt, so a resumed session starts
-   * its sum here; Codex reports running totals and ignores it.
+   * its sum here.
    */
   readonly priorTokens?: TokenTotals | null;
 }
@@ -93,7 +88,7 @@ export type ItemSummary =
   | { readonly kind: "tool"; readonly id: string; readonly name: string }
   | { readonly kind: "other"; readonly id: string; readonly type: string };
 
-/** A subagent's activity as Codex reports it; folded into Run.subagents on completion. */
+/** A subagent's activity as a provider reports it; folded into Run.subagents on completion. */
 export interface SubAgentActivity {
   readonly kind: string;
   readonly threadId: string;
@@ -207,7 +202,7 @@ export class QuestionCancelled extends Data.TaggedError("QuestionCancelled") {}
 
 /**
  * The agent stopped waiting for a held question call before the supervisor answered it (agy's
- * bridge closed), so nothing was delivered. Codex never reports this.
+ * bridge closed), so nothing was delivered.
  */
 export class QuestionCallEnded extends Data.TaggedError("QuestionCallEnded")<{
   readonly callId: string;
@@ -245,8 +240,7 @@ export interface QuestionCall {
   readonly reject: (reason: string) => Effect.Effect<void, ProviderUnavailable | QuestionCallEnded>;
   /**
    * Releases the call after the supervisor cancelled the question (interrupt, turn end,
-   * budget). Codex drops held calls itself when a turn ends, so its cancel sends nothing;
-   * agy's answers the bridge so the MCP tool call returns.
+   * budget). agy's answers the bridge so the MCP tool call returns.
    */
   readonly cancel: Effect.Effect<void>;
 }
@@ -260,7 +254,7 @@ export interface Opened {
 
 /** What a resume reports, recorded as the run's `Resumed` event. */
 export interface Resumed {
-  /** The access label the provider reports (Codex sandbox type, agy mode). */
+  /** The access label the provider reports (agy's mode). */
   readonly sandbox: string;
   readonly model: string;
 }
@@ -271,7 +265,7 @@ export interface HookTrust {
 }
 
 /**
- * One live agent child process (today's Codex app server). Failures of its requests are the
+ * One live agent child process (agy). Failures of its requests are the
  * provider's public unavailable error, `RpcRequestTimeout`, or `RpcError` for a refusal.
  */
 export interface ProviderConnection {
@@ -348,7 +342,7 @@ export interface ProviderConnection {
  */
 export interface ProviderDescriptor {
   readonly id: ProviderId;
-  /** The provider's name in messages ("Codex"). */
+  /** The provider's name in messages ("agy"). */
   readonly displayName: string;
   /** The configured executable, quoted in unavailable errors. */
   readonly binary: string;
@@ -359,7 +353,7 @@ export interface ProviderDescriptor {
   readonly compatibilityWarning: Effect.Effect<string | null>;
   /** The model a run uses when the start names none. Never fails. */
   readonly defaultModel: Effect.Effect<string>;
-  /** Builds this provider's public unavailable error (CodexUnavailable or AgyUnavailable). */
+  /** Builds this provider's public unavailable error (AgyUnavailable). */
   readonly unavailable: (detail: string) => ProviderUnavailable;
   /**
    * Reports whether the repo has hooks this provider loads, so they must be enforced.
@@ -374,7 +368,7 @@ export interface ProviderDescriptor {
   readonly hookBypassMessage: (group: string, worktree: string) => string;
   /**
    * Checks an effort a follow-up asks for against the model's catalog, before it is saved.
-   * Absent for providers that validate efforts themselves (Codex).
+   * Absent for providers that validate efforts themselves.
    * @throws {ModelUnresolved} When the model doesn't offer the effort; the message lists the valid ones.
    * @throws {AgyUnavailable} When the catalog can't be read.
    */

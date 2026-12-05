@@ -72,8 +72,8 @@ describe("findExecutable", () => {
 describe("resolveCommand", () => {
   it.effect("leaves commands for the spawner to resolve", () =>
     Effect.gen(function* () {
-      const resolved = yield* posix.resolveCommand("codex", ["app-server"], { PATH: "/bin" });
-      assert.deepStrictEqual(resolved, { command: "codex", args: ["app-server"] });
+      const resolved = yield* posix.resolveCommand("agy", ["acp"], { PATH: "/bin" });
+      assert.deepStrictEqual(resolved, { command: "agy", args: ["acp"] });
     }).pipe(Effect.provide(filesystemWith([]))),
   );
 });
