@@ -40,15 +40,20 @@ import { AppLayer } from "../src/runtime";
 import * as Codex from "../src/schemas/codex";
 import * as D from "../src/schemas/daemon";
 import { Overview } from "../src/schemas/monitor";
+import { askOrchestratorDefinition } from "../src/schemas/questions";
 import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
 import { makeConnections } from "../src/supervisor/connections";
 import { deferral, preamble, timeUp } from "../src/supervisor/prompts";
 import { makeQuestions } from "../src/supervisor/questions";
+import { UNSANDBOXED_READ_ONLY } from "../src/supervisor/read-only-check";
 import { makeRegistry } from "../src/supervisor/registry";
 import { makeTurns } from "../src/supervisor/turns";
+import { AcpScenario, type Step as AcpStep } from "./fixtures/fake-acp-agent/scenario";
+import * as acp from "./fixtures/fake-acp-agent/scenarios";
 import { type Rule, Scenario, type Step } from "./fixtures/fake-app-server/scenario";
 import { repoHooks, successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import { acpEnvironment, bridgeHost } from "./helpers/agy";
 import { runCli } from "./helpers/cli";
 import { foremanAlias, nextPrefix, nodeSetup, testTempRoot } from "./helpers/platform";
 
@@ -57,7 +62,7 @@ const errorDetail = (stderr: string) =>
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 it("limits ask_orchestrator to blockers and consequential decisions, with progress in the hand-off", () => {
-  for (const text of [Codex.askOrchestratorTool.description, preamble]) {
+  for (const text of [askOrchestratorDefinition.description, preamble]) {
     expect(text).toContain("only when blocked");
     expect(text).toContain("decision with real consequences");
     expect(text).toContain("Progress, findings and corrections go in the hand-off");
@@ -148,6 +153,15 @@ const scenario = (...rules: Rule[]): Scenario => ({
     ...rules,
   ],
 });
+const acpNotify = (method: string, params: Record<string, unknown> = {}): AcpStep => ({
+  notify: method,
+  params: { sessionId: "{{session}}", ...params },
+});
+const sessionUpdate = (update: Record<string, unknown>) => acpNotify("session/update", { update });
+const ask = (label = "q", question = "Which path?", kind = "blocked") =>
+  acp.askStart(label, question, { kind });
+const untilSteered = (steps: AcpStep[]) =>
+  acp.prompt([...steps, { awaitRequest: "session/prompt" }]);
 const LogMessage = Schema.Struct({
   method: Schema.optionalKey(Schema.String),
   params: Schema.optionalKey(Schema.Unknown),
@@ -155,7 +169,15 @@ const LogMessage = Schema.Struct({
   error: Schema.optionalKey(Codex.RpcError),
 });
 
-const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, repoName = "repo") {
+type FakeProvider =
+  | { readonly provider: "codex"; readonly script: Scenario }
+  | { readonly provider: "agy"; readonly script: AcpScenario };
+
+const providerFixture = Effect.fnUntraced(function* (
+  setup: FakeProvider,
+  legacy: boolean,
+  repoName: string,
+) {
   const fs = yield* FileSystem.FileSystem;
   const host = yield* Host;
   const root = yield* fs.realPath(
@@ -164,16 +186,17 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
   const dataDir = join(root, "d");
   const repo = join(root, `${repoName}`);
   const worktree = join(repo, "work/unit");
-  const log = join(root, "received.jsonl");
   const scenarioFile = join(root, "scenario.json");
+  const acpEnv = setup.provider === "agy" ? acpEnvironment(root, scenarioFile) : undefined;
+  const log = acpEnv?.FAKE_ACP_LOG ?? join(root, "received.jsonl");
   yield* fs.makeDirectory(repo);
   const executable = foremanAlias(root);
   const cliHost = Host.layer({ ...host, executable: [executable] });
-  const daemonHost = Host.layer({
-    ...host,
-    executable: [executable],
-    build: legacy ? "old" : host.build,
-  });
+  const build = legacy ? "old" : host.build;
+  const daemonHost =
+    acpEnv === undefined
+      ? Host.layer({ ...host, executable: [executable], build })
+      : bridgeHost(host, build);
   const git = (cwd: string, args: string[]) =>
     commandResult(ChildProcess.make("git", args, { cwd, stderr: "ignore" })).pipe(
       Effect.tap(({ code }) => Effect.sync(() => expect(code).toBe(0))),
@@ -192,18 +215,34 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
   yield* git(repo, ["worktree", "add", "-qb", "unit", worktree]);
   yield* fs.writeFileString(
     scenarioFile,
-    Schema.encodeSync(Schema.fromJsonString(Scenario))(script),
+    setup.provider === "agy"
+      ? Schema.encodeSync(Schema.fromJsonString(AcpScenario))(setup.script)
+      : Schema.encodeSync(Schema.fromJsonString(Scenario))(setup.script),
   );
   yield* fs.writeFileString(log, "");
-  const env = {
+  const shared = {
     HOME: root,
     PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin`,
     CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: fake,
     FOREMAN_HOME: dataDir,
-    FAKE_APP_SERVER_SCENARIO: scenarioFile,
-    FAKE_APP_SERVER_LOG: log,
   };
+  const env =
+    acpEnv === undefined
+      ? {
+          ...shared,
+          CODEX_BIN: fake,
+          FAKE_APP_SERVER_SCENARIO: scenarioFile,
+          FAKE_APP_SERVER_LOG: log,
+        }
+      : { ...shared, ...acpEnv };
+  if (acpEnv !== undefined) {
+    // CLI starts that name no model reach agy, not the Codex default.
+    yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 });
+    yield* fs.writeFileString(
+      join(dataDir, "config.json"),
+      JSON.stringify({ defaultModel: "agy:gemini-4-neon" }),
+    );
+  }
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
   const cli = Effect.fnUntraced(function* (args: readonly string[]) {
@@ -251,6 +290,8 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
     yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
     const supervisor = yield* makeSupervisor().pipe(
       Effect.provide(AppConfig.layer(env)),
+      // agy launches its question bridge from the supervisor's Host.executable.
+      Effect.provide(acpEnv === undefined ? Layer.empty : daemonHost),
       Scope.provide(scope),
     );
     const handler = (body: D.DaemonRequestBody) => {
@@ -280,6 +321,7 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
       contract: "Do the work.\n- May change: `result.txt`",
       write: false,
       skipDepsCheck: false,
+      ...(acpEnv === undefined ? {} : { provider: "agy" as const, model: "gemini-4-neon" }),
       ...extra,
     });
   const wait = (extra: Partial<Extract<D.DaemonRequestBody, { _tag: "Wait" }>> = {}) =>
@@ -348,12 +390,33 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
       yield* Effect.yieldNow;
   });
   const hooks = Effect.gen(function* () {
+    if (setup.provider === "agy") {
+      // Committed, as a repo's guards are, so the worktree stays clean.
+      yield* fs.makeDirectory(join(worktree, ".agents"), { recursive: true });
+      yield* fs.writeFileString(
+        join(worktree, ".agents/hooks.json"),
+        JSON.stringify({
+          guard: { PreToolUse: [{ hooks: [{ type: "command", command: "true" }] }] },
+        }),
+      );
+      yield* git(worktree, ["add", ".agents/hooks.json"]);
+      yield* git(worktree, [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "agy hooks",
+      ]);
+      return;
+    }
     yield* fs.makeDirectory(join(repo, ".codex"), { recursive: true });
     const file = join(repo, ".codex/hooks.json");
     yield* fs.writeFileString(
       scenarioFile,
       Schema.encodeSync(Schema.fromJsonString(Scenario))({
-        rules: [...repoHooks(worktree, file).rules, ...script.rules],
+        rules: [...repoHooks(worktree, file).rules, ...setup.script.rules],
       }),
     );
     yield* fs.writeFileString(
@@ -388,8 +451,14 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
     awaitLog,
     hooks,
     runDir: join(dataDir, "runs/unit"),
+    rawLog: join(dataDir, "runs/unit", Store.rawLogName(setup.provider)),
   };
 });
+
+const fixture = (script: Scenario, legacy = false, repoName = "repo") =>
+  providerFixture({ provider: "codex", script }, legacy, repoName);
+const agy = (script: AcpScenario, legacy = false, repoName = "repo") =>
+  providerFixture({ provider: "agy", script }, legacy, repoName);
 
 const preflightFixture = Effect.fnUntraced(function* () {
   const f = yield* fixture(scenario(turnRule()));
@@ -482,7 +551,7 @@ const queuedAnswersFixture = Effect.fnUntraced(function* () {
 describe("supervisor over the real daemon socket", () => {
   it.live("status --all works from main and linked checkouts with a separate Git directory", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([question()])));
+      const f = yield* agy({ rules: [acp.held(ask())] });
       const repo = join(f.root, "separate");
       yield* f.fs.makeDirectory(repo);
       yield* f.git(repo, ["init", "-q", `--separate-git-dir=${f.root}/metadata`]);
@@ -521,170 +590,112 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.effect(
-    "Overview and status --all show both repo groups and subagents without scanning worktrees",
-    () =>
-      Effect.gen(function* () {
-        const real = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const observed: string[] = [];
-        let observing = false;
-        const spawner = ChildProcessSpawner.make((command) =>
-          Effect.gen(function* () {
-            if (observing && command._tag === "StandardCommand") observed.push(command.command);
-            return yield* real.spawn(command);
+  it.effect("Overview and status --all show both repo groups without scanning worktrees", () =>
+    Effect.gen(function* () {
+      const real = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const observed: string[] = [];
+      let observing = false;
+      const spawner = ChildProcessSpawner.make((command) =>
+        Effect.gen(function* () {
+          if (observing && command._tag === "StandardCommand") observed.push(command.command);
+          return yield* real.spawn(command);
+        }),
+      );
+      yield* Effect.gen(function* () {
+        const f = yield* agy({ rules: [{ ...acp.held(ask()), repeat: true }] });
+        const other = yield* agy({ rules: [] }, false, "a-other");
+        yield* TestClock.setTime(1000);
+        yield* f.launch();
+        yield* f.start();
+        const otherName = Schema.decodeUnknownSync(D.RunName)("foreign");
+        yield* f.start({ name: otherName, worktree: other.worktree });
+        yield* f.wait({ timeoutMs: 60000 });
+        yield* f.wait({ names: [otherName], timeoutMs: 60000 });
+        const result = yield* f.view();
+        expect(
+          result.runs.map(({ state, questions }) => ({
+            state,
+            questions: questions.map(({ id }) => id),
+          })),
+        ).toEqual([
+          { state: "waiting", questions: [q1] },
+          { state: "waiting", questions: [q1] },
+        ]);
+        expect(result.daemon).toMatchObject({ version: "test", build: "test" });
+        expect(result.runs.map((run) => run.group).sort()).toEqual([f.repo, other.repo].sort());
+        observing = true;
+        yield* f.request({ _tag: "Overview" });
+        // The daemon projects from memory: no git or find per request or per run.
+        expect(observed).toEqual([]);
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const previous = process.cwd();
+            process.chdir(f.worktree);
+            return previous;
           }),
-        );
-        yield* Effect.gen(function* () {
-          const child = {
-            type: "subAgentActivity",
-            id: "child-start",
-            kind: "started",
-            agentThreadId: "child",
-            agentPath: "/root/tests",
-            model: "gpt-6.1-sol",
-            reasoningEffort: "high",
-            startedAtMs: 1000,
-            completedAtMs: null,
-          };
-          const f = yield* fixture(
-            scenario({
-              ...turnRule([
-                notify(Codex.Method.itemCompleted, {
-                  threadId: "{{thread}}",
-                  turnId: "{{turn}}",
-                  item: child,
-                }),
-                question(),
-              ]),
-              repeat: true,
-            }),
-          );
-          const other = yield* fixture(scenario(), false, "a-other");
-          yield* TestClock.setTime(1000);
-          yield* f.launch();
-          yield* f.start();
-          const otherName = Schema.decodeUnknownSync(D.RunName)("foreign");
-          yield* f.start({ name: otherName, worktree: other.worktree });
-          yield* f.wait({ timeoutMs: 60000 });
-          yield* f.wait({ names: [otherName], timeoutMs: 60000 });
-          const result = yield* f.view();
-          expect(
-            result.runs.map(({ state, questions }) => ({
-              state,
-              questions: questions.map(({ id }) => id),
-            })),
-          ).toEqual([
-            { state: "waiting", questions: [q1] },
-            { state: "waiting", questions: [q1] },
-          ]);
-          expect(result.daemon).toMatchObject({ version: "test", build: "test" });
-          expect(result.runs.map((run) => run.group).sort()).toEqual([f.repo, other.repo].sort());
-          expect(result.runs.every((run) => run.subagents[0]?.path === "/root/tests")).toBe(true);
-          observing = true;
-          yield* f.request({ _tag: "Overview" });
-          // The daemon projects from memory: no git or find per request or per run.
-          expect(observed).toEqual([]);
-          yield* Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const previous = process.cwd();
-              process.chdir(f.worktree);
-              return previous;
-            }),
-            () =>
-              Effect.gen(function* () {
-                const json = Schema.decodeUnknownSync(Schema.fromJsonString(Overview))(
-                  yield* f.cli(["status", "--all", "--json"]),
-                );
-                expect(json.runs.map((run) => run.name).sort()).toEqual(["foreign", "unit"]);
-                expect(json.runs.every((run) => run.subagents[0]?.path === "/root/tests")).toBe(
-                  true,
-                );
-                const text = yield* f.cli(["status", "--all"]);
-                expect(text).toBe(
-                  [
-                    "2 runs: 2 waiting",
-                    "",
-                    `repo (${f.repo})`,
-                    "unit  waiting 0s  turn 1 (start)  gpt-6.1-sol high priority read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 15m00s: Which path?",
-                    "  /root/tests  working · 0s ago",
-                    `  warning: Could not check the Codex protocol for ${JSON.stringify(f.env.CODEX_BIN)}: Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
-                    `  next: ${nextPrefix(f.dataDir)} answer unit q1 "<answer>"`,
-                    "",
-                    `a-other (${other.repo}) · other repo: its own session supervises it`,
-                    "foreign  waiting 0s  turn 1 (start)  gpt-6.1-sol high priority read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 15m00s: Which path?",
-                    "  /root/tests  working · 0s ago",
-                    `  warning: Could not check the Codex protocol for ${JSON.stringify(f.env.CODEX_BIN)}: Codex schema generation exited with code 1. Install Codex ${supportedCodex.version} or correct CODEX_BIN, then run foreman doctor to check compatibility.`,
-                    "",
-                  ].join("\n"),
-                );
-                const dotGit = join(f.worktree, ".git");
-                const saved = join(f.root, "original-gitfile");
-                yield* Effect.acquireUseRelease(
-                  f.fs
-                    .rename(dotGit, saved)
-                    .pipe(
-                      Effect.andThen(
-                        f.fs.writeFileString(dotGit, `gitdir: ${f.root}/unavailable-gitdir\n`),
-                      ),
+          () =>
+            Effect.gen(function* () {
+              const json = Schema.decodeUnknownSync(Schema.fromJsonString(Overview))(
+                yield* f.cli(["status", "--all", "--json"]),
+              );
+              expect(json.runs.map((run) => run.name).sort()).toEqual(["foreign", "unit"]);
+              const text = yield* f.cli(["status", "--all"]);
+              expect(text).toBe(
+                [
+                  "2 runs: 2 waiting",
+                  "",
+                  `repo (${f.repo})`,
+                  "unit  waiting 0s  turn 1 (start)  gemini-4-neon high n/a read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
+                  `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
+                  `  next: ${nextPrefix(f.dataDir)} answer unit q1 "<answer>"`,
+                  "",
+                  `a-other (${other.repo}) · other repo: its own session supervises it`,
+                  "foreign  waiting 0s  turn 1 (start)  gemini-4-neon high n/a read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
+                  `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
+                  "",
+                ].join("\n"),
+              );
+              const dotGit = join(f.worktree, ".git");
+              const saved = join(f.root, "original-gitfile");
+              yield* Effect.acquireUseRelease(
+                f.fs
+                  .rename(dotGit, saved)
+                  .pipe(
+                    Effect.andThen(
+                      f.fs.writeFileString(dotGit, `gitdir: ${f.root}/unavailable-gitdir\n`),
                     ),
-                  () =>
-                    f
-                      .cli(["status", "--all", "--json"])
-                      .pipe(
-                        Effect.tap((output) =>
-                          Effect.sync(() =>
-                            expect(
-                              Schema.decodeUnknownSync(Schema.fromJsonString(Overview))(output)
-                                .runs,
-                            ).toHaveLength(2),
-                          ),
+                  ),
+                () =>
+                  f
+                    .cli(["status", "--all", "--json"])
+                    .pipe(
+                      Effect.tap((output) =>
+                        Effect.sync(() =>
+                          expect(
+                            Schema.decodeUnknownSync(Schema.fromJsonString(Overview))(output).runs,
+                          ).toHaveLength(2),
                         ),
                       ),
-                  () => f.fs.remove(dotGit).pipe(Effect.andThen(f.fs.rename(saved, dotGit))),
-                );
-              }),
-            (previous) => Effect.sync(() => process.chdir(previous)),
-          );
-          // Text output runs one git worktree list to put the caller's group first; JSON runs none.
-          expect(observed).toEqual(["git"]);
-          observing = false;
-        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-      }).pipe(Effect.provide(platform)),
+                    ),
+                () => f.fs.remove(dotGit).pipe(Effect.andThen(f.fs.rename(saved, dotGit))),
+              );
+            }),
+          (previous) => Effect.sync(() => process.chdir(previous)),
+        );
+        // Text output runs one git worktree list to put the caller's group first; JSON runs none.
+        expect(observed).toEqual(["git"]);
+        observing = false;
+      }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live(
-    "Overview long-poll coalesces a fake token burst and returns the changed state before timeout",
+    "Overview long-poll coalesces a fake command burst and returns the changed state before timeout",
     () =>
       Effect.gen(function* () {
-        const tokens: Step[] = Array.from({ length: 10 }, (_, index) =>
-          notify(Codex.Method.tokenUsageUpdated, {
-            threadId: "{{thread}}",
-            turnId: "{{turn}}",
-            tokenUsage: {
-              total: {
-                inputTokens: index + 1,
-                cachedInputTokens: 0,
-                outputTokens: 2 * (index + 1),
-                reasoningOutputTokens: 0,
-                totalTokens: 3 * (index + 1),
-              },
-              last: {
-                inputTokens: 1,
-                cachedInputTokens: 0,
-                outputTokens: 2,
-                reasoningOutputTokens: 0,
-                totalTokens: 3,
-              },
-              modelContextWindow: null,
-            },
-          }),
-        );
-        const f = yield* fixture(
-          scenario(turnRule([{ awaitRequest: Codex.Method.turnSteer }, ...tokens, question()]), {
-            method: Codex.Method.turnSteer,
-            respond: { result: { turnId: "{{turn}}" } },
-          }),
-        );
+        const f = yield* agy({
+          rules: [untilSteered([]), acp.held([...acp.commandBurst(10), ...ask()])],
+        });
         const entered = yield* Deferred.make<void>();
         yield* f.launch((body) =>
           body._tag === "Overview" && body.after !== undefined
@@ -714,11 +725,11 @@ describe("supervisor over the real daemon socket", () => {
         }
         expect(response.version).toBeGreaterThan(initial.version);
         expect(response.runs).toMatchObject([
-          { state: "waiting", tokensTotal: 30, questions: [{ id: q1 }] },
+          { state: "waiting", commands: { total: 10, failed: 0 }, questions: [{ id: q1 }] },
         ]);
         const events = yield* f.request({ _tag: "Events", name, limit: 100 });
         assert(events._tag === "Events");
-        expect(events.events.filter(({ event }) => event._tag === "TokenUsage")).toHaveLength(10);
+        expect(events.events.filter(({ event }) => event._tag === "Command")).toHaveLength(10);
       }).pipe(Effect.provide(platform)),
   );
 
@@ -734,9 +745,7 @@ describe("supervisor over the real daemon socket", () => {
         }),
       );
       yield* Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(turnRule([complete("completed", [message("First hand-off.")])])),
-        );
+        const f = yield* agy({ rules: [acp.prompt([acp.message("First hand-off.")])] });
         const initialServer = yield* f.launch();
         yield* f.start();
         yield* f.untilState("idle");
@@ -871,20 +880,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("Detail long-poll releases the run lock while fake notifications arrive", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            { awaitRequest: Codex.Method.turnSteer },
-            { awaitRequest: Codex.Method.turnSteer },
-            question(),
-          ]),
-          {
-            method: Codex.Method.turnSteer,
-            repeat: true,
-            respond: { result: { turnId: "{{turn}}" } },
-          },
-        ),
-      );
+      const f = yield* agy({ rules: [untilSteered([]), untilSteered([]), acp.held(ask())] });
       const entered = yield* Queue.unbounded<void>();
       yield* f.launch((body) =>
         body._tag === "Detail" && body.after !== undefined
@@ -931,7 +927,7 @@ describe("supervisor over the real daemon socket", () => {
     "Detail long-poll returns unchanged at timeout %s (default 15s)",
     (timeoutMs) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         const entered = yield* Deferred.make<void>();
         yield* f.launch((body) =>
           body._tag === "Detail" && body.after !== undefined
@@ -1161,35 +1157,27 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.effect("a resumed delta wakes a quiet overview once, without persisting delta events", () =>
+  it.effect("a message chunk wakes a quiet overview once, without persisting chunk events", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const ready = join(f.root, "delta-ready");
       const release = join(f.root, "delta-release");
       yield* commandResult(ChildProcess.make("mkfifo", [ready, release]));
-      const gate: Step = { gate: { ready, release } };
+      const gate: AcpStep = { gate: { ready, release } };
       yield* f.fs.writeFileString(
         f.scenarioFile,
-        Schema.encodeSync(Schema.fromJsonString(Scenario))(
-          scenario(
-            turnRule([
-              notify("delta-ready", { threadId: "{{thread}}" }),
+        Schema.encodeSync(Schema.fromJsonString(AcpScenario))({
+          rules: [
+            acp.held([
+              acpNotify("delta-ready"),
               gate,
-              notify("item/agentMessage/delta", {
-                threadId: "{{thread}}",
-                turnId: "old-turn",
-                delta: "resumed",
-              }),
+              acp.message("resumed"),
               gate,
-              notify("item/agentMessage/delta", {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                delta: "ordinary",
-              }),
+              acp.message("ordinary"),
               gate,
             ]),
-          ),
-        ),
+          ],
+        }),
       );
       const entered = yield* Deferred.make<void>();
       yield* f.launch((body) =>
@@ -1209,11 +1197,10 @@ describe("supervisor over the real daemon socket", () => {
         .request({ _tag: "Overview", after: initial.version, timeoutMs: 15000 })
         .pipe(Effect.forkChild);
       yield* Deferred.await(entered);
-      const log = join(f.dataDir, "runs/unit/codex.jsonl");
-      const awaitDelta = (delta: string) =>
-        f.fs.watch(log).pipe(
-          Stream.mapEffect(() => f.fs.readFileString(log)),
-          Stream.filter((text) => text.includes(`"delta":"${delta}"`)),
+      const awaitDelta = (text: string) =>
+        f.fs.watch(f.rawLog).pipe(
+          Stream.mapEffect(() => f.fs.readFileString(f.rawLog)),
+          Stream.filter((raw) => raw.includes(`"text":"${text}"`)),
           Stream.take(1),
           Stream.runDrain,
           Effect.forkChild({ startImmediately: true }),
@@ -1373,32 +1360,11 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("projects outside-scope changes from a real fake-Codex write", () =>
+  it.live("projects outside-scope changes from a real fake agy write", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
-      yield* f.fs.writeFileString(
-        f.scenarioFile,
-        Schema.encodeSync(Schema.fromJsonString(Scenario))(
-          scenario(
-            turnRule([
-              { writeFile: join(f.worktree, "outside.txt"), text: "outside scope" },
-              notify(Codex.Method.itemCompleted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: {
-                  type: "fileChange",
-                  id: "write",
-                  status: "completed",
-                  changes: [{ path: "outside.txt", kind: { type: "add" }, diff: "+outside scope" }],
-                },
-              }),
-              complete(),
-            ]),
-          ),
-        ),
-      );
+      const f = yield* agy({ rules: [acp.prompt(acp.edit("outside.txt", "outside scope"))] });
       yield* f.launch();
-      yield* f.start();
+      yield* f.start({ write: true });
       yield* f.wait({ timeoutMs: 60000 });
       expect((yield* f.view()).runs[0]?.outsideMayChange).toBe(1);
       const beforeRefresh = yield* f.view();
@@ -1406,24 +1372,23 @@ describe("supervisor over the real daemon socket", () => {
       expect((yield* f.view()).version).toBe(beforeRefresh.version);
     }).pipe(Effect.provide(platform)),
   );
-  it.live("keeps noisy notifications only in the raw Codex log", () =>
+  it.live("keeps noisy agent updates only in the raw agy log", () =>
     Effect.gen(function* () {
-      const methods = [
-        "item/commandExecution/outputDelta",
-        "turn/moderationMetadata",
-        "turn/diff/updated",
-        "thread/name/updated",
+      const kinds = [
+        "agent_thought_chunk",
+        "usage_update",
+        "available_commands_update",
+        "future_update",
       ];
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            ...methods.map((method) =>
-              notify(method, { threadId: "{{thread}}", turnId: "{{turn}}", delta: "output" }),
+      const f = yield* agy({
+        rules: [
+          acp.prompt(
+            kinds.map((kind) =>
+              sessionUpdate({ sessionUpdate: kind, content: { type: "text", text: "output" } }),
             ),
-            complete(),
-          ]),
-        ),
-      );
+          ),
+        ],
+      });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
@@ -1431,24 +1396,27 @@ describe("supervisor over the real daemon socket", () => {
         (yield* Store.readEvents(f.runDir)).events.flatMap(({ event }) =>
           event._tag === "Other" ? [event.method] : [],
         ),
-      ).toEqual(["thread/name/updated"]);
-      const raw = yield* f.fs.readFileString(join(f.runDir, "codex.jsonl"));
-      const loggedMethods = raw
-        .trim()
-        .split("\n")
-        .map(
-          (line) =>
-            Schema.decodeUnknownSync(Schema.fromJsonString(Codex.RpcNotification))(line).method,
-        );
-      expect(loggedMethods).toEqual([
-        Codex.Method.turnStarted,
-        "[redacted]",
-        ...methods.slice(1),
-        Codex.Method.turnCompleted,
-      ]);
+      ).toEqual(["session/update:future_update"]);
+      const raw = yield* f.fs.readFileString(f.rawLog);
+      const Logged = Schema.fromJsonString(
+        Schema.Struct({
+          params: Schema.optionalKey(
+            Schema.Struct({ update: Schema.Struct({ sessionUpdate: Schema.String }) }),
+          ),
+          stopReason: Schema.optionalKey(Schema.String),
+        }),
+      );
+      expect(
+        raw
+          .trim()
+          .split("\n")
+          .map((line) => {
+            const entry = Schema.decodeUnknownSync(Logged)(line);
+            return entry.params?.update.sessionUpdate ?? entry.stopReason;
+          }),
+      ).toEqual([...kinds, "end_turn"]);
       const verbose = yield* f.cli(["events", "unit", "--verbose"]);
-      expect(verbose).toContain("thread/name/updated");
-      expect(verbose).not.toContain("[redacted]");
+      expect(verbose).toContain("session/update:future_update");
     }).pipe(Effect.provide(platform)),
   );
   it.live("keeps a refused tool call for a known thread in the raw Codex log", () =>
