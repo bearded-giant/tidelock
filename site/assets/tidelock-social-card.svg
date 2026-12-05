@@ -12,6 +12,6 @@
     <circle cx="71.2" cy="31.3" r="14.5" fill="#5C9BFF" />
   </g>
   <text x="380" y="294" fill="#F4F6FA" font-family="Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="92" font-weight="600" letter-spacing="-2.4">tidelock</text>
-  <text x="382" y="362" fill="#9BA5B8" font-family="DM Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="30" font-weight="400">Claude Opus to Gemini 4 (Hydrogen, Neon, Carbon) via Antigravity.</text>
-  <text x="382" y="438" fill="#5C9BFF" font-family="JetBrains Mono, ui-monospace, monospace" font-size="22" font-weight="500">tidelock.beardedgiant.tools  ·  github.com/bearded-giant/tidelock</text>
+  <text x="382" y="356" fill="#9BA5B8" font-family="DM Sans, -apple-system, BlinkMacSystemFont, sans-serif" font-size="30" font-weight="400"><tspan x="382">Claude Opus to Gemini 4</tspan><tspan x="382" dy="40">(Hydrogen, Neon, Carbon) via Antigravity.</tspan></text>
+  <text x="382" y="468" fill="#5C9BFF" font-family="JetBrains Mono, ui-monospace, monospace" font-size="19" font-weight="500">tidelock.beardedgiant.tools  ·  github.com/bearded-giant/tidelock</text>
 </svg>
