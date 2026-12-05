@@ -30,12 +30,14 @@ export function effortLabel(effort: string): string | null {
   return effort === "medium" ? "med" : effort;
 }
 
-/** Builds the tagged model cell, clipping only the model so the tag and effort stay readable. */
-export function taggedModelLabel(tag: string, model: string, effort: string | null): string {
+/** Builds the model cell, clipping only the model so the tag and effort stay readable. */
+export function taggedModelLabel(tag: string | null, model: string, effort: string | null): string {
+  const prefix = tag === null ? "" : `${tag} `;
   const suffix = effort === null ? "" : ` · ${effort}`;
   // One cell stays free so the label never touches the status column.
-  const room = Math.max(1, MODEL_CELL_WIDTH - 1 - tag.length - 1 - suffix.length);
-  return `${tag} ${cliTruncate(model.replace(/^gemini-/, ""), room)}${suffix}`;
+  const room = Math.max(1, MODEL_CELL_WIDTH - 1 - prefix.length - suffix.length);
+  const name = tag === null ? model : model.replace(/^gemini-/, "");
+  return `${prefix}${cliTruncate(name, room)}${suffix}`;
 }
 
 const epoch = DateTime.toEpochMillis;

@@ -43,11 +43,11 @@ describe("monitor list columns and row facts", () => {
     expect(rows(state([run("untitled", { title: null })]))[0]?.task).toBeNull();
   });
   it.each([
-    ["gpt-6.1-sol", "medium", "sol · med"],
-    ["gpt-6-luna", "low", "luna · low"],
-    ["gpt-6.1-sol", "high", "sol · high"],
-    ["gpt-6.1-sol", "xhigh", "sol · xhigh"],
-    ["custom-model", "ultra", "custom-model · ultra"],
+    ["gpt-6.1-sol", "medium", "gpt-6.1-… · med"],
+    ["gpt-6.1-sol", "high", "gpt-6.1… · high"],
+    ["gpt-6.1-sol", "xhigh", "gpt-6.… · xhigh"],
+    ["short", "ultra", "short · ultra"],
+    ["fixed-model", "none", "fixed-model"],
   ])("labels %s at %s effort", (model, effort, expected) => {
     expect(rows(state([run("model", { model, effort })]))[0]?.modelLabel).toBe(expected);
   });

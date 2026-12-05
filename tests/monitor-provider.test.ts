@@ -54,7 +54,7 @@ describe("monitor provider tag", () => {
       expect(row("flash")).toContain("agy 3.8-… · low ");
       expect(row("fixed")).toContain("agy claude-opu… ");
       expect(row("fixed")).not.toContain("none");
-      expect(row("untagged")).toContain("sol · high ");
+      expect(row("untagged")).toContain("gpt-6.1… · high ");
     },
   );
 

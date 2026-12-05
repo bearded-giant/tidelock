@@ -18,16 +18,12 @@ export function rowFacts(
   run: RunView,
   live: boolean,
 ): Pick<RowView, "task" | "modelLabel" | "progress" | "pace" | "review"> {
-  const model = run.model.replace(/^gpt-\d+(?:\.\d+)*-/, "");
   const effort = effortLabel(run.effort);
   const tag = providerTag(run);
   return {
     review: reviewHint(run),
     task: run.title?.replace(/\p{Cc}/gu, " ") ?? null,
-    modelLabel: (tag === null
-      ? `${model} · ${effort}`
-      : taggedModelLabel(tag, model, effort)
-    ).replace(/\p{Cc}/gu, " "),
+    modelLabel: taggedModelLabel(tag, run.model, effort).replace(/\p{Cc}/gu, " "),
     progress:
       run.commands === null
         ? null

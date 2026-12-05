@@ -10,7 +10,6 @@ import {
   QUIET_AFTER_MS,
   type QuestionCacheEntry,
   quiet,
-  shellCommand,
   updateQuestion,
 } from "../src/core/monitor/attention";
 import { renderOverview } from "../src/core/monitor/status-all";
@@ -146,9 +145,6 @@ describe("monitor attention", () => {
     expect(firstProseLine("**1. Summary**\n\nAll four findings are fixed.")).toBe(
       "All four findings are fixed.",
     );
-    expect(shellCommand("/bin/zsh -lc 'bun run typecheck'")).toBe("bun run typecheck");
-    expect(shellCommand(`/bin/bash -lc "rg -n 'x' src"`)).toBe("rg -n 'x' src");
-    expect(shellCommand("bun run lint")).toBe("bun run lint");
   });
 });
 

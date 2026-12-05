@@ -39,7 +39,7 @@ export function activity(input: {
     if (input.openItem?.kind === "command")
       return {
         kind: "command" as const,
-        text: shellCommand(input.openItem.command ?? ""),
+        text: input.openItem.command ?? "",
         at: input.openItem.startedAt,
       };
     return input.commentary === null ? null : { kind: "message" as const, ...input.commentary };
@@ -85,12 +85,6 @@ export function firstProseLine(text: string): string {
 
 export function handoffLine(text: string, at: number): TextAt {
   return { text: firstProseLine(text), at };
-}
-
-const SHELL_WRAPPER = /^\/bin\/(?:ba|z)?sh -l?c (["'])([\s\S]*)\1$/;
-/** Codex runs commands as `/bin/zsh -lc '<command>'`; show the command itself. */
-export function shellCommand(command: string): string {
-  return SHELL_WRAPPER.exec(command.trim())?.[2] ?? command;
 }
 
 export const questionTime = (entry: QuestionCacheEntry, timeoutMs: number) =>

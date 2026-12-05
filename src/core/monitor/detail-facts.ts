@@ -1,7 +1,6 @@
 import { activeStates, type RunEvent } from "../../schemas/daemon";
 import type { Detail, RunView } from "../../schemas/monitor";
 import { tokenCount } from "../runs/digest";
-import { shellCommand } from "./attention";
 import { cleanText, oneLine, providerTag, stamp } from "./format";
 import type { DetailLine, State, Tone } from "./model-types";
 
@@ -17,7 +16,7 @@ export function digestFacts(data: Detail): string[] {
   const tokens = digest.tokens;
   return [
     `commands  ${digest.commands.total} total · ${digest.commands.failed} failed`,
-    `last command  ${digest.commands.last ? shellCommand(digest.commands.last.command) : "none"}${digest.commands.last?.exitCode === null || !digest.commands.last ? "" : ` · exit ${digest.commands.last.exitCode}`}`,
+    `last command  ${digest.commands.last?.command ?? "none"}${digest.commands.last?.exitCode === null || !digest.commands.last ? "" : ` · exit ${digest.commands.last.exitCode}`}`,
     `files  ${files.length > 0 ? files.join(" · ") : "counted when the turn ends"}`,
     `tokens  ${tokenCount(tokens?.input ?? 0)} input · ${tokenCount(tokens?.cachedInput ?? 0)} cached (${!tokens?.input ? 0 : Math.round((100 * tokens.cachedInput) / tokens.input)}% hit)`,
     `        ${tokenCount(tokens?.output ?? 0)} output · ${tokenCount(tokens?.reasoningOutput ?? 0)} reasoning`,
@@ -98,7 +97,7 @@ export function commandLine(event: Extract<RunEvent["event"], { _tag: "Command" 
   const failed =
     ["failed", "declined"].includes(event.status) ||
     (event.exitCode !== null && event.exitCode !== 0);
-  const command = shellCommand(event.command);
+  const { command } = event;
   if (open) return { text: command, tone: "running", symbol: "…" };
   if (failed) return { text: command, tone: "failed", symbol: `×${event.exitCode ?? ""}` };
   return { text: command, tone: "done", symbol: "✓" };

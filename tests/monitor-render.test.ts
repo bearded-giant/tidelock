@@ -170,7 +170,8 @@ describe("monitor frames", () => {
       const labels = lines.find((line) => line.includes("TASK") && line.includes(header)) ?? "";
       const row = lines.find((line) => line.includes("long-task")) ?? "";
       expect(row).toContain(`… ${next}`);
-      expect(stringWidth(row.slice(0, row.indexOf(next, row.indexOf("…"))))).toBe(
+      const taskEnd = row.indexOf("…", row.indexOf("A very long task"));
+      expect(stringWidth(row.slice(0, row.indexOf(next, taskEnd)))).toBe(
         stringWidth(labels.slice(0, labels.indexOf(header))),
       );
     },
