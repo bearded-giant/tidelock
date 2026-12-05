@@ -96,23 +96,20 @@ const record = (provider?: "agy"): RunRecord => ({
 });
 
 describe("overview builders", () => {
-  it.effect.each([
-    ["agy", "agy"],
-    [undefined, undefined],
-  ] as const)("carry provider %s from the run record in live and saved views", ([stored, shown]) =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped();
-      const dir = `${home}/runs/unit`;
-      yield* fs.makeDirectory(dir, { recursive: true });
-      yield* Store.writeRun(dir, record(stored));
-      const registry = yield* makeRegistry(home);
-      const liveView = projectRun(yield* registry.lookup(record().name), "repo", 1);
-      const savedView = yield* diskRunView(dir, record(stored));
-      expect(liveView.provider).toBe(shown);
-      expect(savedView.provider).toBe(shown);
-      expect("provider" in liveView).toBe(shown !== undefined);
-      expect("provider" in savedView).toBe(shown !== undefined);
-    }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect.each(["agy", undefined] as const)(
+    "carry provider agy from a run record with provider %s in live and saved views",
+    (stored) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped();
+        const dir = `${home}/runs/unit`;
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* Store.writeRun(dir, record(stored));
+        const registry = yield* makeRegistry(home);
+        const liveView = projectRun(yield* registry.lookup(record().name), "repo", 1);
+        const savedView = yield* diskRunView(dir, record(stored));
+        expect(liveView.provider).toBe("agy");
+        expect(savedView.provider).toBe("agy");
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

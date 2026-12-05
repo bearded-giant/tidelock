@@ -2,11 +2,10 @@
  * The fillable implementation contract Claude copies, fills and passes to foreman start. The
  * provider decides what the delegate already loads and how it runs the independent review.
  */
-import type { ProviderId } from "../schemas/provider";
 import { contractAgents } from "./contract-agents";
 
 /** The implementation contract for a run on the given provider. */
-export const contractText = (provider: ProviderId): string => {
+export const contractText = (provider: keyof typeof contractAgents): string => {
   const agent = contractAgents[provider];
   return `# Contract: {TITLE}
 

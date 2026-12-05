@@ -1,11 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Exit, FileSystem, Schema, Scope } from "effect";
+import { NodeSocket } from "@effect/platform-node";
+import { Effect, Exit, FileSystem, Option, Schema, Scope, Stream } from "effect";
 import { ChildProcess } from "effect/process";
 import { AppConfig } from "../../src/config";
 import { commandResult } from "../../src/core/process";
 import { call } from "../../src/daemon/client";
+import { lines, responseJson } from "../../src/daemon/protocol";
 import { daemon } from "../../src/daemon/server";
 import * as D from "../../src/schemas/daemon";
 import { Host } from "../../src/services/host";
@@ -13,7 +15,7 @@ import { makeSupervisor } from "../../src/supervisor";
 import { AcpScenario } from "../fixtures/fake-acp-agent/scenario";
 import type { Gate } from "../fixtures/fake-acp-agent/scenarios";
 import { ndjson } from "./cli";
-import { bunExecutable, testTempRoot } from "./platform";
+import { bunExecutable, daemonEndpoint, testTempRoot } from "./platform";
 
 export { eventsPlatform as agyPlatform } from "./events";
 
@@ -92,6 +94,18 @@ export const agyFixture = Effect.fnUntraced(function* (
   const daemonHost = bridgeHost(yield* Host);
   const request = (body: D.DaemonRequestBody) =>
     call(body, { dataDir, connectOnly: true }).pipe(Effect.provide(daemonHost));
+  /** Sends `body` as one socket request line without the client's encoding, returning the response. */
+  const rawRequest = (body: unknown) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const socket = yield* NodeSocket.makeNet({ path: yield* daemonEndpoint(dataDir) });
+        const reader = yield* socket.reader;
+        const writer = yield* socket.writer;
+        yield* writer.write(`${JSON.stringify({ id: 1, body })}\n`);
+        const line = yield* lines(reader).pipe(Stream.runHead);
+        return yield* Schema.decodeUnknownEffect(responseJson)(Option.getOrElse(line, () => ""));
+      }),
+    );
   /** Starts a supervisor and daemon over `dataDir` in a scope of their own, ready for requests. */
   const launch = Effect.fnUntraced(function* () {
     const scope = yield* Scope.make();
@@ -183,6 +197,7 @@ export const agyFixture = Effect.fnUntraced(function* (
     worktree,
     home: dataDir,
     request,
+    rawRequest,
     start,
     until,
     events,

@@ -27,7 +27,7 @@ export function projectRun(run: Run, repo: string, now: number): RunView {
     worktree: record.worktree,
     branch: record.managedWorktree?.branch ?? null,
     title: run.title,
-    ...(providerOf(record) === "codex" ? {} : { provider: providerOf(record) }),
+    provider: providerOf(record),
     model: record.model,
     effort: record.effort,
     sandbox: digest.sandbox,

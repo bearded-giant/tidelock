@@ -97,23 +97,6 @@ describe("digest data", () => {
     );
     expect(digest.warnings).toEqual(["Protocol mismatch."]);
   });
-  it.each(["readOnly", "dangerFullAccess", "workspaceWrite"])(
-    "warns only when the resumed sandbox %s differs from the run",
-    (sandbox) => {
-      const resumed = Schema.decodeUnknownSync(RunEvent)({
-        seq: 1,
-        at: "2026-11-05T19:00:00Z",
-        event: { _tag: "Resumed", sandbox, model: run.model },
-      });
-      const digest = buildDigest(run, [resumed], [], "/runs/unit-a", now, null);
-      expect(digest.warnings).toEqual(
-        sandbox === "dangerFullAccess"
-          ? []
-          : [`resumed with sandbox ${sandbox}, run expects dangerFullAccess`],
-      );
-    },
-  );
-
   it("gives an agy resume (sandbox default) no sandbox warning", () => {
     const resumed = Schema.decodeUnknownSync(RunEvent)({
       seq: 1,
@@ -355,7 +338,7 @@ describe("human digest", () => {
   it("matches the full RFC example layout", () => {
     expect(renderDigest(fullDigest())).toBe(
       [
-        "run:       unit-a  running  12m04s  (gpt-6.1-sol, high, write)",
+        "run:       unit-a  running  12m04s  (gpt-6.1-sol on agy, high, write)",
         "dir:       ~/.foreman/runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      2 (followup)",
@@ -432,7 +415,7 @@ describe("human digest", () => {
     );
     expect(renderDigest(minimal)).toBe(
       [
-        "run:       unit-a  starting  0s  (gpt-6.1-sol, high, read-only)",
+        "run:       unit-a  starting  0s  (gpt-6.1-sol on agy, high, read-only)",
         "dir:       /runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      0",

@@ -44,7 +44,7 @@ const record = (patch: Partial<RunRecord>): RunRecord => ({
   ...patch,
 });
 
-/** A read-only record with no provider field, as runs written before providers have. */
+/** A read-only record with no provider field, which is an agy run. */
 function legacyRecord(): RunRecord {
   const { provider: _, ...rest } = record({});
   return rest;
@@ -56,13 +56,7 @@ describe("which turns are checked", () => {
     ["a read-only agy follow-up", record({}), "followup", true],
     ["a write agy turn", record({ sandbox: "danger-full-access" }), "start", false],
     ["a write agy run's hand-off turn", record({ sandbox: "danger-full-access" }), "handoff", true],
-    [
-      "a read-only Codex turn, which Codex sandboxes",
-      record({ provider: "codex" }),
-      "start",
-      false,
-    ],
-    ["a run written before providers (Codex)", legacyRecord(), "handoff", false],
+    ["a read-only run without a provider field", legacyRecord(), "handoff", true],
   ])("%s", (_, run, kind, expected) => {
     expect(checksReadOnly(run, kind)).toBe(expected);
   });

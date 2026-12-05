@@ -34,7 +34,7 @@ it.effect("reuses the format check for the log just written and detects external
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = yield* fs.makeTempDirectoryScoped();
-    const raw = path.join(dir, "codex.jsonl");
+    const raw = path.join(dir, "agy.jsonl");
     let blockRead = false;
     const observed: FileSystem.FileSystem = {
       ...fs,
@@ -51,7 +51,7 @@ it.effect("reuses the format check for the log just written and detects external
           : fs.stream(file, options),
     };
     const write = (method: string) =>
-      Store.appendCodexMessage(dir, { method }).pipe(
+      Store.appendProviderMessage(dir, "agy", { method }).pipe(
         Effect.provideService(FileSystem.FileSystem, observed),
       );
     yield* write("first");
@@ -350,13 +350,13 @@ it.effect("reads the newest available hand-off when the interrupted latest turn 
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("captures unfamiliar Codex fields with an explicit storage version", () =>
+it.effect("captures unfamiliar provider fields with an explicit storage version", () =>
   Effect.gen(function* () {
     const { fs, path, dir } = yield* setup();
     const message = { method: "new/method", params: { future: true } };
-    yield* Store.appendCodexMessage(dir, message);
-    yield* Store.appendCodexMessage(dir, message);
-    expect(yield* fs.readFileString(path.join(dir, "codex.jsonl"))).toBe(
+    yield* Store.appendProviderMessage(dir, "agy", message);
+    yield* Store.appendProviderMessage(dir, "agy", message);
+    expect(yield* fs.readFileString(path.join(dir, "agy.jsonl"))).toBe(
       `${JSON.stringify({ ...message, formatVersion: 1 })}\n${JSON.stringify({ ...message, formatVersion: 1 })}\n`,
     );
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -412,7 +412,7 @@ it.effect("writes versioned records and reads the legacy unversioned format", ()
     const json = Schema.decodeUnknownSync(
       Schema.fromJsonString(Schema.Struct({ formatVersion: Schema.Number })),
     );
-    expect(json(yield* fs.readFileString(`${dir}/run.json`)).formatVersion).toBe(1);
+    expect(json(yield* fs.readFileString(`${dir}/run.json`)).formatVersion).toBe(3);
     yield* Store.appendEvent(dir, { _tag: "Other", method: "probe" });
     expect(json((yield* fs.readFileString(`${dir}/events.jsonl`)).trim()).formatVersion).toBe(2);
     yield* fs.writeFileString(
@@ -423,11 +423,11 @@ it.effect("writes versioned records and reads the legacy unversioned format", ()
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect.each<"run.json" | "events.jsonl" | "questions.jsonl" | "codex.jsonl">([
+it.effect.each<"run.json" | "events.jsonl" | "questions.jsonl" | "agy.jsonl">([
   "run.json",
   "events.jsonl",
   "questions.jsonl",
-  "codex.jsonl",
+  "agy.jsonl",
 ])("refuses a future %s format without changing any published bytes", (file) =>
   Effect.gen(function* () {
     const { fs, dir, run } = yield* setup();
@@ -446,7 +446,7 @@ it.effect.each<"run.json" | "events.jsonl" | "questions.jsonl" | "codex.jsonl">(
         question: "future",
         at: "1970-01-01T00:00:00Z",
       },
-      "codex.jsonl": { method: "future" },
+      "agy.jsonl": { method: "future" },
     };
     const value = values[file];
     const bytes = `${JSON.stringify({ ...value, formatVersion: 4 })}\n`;
@@ -454,7 +454,7 @@ it.effect.each<"run.json" | "events.jsonl" | "questions.jsonl" | "codex.jsonl">(
     const attempts = [
       Store.writeRun(dir, { ...run, state: "lost" }),
       Store.appendEvent(dir, { _tag: "Other", method: "probe" }),
-      Store.appendCodexMessage(dir, { method: "probe" }),
+      Store.appendProviderMessage(dir, "agy", { method: "probe" }),
     ];
     for (const attempt of attempts) expect((yield* Effect.result(attempt))._tag).toBe("Failure");
     expect(yield* fs.readFileString(`${dir}/${file}`)).toBe(bytes);
@@ -500,7 +500,7 @@ it.effect.each([
 ])("redacts secret-looking values in wire capture and command tails: %s", (secret) =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup();
-    yield* Store.appendCodexMessage(dir, {
+    yield* Store.appendProviderMessage(dir, "agy", {
       method: "item/completed",
       params: { output: `useful ${secret}`, secret: "private-value" },
     });
@@ -511,7 +511,7 @@ it.effect.each([
       exitCode: 1,
       outputTail: `useful ${secret}`,
     });
-    for (const file of ["codex.jsonl", "events.jsonl"]) {
+    for (const file of ["agy.jsonl", "events.jsonl"]) {
       const text = yield* fs.readFileString(`${dir}/${file}`);
       expect(text).not.toContain(secret);
       expect(text).not.toContain("private-value");
@@ -525,24 +525,30 @@ it.effect("bounds diagnostic capture and retains one rotated file", () =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup();
     yield* fs.writeFileString(
-      `${dir}/codex.jsonl`,
+      `${dir}/agy.jsonl`,
       `${JSON.stringify({ method: "legacy", params: "x".repeat(5_000_001) })}\n`,
     );
-    yield* Store.appendCodexMessage(dir, { method: "after-rotation", params: "PRIVATE_SENTINEL" });
-    expect((yield* fs.stat(`${dir}/codex.jsonl`)).size).toBeLessThan(1000n);
-    expect(yield* fs.exists(`${dir}/codex.jsonl.1`)).toBe(true);
+    yield* Store.appendProviderMessage(dir, "agy", {
+      method: "after-rotation",
+      params: "PRIVATE_SENTINEL",
+    });
+    expect((yield* fs.stat(`${dir}/agy.jsonl`)).size).toBeLessThan(1000n);
+    expect(yield* fs.exists(`${dir}/agy.jsonl.1`)).toBe(true);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("versions the bounded omission of an oversized incoming raw record", () =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup();
-    yield* Store.appendCodexMessage(dir, { method: "probe", params: "ordinary ".repeat(600_000) });
+    yield* Store.appendProviderMessage(dir, "agy", {
+      method: "probe",
+      params: "ordinary ".repeat(600_000),
+    });
     const marker = Schema.decodeUnknownSync(
       Schema.fromJsonString(
         Schema.Struct({ formatVersion: Schema.Literal(1), msg: Schema.String }),
       ),
-    )(yield* fs.readFileString(`${dir}/codex.jsonl`));
+    )(yield* fs.readFileString(`${dir}/agy.jsonl`));
     expect(marker.msg).toBe("log.record.omitted");
   }).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -562,7 +568,7 @@ it.effect(
     Effect.gen(function* () {
       const { fs, dir } = yield* setup();
       yield* fs.writeFileString(
-        `${dir}/codex.jsonl`,
+        `${dir}/agy.jsonl`,
         `${JSON.stringify({ method: "legacy", params: "ordinary ".repeat(100_000) })}\n`,
       );
       let streamed = 0;

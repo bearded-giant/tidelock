@@ -2,11 +2,10 @@
  * The fillable contract for an independent test author, written ahead of the implementer's. The
  * provider decides what the delegate already loads and how it runs the independent review.
  */
-import type { ProviderId } from "../schemas/provider";
 import { contractAgents } from "./contract-agents";
 
 /** The test-author contract for a run on the given provider. */
-export const contractTestsText = (provider: ProviderId): string => {
+export const contractTestsText = (provider: keyof typeof contractAgents): string => {
   const agent = contractAgents[provider];
   return `# Contract: acceptance tests for {TITLE}
 

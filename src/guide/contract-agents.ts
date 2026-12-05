@@ -3,8 +3,6 @@
  * loads by itself, where its own config lives, and how it runs the independent review.
  * docs/rfcs/0002-providers.md "The agent experience" sets what each provider's text must say.
  */
-import type { ProviderId } from "../schemas/provider";
-
 /** Provider-specific contract text. Multi-line fields carry their own wrapping and no trailing newline. */
 export interface ContractAgent {
   /** The name used in sentences: "Codex" or "agy". */
@@ -93,4 +91,4 @@ tries, writes the reason to \`review-errors.txt\` and exits 0 with an empty \`re
 };
 
 /** The contract text for each provider. */
-export const contractAgents: Record<ProviderId, ContractAgent> = { codex, agy };
+export const contractAgents: Readonly<Record<"codex" | "agy", ContractAgent>> = { codex, agy };

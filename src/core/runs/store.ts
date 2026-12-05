@@ -16,7 +16,6 @@ import { renameReplacing } from "../../platform";
 import {
   activeStates,
   type DaemonResult,
-  providerOf,
   QuestionLine,
   RunEvent,
   type RunEventBody,
@@ -114,13 +113,9 @@ const rememberVersion = Effect.fnUntraced(function* (file: string) {
   checksFor(fs).set(file, fileStamp(yield* fs.stat(file)));
 });
 /** The raw protocol log a provider's messages are appended to. */
-export const rawLogName = (provider: ProviderId) =>
-  provider === "agy" ? "agy.jsonl" : "codex.jsonl";
+export const rawLogName = (provider: ProviderId) => `${provider}.jsonl`;
 
-const versionedLogs = ["events.jsonl", "questions.jsonl", rawLogName("codex"), rawLogName("agy")];
-
-// run.json is version 3 for a non-Codex provider and version 1 otherwise.
-const runFormatVersion = (record: RunRecord) => (providerOf(record) === "agy" ? 3 : 1);
+const versionedLogs = ["events.jsonl", "questions.jsonl", rawLogName("agy")];
 
 const forgetVersions = Effect.fnUntraced(function* (dir: string) {
   const path = yield* Path.Path;
@@ -208,7 +203,7 @@ export const writeRun = Effect.fn("runs.writeRun")(function* (runDir: string, re
       failure: redactFailure(record.failure, [record.worktree, record.group, runDir]),
     },
     false,
-    runFormatVersion(record),
+    3,
   );
   yield* fs.writeFileString(`${file}.tmp`, text);
   yield* renameReplacing(`${file}.tmp`, file);
@@ -494,9 +489,6 @@ export const appendProviderMessage = Effect.fn("runs.appendProviderMessage")(fun
   yield* append(`${text}\n`);
   yield* rememberVersion(file);
 });
-
-export const appendCodexMessage = (runDir: string, message: unknown) =>
-  appendProviderMessage(runDir, "codex", message);
 
 export const readQuestions = Effect.fn("runs.readQuestions")(function* (runDir: string) {
   const path = yield* Path.Path;

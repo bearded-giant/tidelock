@@ -42,13 +42,6 @@ export function buildDigest(
   const elapsedUntil = activeStates.has(run.state) ? now : DateTime.toEpochMillis(endedAt);
   const handoffActive =
     run.restoreSandbox && run.turnKind === "handoff" && activeStates.has(run.state);
-  const expectedSandbox = run.sandbox === "read-only" ? "readOnly" : "dangerFullAccess";
-  // only Codex resumes carry a sandbox policy to compare; agy always reports "default"
-  const resumeWarnings = events.flatMap(({ event }) =>
-    event._tag === "Resumed" && providerOf(run) === "codex" && event.sandbox !== expectedSandbox
-      ? [`resumed with sandbox ${event.sandbox}, run expects ${expectedSandbox}`]
-      : [],
-  );
   const warnings = run.warnings.filter(
     (warning) => warning !== "Thread resumed: questions may not reach Claude in this turn.",
   );
@@ -102,7 +95,7 @@ export function buildDigest(
             hint: failureHint(run.failure.codexErrorInfo),
           },
     ...(interruption?._tag === "Interrupted" ? { interruptedBy: interruption.by } : {}),
-    warnings: [...new Set([...warnings, ...resumeWarnings])],
+    warnings: [...new Set(warnings)],
   };
 }
 

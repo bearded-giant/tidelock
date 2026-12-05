@@ -47,8 +47,8 @@ export const TurnKind = Schema.Literals(["start", "followup", "handoff"]);
 export type TurnKind = typeof TurnKind.Type;
 export { InterruptedBy };
 
-// Unversioned storage is version 1. Question/event writers use version 2. A run.json for a
-// non-Codex provider is version 3, so binaries that predate providers refuse it.
+// Unversioned storage is version 1. Question/event writers use version 2. run.json is version 3,
+// so binaries that predate providers refuse it.
 // Socket peers negotiate builds; incompatible busy daemons refuse new question commands.
 export const StorageHeader = Schema.Struct({
   formatVersion: Schema.optionalKey(Schema.Literals([1, 2, 3])),
@@ -102,7 +102,6 @@ export const SkippedRun = Schema.Struct({
 export const RunRecord = Schema.Struct({
   name: RunName,
   threadId: Schema.NullOr(Schema.String),
-  // Absent means Codex: every run written before providers existed.
   provider: Schema.optionalKey(ProviderId),
   // The main checkout of the worktree; status and wait --all cover one group.
   group: Schema.String,
@@ -142,9 +141,9 @@ export const RunRecord = Schema.Struct({
 });
 export type RunRecord = typeof RunRecord.Type;
 
-/** The provider that drives a run; a record without the field is a Codex run. */
+/** The provider that drives a run; a record without the field is an agy run. */
 export const providerOf = (record: { readonly provider?: ProviderId }): ProviderId =>
-  record.provider ?? "codex";
+  record.provider ?? "agy";
 
 // runs/<name>/events.jsonl: one RunEvent per line.
 export const RunEventBody = Schema.TaggedUnion({
@@ -302,7 +301,6 @@ export const DaemonRequestBody = Schema.TaggedUnion({
     setup: Schema.optionalKey(Schema.String),
     contract: Schema.String,
     write: Schema.Boolean,
-    // Omitted for Codex, so a 0.3 daemon still accepts every Codex start.
     provider: Schema.optionalKey(ProviderId),
     model: Schema.optionalKey(Schema.String),
     effort: Schema.optionalKey(Schema.String),

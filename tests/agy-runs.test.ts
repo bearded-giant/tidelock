@@ -1,7 +1,7 @@
 // Phase 2 of docs/rfcs/0002-providers.md: agy runs end to end through the real daemon and
 // supervisor, with the fake ACP agent standing in for `agy acp`.
 import { expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
 import {
   cancellableTurn,
   message,
@@ -327,4 +327,85 @@ it.live("a refused managed start that holds work retains its worktree and says s
     expect(JSON.stringify(status)).toContain("Start refused; retained ");
     expect(JSON.stringify(status)).toContain(worktree);
   }).pipe(Effect.provide(platform)),
+);
+
+it.live(
+  "a socket start naming another provider is refused and the daemon keeps serving agy",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* agyFixture(writeTurn());
+      const response = yield* f.rawRequest({
+        _tag: "Start",
+        name: f.name,
+        worktree: f.worktree,
+        contract: "Create result.txt.",
+        write: true,
+        provider: "codex",
+        model: "gpt-6.1-sol",
+        skipDepsCheck: false,
+      });
+      expect(response).toMatchObject({
+        id: 1,
+        error: {
+          tag: "DaemonUnavailable",
+          detail: expect.stringContaining("Request not understood"),
+        },
+      });
+      expect(yield* f.received).toEqual([]);
+      yield* f.start(true);
+      expect(yield* f.until("idle")).toMatchObject({ provider: "agy", turn: 1 });
+    }).pipe(Effect.provide(platform)),
+  30_000,
+);
+
+it.live(
+  "a stored run without a provider takes a follow-up on agy after a daemon restart",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* agyFixture(writeTurn());
+      yield* f.start(true);
+      yield* f.until("idle");
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${f.home}/runs/unit/run.json`;
+      const { provider: _provider, ...stored } = JSON.parse(yield* fs.readFileString(file));
+      yield* fs.writeFileString(file, JSON.stringify({ ...stored, formatVersion: 1 }));
+      yield* f.restart({ rules: [prompt([message("Resumed without a provider.")])] });
+      expect(
+        yield* f.request({ _tag: "Followup", name: f.name, message: "Carry on." }),
+      ).toMatchObject({ _tag: "Accepted" });
+      expect(yield* f.until("idle", 2)).toMatchObject({ provider: "agy" });
+      expect(yield* f.request({ _tag: "Result", name: f.name })).toMatchObject({
+        handoff: { turn: 2, text: "Resumed without a provider." },
+      });
+    }).pipe(Effect.provide(platform)),
+  30_000,
+);
+
+it.live(
+  "a stored run naming another provider is skipped and the daemon keeps serving",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* agyFixture(writeTurn());
+      yield* f.start(true);
+      yield* f.until("idle");
+      const fs = yield* FileSystem.FileSystem;
+      const file = `${f.home}/runs/unit/run.json`;
+      const stored = JSON.parse(yield* fs.readFileString(file));
+      yield* fs.writeFileString(file, JSON.stringify({ ...stored, provider: "codex" }));
+      yield* f.restart();
+      const followup = yield* f
+        .request({ _tag: "Followup", name: f.name, message: "Carry on." })
+        .pipe(Effect.flip);
+      expect(followup._tag).not.toBe("Defect");
+      const status = yield* f.request({ _tag: "Status", cwd: f.repo });
+      expect(status).toMatchObject({
+        _tag: "Digests",
+        digests: [],
+        skipped: [
+          expect.objectContaining({ reason: "SchemaError: invalid or unsupported run data" }),
+        ],
+      });
+      expect((yield* f.request({ _tag: "Ping" }))._tag).toBe("Pong");
+    }).pipe(Effect.provide(platform)),
+  30_000,
 );

@@ -58,19 +58,26 @@ it.effect("writes an agy run as format 3 on create and recovers it through trans
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect.each([
-  { label: "a codex record", provider: "codex" as const },
-  { label: "a record without provider", provider: undefined },
-])("writes $label as format 1 and reads it back as codex", ({ provider }) =>
+it.effect("writes a record without provider as format 3 and reads it back as agy", () =>
   Effect.gen(function* () {
     const { provider: _dropped, ...withoutProvider } = baseRecord;
-    const record: RunRecord =
-      provider === undefined ? withoutProvider : { ...withoutProvider, provider };
-    const { dir } = yield* setup(record);
-    expect(yield* storedVersion(dir)).toBe(1);
+    const { dir } = yield* setup(withoutProvider);
+    expect(yield* storedVersion(dir)).toBe(3);
     yield* Store.writeRun(dir, { ...(yield* Store.readRun(dir)), state: "idle" });
-    expect(yield* storedVersion(dir)).toBe(1);
-    expect(providerOf(yield* Store.readRun(dir))).toBe("codex");
+    expect(yield* storedVersion(dir)).toBe(3);
+    expect(providerOf(yield* Store.readRun(dir))).toBe("agy");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect.each([1, 3])("refuses a format %i run.json naming another provider", (formatVersion) =>
+  Effect.gen(function* () {
+    const { fs, dir, run } = yield* setup(baseRecord);
+    const encoded = yield* Schema.encodeEffect(RunRecord)(run);
+    yield* fs.writeFileString(
+      `${dir}/run.json`,
+      JSON.stringify({ ...encoded, provider: "codex", formatVersion }),
+    );
+    expect((yield* Effect.flip(Store.readRun(dir)))._tag).toBe("SchemaError");
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -88,9 +95,7 @@ it.effect("appends agy raw messages to agy.jsonl and checks its version header",
   Effect.gen(function* () {
     const { fs, dir } = yield* setup({ ...baseRecord, provider: "agy" });
     expect(Store.rawLogName("agy")).toBe("agy.jsonl");
-    expect(Store.rawLogName("codex")).toBe("codex.jsonl");
     yield* Store.appendProviderMessage(dir, "agy", { method: "session/update" });
-    expect(yield* fs.exists(`${dir}/codex.jsonl`)).toBe(false);
     const line = JSON.parse((yield* fs.readFileString(`${dir}/agy.jsonl`)).trim());
     expect(line).toMatchObject({ method: "session/update", formatVersion: 1 });
 

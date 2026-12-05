@@ -1,10 +1,7 @@
 import { Schema } from "effect";
 
-/**
- * Which coding agent drives a run. Recorded on every run; a record without the field is a
- * Codex run, because every run before 0.4.0 was one.
- */
-export const ProviderId = Schema.Literals(["codex", "agy"]);
+/** Which coding agent drives a run: agy is the only one, and a record without the field is agy's. */
+export const ProviderId = Schema.Literal("agy");
 export type ProviderId = typeof ProviderId.Type;
 
 /** The effort a start uses when it names none and its model offers it. */

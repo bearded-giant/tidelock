@@ -19,9 +19,9 @@ export function duration(ms: number): string {
 /** Width of the list's model cell, shared by the row label and the column layout. */
 export const MODEL_CELL_WIDTH = 16;
 
-/** The provider's short tag for non-Codex runs, or null when the run needs none. */
+/** The provider's short tag, or null when the view names none. */
 export function providerTag(run: Pick<RunView, "provider">): string | null {
-  return run.provider === undefined || run.provider === "codex" ? null : run.provider;
+  return run.provider ?? null;
 }
 
 /** Effort as the list shows it: medium reads `med`, and a fixed-effort model has none. */

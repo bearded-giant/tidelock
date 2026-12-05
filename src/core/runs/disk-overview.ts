@@ -54,7 +54,7 @@ export const diskRunView = Effect.fn("runs.diskRunView")(function* (
     worktree: record.worktree,
     branch: record.managedWorktree?.branch ?? null,
     title,
-    ...(providerOf(record) === "codex" ? {} : { provider: providerOf(record) }),
+    provider: providerOf(record),
     model: record.model,
     effort: record.effort,
     sandbox: digest.sandbox,
