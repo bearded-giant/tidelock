@@ -176,7 +176,9 @@ test("compiled monitor handles selection, panes, follow, help and filtering thro
       key("\r"),
     );
     for (const pane of ["Digest", "Questions", "Hand-off", "Commands", "Files", "Feed"]) {
-      await waitFor((raw) => raw.includes(`38;2;228;232;224m╭─ \u001b[1m${pane}`), key("\t"));
+      // Ink keeps an unchanged styled prefix, so a title on the same row repaints from its name.
+      const focused = new RegExp(`38;2;228;232;224m(?:╭─ )?\u001b\\[1m${pane}`);
+      await waitFor((raw) => focused.test(raw), key("\t"));
     }
     expect(stripVTControlCharacters(output)).toContain("unit journal message");
     await waitFor((_raw, text) => text.includes("paused · f to follow"), key("f"));
