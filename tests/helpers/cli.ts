@@ -46,7 +46,6 @@ export async function runCli(
   const home = options.home ?? (await tempDir());
   const env = {
     HOME: home,
-    CODEX_BIN: join(home, "missing-codex"),
     ...options.env,
   };
   let stdout = "";

@@ -37,7 +37,6 @@ export function acpEnvironment(root: string, scenarioFile: string) {
     FAKE_ACP_MCP_LOG: join(root, "mcp.jsonl"),
     // Must not reach agy: it signs in with its own login.
     GEMINI_API_KEY: "placeholder",
-    CODEX_BIN: "/nonexistent/foreman-tests/codex",
   };
 }
 

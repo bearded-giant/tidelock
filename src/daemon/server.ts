@@ -28,9 +28,7 @@ export interface DaemonOptions {
   readonly busy: Effect.Effect<boolean>;
   readonly shutdown?: Effect.Effect<void>;
   readonly idleLimitMs?: number;
-  readonly codexBin?: string;
   readonly agyBin?: string;
-  readonly codexHome?: string;
 }
 
 const awaitIdle = Effect.fn("daemon.awaitIdle")(function* (
@@ -161,13 +159,7 @@ export const daemon = Effect.fn("daemon")(
                                 version: options.version,
                                 pid: host.pid,
                                 build: host.build,
-                                ...(options.codexBin === undefined
-                                  ? {}
-                                  : { codexBin: options.codexBin }),
                                 ...(options.agyBin === undefined ? {} : { agyBin: options.agyBin }),
-                                ...(options.codexHome === undefined
-                                  ? {}
-                                  : { codexHome: options.codexHome }),
                               });
                             if (request.body._tag === "Shutdown") {
                               return Effect.gen(function* () {

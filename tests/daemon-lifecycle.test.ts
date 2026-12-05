@@ -329,72 +329,57 @@ describe("daemon lifecycle and protocol", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live.each(["agyBin", "codexBin", "codexHome"] as const)(
-    "replaces an idle daemon with different %s settings and warns while busy",
-    (setting) =>
-      Effect.gen(function* () {
-        const dataDir = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const bun = bunExecutable();
-        const fixture = fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url));
-        const old = { agyBin: "old-agy", codexBin: "old-bin", codexHome: "old-home" };
-        const child = yield* spawner.spawn(
-          ChildProcess.make(
-            bun,
-            [fixture, dataDir, "test", "settings-busy", old.agyBin, old.codexBin, old.codexHome],
-            { stderr: "inherit", forceKillAfter: "2 seconds" },
-          ),
-        );
-        yield* ready(dataDir).pipe(Effect.timeout("3 seconds"));
-        const settings = { ...old, [setting]: "new-value" };
-        const replacement = host([
-          bun,
-          fixture,
+  it.live("replaces an idle daemon with a different agyBin setting and warns while busy", () =>
+    Effect.gen(function* () {
+      const dataDir = yield* temp();
+      const fs = yield* FileSystem.FileSystem;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const bun = bunExecutable();
+      const fixture = fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url));
+      const child = yield* spawner.spawn(
+        ChildProcess.make(bun, [fixture, dataDir, "test", "settings-busy", "old-agy"], {
+          stderr: "inherit",
+          forceKillAfter: "2 seconds",
+        }),
+      );
+      yield* ready(dataDir).pipe(Effect.timeout("3 seconds"));
+      const settings = { agyBin: "new-value" };
+      const replacement = host([bun, fixture, dataDir, "test", "same", settings.agyBin]);
+      yield* Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          const running = yield* ping(dataDir).pipe(Effect.result);
+          yield* fs.writeFileString(join(dataDir, "idle"), "");
+          yield* shutdown(dataDir);
+          // A detached daemon can still hold its working directory until the process exits.
+          if (running._tag === "Success" && running.success._tag === "Pong")
+            yield* waitForExit(running.success.pid);
+        }).pipe(Effect.orDie, Effect.provide(replacement)),
+      );
+      let notices = 0;
+      const request = call(
+        { _tag: "Ping" },
+        {
           dataDir,
-          "test",
-          "same",
-          settings.agyBin,
-          settings.codexBin,
-          settings.codexHome,
-        ]);
-        yield* Effect.addFinalizer(() =>
-          Effect.gen(function* () {
-            const running = yield* ping(dataDir).pipe(Effect.result);
-            yield* fs.writeFileString(join(dataDir, "idle"), "");
-            yield* shutdown(dataDir);
-            // A detached daemon can still hold its working directory until the process exits.
-            if (running._tag === "Success" && running.success._tag === "Pong")
-              yield* waitForExit(running.success.pid);
-          }).pipe(Effect.orDie, Effect.provide(replacement)),
-        );
-        let notices = 0;
-        const request = call(
-          { _tag: "Ping" },
-          {
-            dataDir,
-            ...settings,
-            onOutdated: Effect.sync(() => {
-              notices += 1;
-            }),
-          },
-        ).pipe(Effect.provide(replacement));
-        const busy = yield* request;
-        assert.strictEqual(busy._tag, "Pong");
-        if (busy._tag !== "Pong") return;
-        assert.strictEqual(busy.pid, Number(child.pid));
-        assert.strictEqual(notices, 1);
-        yield* fs.writeFileString(join(dataDir, "idle"), "");
-        const idle = yield* request;
-        assert.strictEqual(idle._tag, "Pong");
-        if (idle._tag !== "Pong") return;
-        assert.notStrictEqual(idle.pid, busy.pid);
-        assert.strictEqual(idle.agyBin, settings.agyBin);
-        assert.strictEqual(idle.codexBin, settings.codexBin);
-        assert.strictEqual(idle.codexHome, settings.codexHome);
-        assert.strictEqual(notices, 1);
-        yield* waitForExit(busy.pid);
-      }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
+          ...settings,
+          onOutdated: Effect.sync(() => {
+            notices += 1;
+          }),
+        },
+      ).pipe(Effect.provide(replacement));
+      const busy = yield* request;
+      assert.strictEqual(busy._tag, "Pong");
+      if (busy._tag !== "Pong") return;
+      assert.strictEqual(busy.pid, Number(child.pid));
+      assert.strictEqual(notices, 1);
+      yield* fs.writeFileString(join(dataDir, "idle"), "");
+      const idle = yield* request;
+      assert.strictEqual(idle._tag, "Pong");
+      if (idle._tag !== "Pong") return;
+      assert.notStrictEqual(idle.pid, busy.pid);
+      assert.strictEqual(idle.agyBin, settings.agyBin);
+      assert.strictEqual(notices, 1);
+      yield* waitForExit(busy.pid);
+    }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
   );
 
   it.live("opens a provider connection after the daemon launch directory has been removed", () =>
@@ -457,31 +442,6 @@ describe("daemon lifecycle and protocol", () => {
         Effect.provide(executable),
       );
       assert.deepInclude(result, agy);
-      assert.strictEqual(
-        yield* (yield* FileSystem.FileSystem).readFileString(join(dataDir, "log-file")),
-        logFile,
-      );
-    }).pipe(Effect.timeout("5 seconds"), Effect.provide(platform)),
-  );
-
-  it.live("forwards resolved Codex settings to a daemon launched in the data directory", () =>
-    Effect.gen(function* () {
-      const dataDir = yield* temp();
-      const bun = bunExecutable();
-      const executable = host([
-        bun,
-        fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url)),
-        dataDir,
-        "test",
-        "environment",
-      ]);
-      const codex = { codexBin: join(dataDir, "codex"), codexHome: join(dataDir, "codex-home") };
-      const logFile = join(dataDir, "caller-logs/shared.jsonl");
-      yield* Effect.addFinalizer(() => shutdown(dataDir).pipe(Effect.asVoid, Effect.orDie));
-      const result = yield* call({ _tag: "Ping" }, { dataDir, ...codex, logFile }).pipe(
-        Effect.provide(executable),
-      );
-      assert.deepInclude(result, codex);
       assert.strictEqual(
         yield* (yield* FileSystem.FileSystem).readFileString(join(dataDir, "log-file")),
         logFile,
@@ -1489,11 +1449,9 @@ describe("daemon lifecycle and protocol", () => {
 
 it("compares daemon and provider settings exactly", () => {
   const pong = { _tag: "Pong" as const, pid: 17, version: "test", build: "test" };
-  for (const key of ["agyBin", "codexBin", "codexHome"] as const) {
-    const outdatedFor = (setting: string) =>
-      outdated({ ...pong, [key]: "/tools/Codex" }, "test", { dataDir: "", [key]: setting }, posix);
-    assert.isFalse(outdatedFor("/tools/Codex"));
-    assert.isTrue(outdatedFor("/tools/codex"));
-    assert.isTrue(outdatedFor("/tools/other"));
-  }
+  const outdatedFor = (setting: string) =>
+    outdated({ ...pong, agyBin: "/tools/Agy" }, "test", { dataDir: "", agyBin: setting }, posix);
+  assert.isFalse(outdatedFor("/tools/Agy"));
+  assert.isTrue(outdatedFor("/tools/agy"));
+  assert.isTrue(outdatedFor("/tools/other"));
 });

@@ -406,9 +406,7 @@ export const DaemonResult = Schema.TaggedUnion({
     version: Schema.String,
     pid: Schema.Int,
     build: Schema.optionalKey(Schema.String),
-    codexBin: Schema.optionalKey(Schema.String),
     agyBin: Schema.optionalKey(Schema.String),
-    codexHome: Schema.optionalKey(Schema.String),
   },
   Started: {
     name: RunName,

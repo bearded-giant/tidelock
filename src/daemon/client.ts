@@ -25,9 +25,7 @@ export interface CallOptions {
   readonly connectOnly?: boolean;
   readonly startupTimeoutMs?: number;
   readonly onOutdated?: Effect.Effect<void, AppError>;
-  readonly codexBin?: string;
   readonly agyBin?: string;
-  readonly codexHome?: string;
   readonly logFile?: string;
 }
 
@@ -76,9 +74,7 @@ const spawn = Effect.fn("daemon.spawn")(
               cwd: dataDir,
               env: overrideEnvironment(platform, processEnvironment(), {
                 FOREMAN_HOME: dataDir,
-                ...(options.codexBin === undefined ? {} : { CODEX_BIN: options.codexBin }),
                 ...(options.agyBin === undefined ? {} : { AGY_BIN: options.agyBin }),
-                ...(options.codexHome === undefined ? {} : { CODEX_HOME: options.codexHome }),
                 ...(options.logFile === undefined
                   ? {}
                   : { [`${prefix}_LOG_FILE`]: options.logFile }),
@@ -429,11 +425,11 @@ const exchangeRunRequest = Effect.fn("daemon.exchangeRunRequest")(function* (
     return yield* new DaemonUnavailable({
       detail: `Outdated busy daemon cannot safely create managed worktrees for run ${body.name}; the request was not sent. Finish or interrupt its active runs, then restart the daemon before starting this run.`,
     });
-  // A daemon that predates providers ignores `provider` and would run the model on Codex.
-  if (outdated && body._tag === "Start" && body.provider === "agy")
+  // An older build may route a start to a provider this one no longer has.
+  if (outdated && body._tag === "Start")
     return yield* new DaemonUnavailable({
       detail:
-        "Outdated busy daemon can't start agy runs; the request was not sent. Finish or interrupt its active runs, then retry.",
+        "Outdated busy daemon can't start runs; the request was not sent. Finish or interrupt its active runs, then retry.",
     });
   if (
     !outdated ||
@@ -468,12 +464,7 @@ export const outdated = (
     expected !== undefined &&
     actual !== undefined &&
     platform.pathKey(expected) !== platform.pathKey(actual);
-  return (
-    pong.build !== build ||
-    differs(options.codexBin, pong.codexBin) ||
-    differs(options.agyBin, pong.agyBin) ||
-    differs(options.codexHome, pong.codexHome)
-  );
+  return pong.build !== build || differs(options.agyBin, pong.agyBin);
 };
 
 const actingRequirement =

@@ -218,16 +218,14 @@ Failures leave stdout empty and report on stderr. With `--json`, the last stderr
 
 ## Configuration, state and logs
 
-Environment settings take precedence over `$FOREMAN_HOME/config.json`, then defaults. The file accepts only `codexBin`, `agyBin`, `defaultModel` and `logLevel`; unknown keys make it invalid. The CLI never reads `.env`. See [.env.example](.env.example).
+Environment settings take precedence over `$FOREMAN_HOME/config.json`, then defaults. The file accepts only `agyBin`, `defaultModel` and `logLevel`; unknown keys make it invalid. The CLI never reads `.env`. See [.env.example](.env.example).
 
 | Variable | Config key | Default |
 | --- | --- | --- |
 | `FOREMAN_HOME` | | `~/.foreman`, where `~` is `HOME` |
-| `CODEX_BIN` | `codexBin` | `codex`, resolved through `PATH` |
 | `AGY_BIN` | `agyBin` | `agy`, resolved through `PATH` |
-| `AGY_DELEGATE` | | Unset; any nonblank value marks the process as delegated, like `CODEX_DELEGATE` |
+| `AGY_DELEGATE` | | Unset; any nonblank value marks the process as delegated |
 | | `defaultModel` | Unset; a nonempty model name |
-| `CODEX_HOME` | | `~/.codex`, with the same `~` |
 | `LOG_LEVEL` | `logLevel` | `warn`; accepts `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `none` |
 | `FOREMAN_LOG_FORMAT` | | Pretty stderr; `json` selects JSON lines |
 | `FOREMAN_LOG_FILE` | | No additional CLI file; overrides the daemon JSON log path when set |

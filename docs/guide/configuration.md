@@ -6,11 +6,10 @@ foreman needs no configuration to run. Settings come from the environment first,
 
 ## Config file
 
-`$FOREMAN_HOME/config.json` (default `~/.foreman/config.json`) is optional and accepts four keys:
+`$FOREMAN_HOME/config.json` (default `~/.foreman/config.json`) is optional and accepts three keys:
 
 ```json
 {
-  "codexBin": "/opt/homebrew/bin/codex",
   "agyBin": "agy",
   "defaultModel": "gemini-4-neon",
   "logLevel": "info"
@@ -19,9 +18,8 @@ foreman needs no configuration to run. Settings come from the environment first,
 
 | Key | Meaning |
 | --- | --- |
-| `codexBin` | Codex executable: a name looked up on `PATH`, or a path |
-| `agyBin` | agy executable, the same way |
-| `defaultModel` | The model `start` uses when `--model` is omitted. It's routed like `--model`, so it can name a Codex or agy model |
+| `agyBin` | agy executable: a name looked up on `PATH`, or a path |
+| `defaultModel` | The model `start` uses when `--model` is omitted. It's routed like `--model` |
 | `logLevel` | One of `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `none` |
 
 An unknown key, a blank value or invalid JSON makes the file invalid. Commands that need config then fail with exit 3 and a message naming the problem; `foreman doctor` reports it and still exits 0.
@@ -31,14 +29,12 @@ An unknown key, a blank value or invalid JSON makes the file invalid. Commands t
 | Variable | Config key | Default |
 | --- | --- | --- |
 | `FOREMAN_HOME` | | `~/.foreman` |
-| `CODEX_BIN` | `codexBin` | `codex`, resolved through `PATH` |
 | `AGY_BIN` | `agyBin` | `agy`, resolved through `PATH` |
-| | `defaultModel` | Unset: Codex's newest visible `gpt-*-sol` |
-| `CODEX_HOME` | | `~/.codex`; foreman reads Codex's model catalog from here |
+| | `defaultModel` | Unset: `gemini-4-neon` |
 | `LOG_LEVEL` | `logLevel` | `warn` |
 | `FOREMAN_LOG_FORMAT` | | Pretty stderr; `json` switches to JSON lines |
 | `FOREMAN_LOG_FILE` | | No CLI log file; when set, the CLI also writes JSON records there and the daemon uses it instead of `logs/daemon.jsonl` |
-| `CODEX_DELEGATE`, `AGY_DELEGATE` | | Unset. Any nonblank value marks the process as running inside a delegate, which makes `foreman monitor` print a snapshot instead of the live view |
+| `AGY_DELEGATE` | | Unset. Any nonblank value marks the process as running inside a delegate, which makes `foreman monitor` print a snapshot instead of the live view |
 
 `~` is `$HOME`. Blank variables count as unset. Relative paths resolve from the directory you run the command in. foreman sets `CODEX_DELEGATE` or `AGY_DELEGATE` in the delegate's environment itself; you don't normally set them.
 

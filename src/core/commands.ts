@@ -28,9 +28,7 @@ const request = Effect.fn("commands.request")(function* (
   const output = yield* Output;
   return yield* call(body, {
     dataDir: config.home,
-    codexBin: config.codexBin,
     agyBin: config.agyBin,
-    codexHome: config.codexHome,
     logFile: (yield* config.logging).file,
     onOutdated:
       onOutdated ??

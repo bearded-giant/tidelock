@@ -15,15 +15,14 @@ assert only the decoded setting: assert records actually emitted and suppressed.
 | Failed command at default level | Command record is emitted at error, with the existing error envelope |
 | Invalid file level | Doctor still reports the config problem and uses the safe fallback |
 | Two invocations with different files/levels | No level, config or buffered-log state leaks |
-| CODEX_BIN / file codexBin set, absent or blank env | Environment wins over file, file over default `codex`; doctor reports the resolved executable |
+| AGY_BIN / file agyBin set, absent or blank env | Environment wins over file, file over default `agy`; doctor reports the resolved executable |
 | FOREMAN_HOME set, relative, absent or blank | Explicit env selects the home; relative paths resolve at the caller's cwd; absent or blank uses `$HOME/.foreman`; config.json and all state use that home; legacy XDG and FOREMAN_DATA_DIR settings are ignored |
-| CODEX_HOME set, absent or blank | Explicit env wins over `$HOME/.codex`; blank is absent, independent of FOREMAN_HOME |
 
-Exercise file/env/default precedence for `codexBin` through `doctor --json` too. If a command exposes an explicit setting flag, assert its
+Exercise file/env/default precedence for `agyBin` through `doctor --json` too. If a command exposes an explicit setting flag, assert its
 precedence over env and file; do not add a logging flag just for these tests.
 
 Assert status and both streams for human and JSON doctor, including invalid
 configuration. Decode JSONL log records and check levels, UTC time, command,
 duration and outcome; assert no secret values. The compiled binary suite repeats
-file-only logging and `codexBin` file/env/default precedence using a clean environment. A test that
+file-only logging and `agyBin` file/env/default precedence using a clean environment. A test that
 only sees logLevel in a decoded object does not satisfy this contract.

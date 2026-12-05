@@ -24,34 +24,31 @@ export const levels = {
   none: "None",
 } as const;
 const Level = Schema.Literals(["trace", "debug", "info", "warn", "error", "fatal", "none"]);
-const CodexBin = Schema.String.check(Schema.isPattern(/\S/));
+const Executable = Schema.String.check(Schema.isPattern(/\S/));
 const DefaultModel = Schema.String.check(Schema.isPattern(/\S/));
 
 /** A snapshot of the environment inherited by a process started by this invocation. */
 export const processEnvironment = () => ({ ...process.env });
 
 const ConfigFile = Schema.Struct({
-  codexBin: Schema.optionalKey(CodexBin),
-  agyBin: Schema.optionalKey(CodexBin),
+  agyBin: Schema.optionalKey(Executable),
   defaultModel: Schema.optionalKey(DefaultModel),
   logLevel: Schema.optionalKey(Level),
 });
 const configDiagnosis = (file: string, issue: SchemaIssue.Issue) => {
   const key = SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues[0]?.path?.[0];
-  let diagnosis =
-    "Expected a JSON object with optional codexBin, agyBin, defaultModel and logLevel fields.";
-  if (key === "codexBin") diagnosis = "codexBin must be a nonempty executable name or path.";
-  else if (key === "agyBin") diagnosis = "agyBin must be a nonempty executable name or path.";
+  let diagnosis = "Expected a JSON object with optional agyBin, defaultModel and logLevel fields.";
+  if (key === "agyBin") diagnosis = "agyBin must be a nonempty executable name or path.";
   else if (key === "defaultModel") diagnosis = "defaultModel must be a nonempty model name.";
   else if (key === "logLevel")
     diagnosis = `logLevel must be one of: ${Object.keys(levels).join(", ")}.`;
   else if (typeof key === "string")
-    diagnosis = `Unknown key ${JSON.stringify(redactDiagnosticText(key))}. Allowed keys: codexBin, agyBin, defaultModel, logLevel.`;
+    diagnosis = `Unknown key ${JSON.stringify(redactDiagnosticText(key))}. Allowed keys: agyBin, defaultModel, logLevel.`;
   return new InvalidConfig({
     detail: `${JSON.stringify(file)}: ${diagnosis} Update this file and retry.`,
   });
 };
-export type Settings = { codexBin: string; agyBin: string; defaultModel: string | null };
+export type Settings = { agyBin: string; defaultModel: string | null };
 export type LogSettings = {
   level: (typeof levels)[keyof typeof levels];
   format: "json" | "pretty";
@@ -67,10 +64,8 @@ export class AppConfig extends Context.Service<
     home: string;
     defaultHome: string;
     userHome: string | null;
-    codexBin: string;
     agyBin: string;
     defaultModel: string | null;
-    codexHome: string;
     inDelegate: boolean;
     inheritedEnvironment: Readonly<Record<string, string | undefined>>;
   }
@@ -108,9 +103,7 @@ export class AppConfig extends Context.Service<
         const defaultHome = absolute(path.join(userHome ?? ".", ".foreman"));
         const home = absolute(yield* text("FOREMAN_HOME", defaultHome));
         const configFile = path.join(home, "config.json");
-        const environmentCodexBin = yield* text("CODEX_BIN");
         const environmentAgyBin = yield* text("AGY_BIN");
-        const codexHome = absolute(yield* text("CODEX_HOME", path.join(userHome ?? ".", ".codex")));
         const file = yield* Effect.cached(
           fs.readFileString(configFile).pipe(
             Effect.catch((error) =>
@@ -147,28 +140,16 @@ export class AppConfig extends Context.Service<
               ),
             );
             return {
-              codexBin: executablePath(environmentCodexBin || config.codexBin || "codex"),
               agyBin: executablePath(environmentAgyBin || config.agyBin || "agy"),
               defaultModel: config.defaultModel ?? null,
             };
           }),
         );
-        const codexBin = yield* file.pipe(
-          Effect.flatMap((value) =>
-            Schema.decodeUnknownEffect(Schema.Struct({ codexBin: Schema.optionalKey(CodexBin) }))(
-              value,
-            ),
-          ),
-          Effect.map((settings) =>
-            executablePath(environmentCodexBin || settings.codexBin || "codex"),
-          ),
-          Effect.orElseSucceed(() => executablePath(environmentCodexBin || "codex")),
-        );
-        // Like codexBin above: a bad config file is reported by `load`, not here. Each key is
-        // decoded on its own so an invalid one cannot discard the other.
+        // A bad config file is reported by `load`, not here. Each key is decoded on its own so an
+        // invalid one cannot discard the other.
         const fileAgyBin = yield* file.pipe(
           Effect.flatMap((value) =>
-            Schema.decodeUnknownEffect(Schema.Struct({ agyBin: Schema.optionalKey(CodexBin) }))(
+            Schema.decodeUnknownEffect(Schema.Struct({ agyBin: Schema.optionalKey(Executable) }))(
               value,
             ),
           ),
@@ -214,12 +195,9 @@ export class AppConfig extends Context.Service<
           home,
           defaultHome,
           userHome,
-          codexBin,
           agyBin,
           defaultModel,
-          codexHome,
-          inDelegate:
-            (yield* text("CODEX_DELEGATE")) !== "" || (yield* text("AGY_DELEGATE")) !== "",
+          inDelegate: (yield* text("AGY_DELEGATE")) !== "",
           inheritedEnvironment: { ...env },
         };
       }),

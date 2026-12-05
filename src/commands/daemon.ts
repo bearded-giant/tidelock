@@ -144,9 +144,7 @@ export const daemonCommand = Command.make(
             daemon({
               dataDir: config.home,
               version: host.version,
-              codexBin: config.codexBin,
               agyBin: config.agyBin,
-              codexHome: config.codexHome,
               ...supervisor,
             }),
           );

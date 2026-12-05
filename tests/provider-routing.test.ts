@@ -166,7 +166,7 @@ describe("start routing through the CLI", () => {
 });
 
 describe("an outdated busy daemon", () => {
-  it.live("is never sent an agy start", () =>
+  it.live("is never sent a start", () =>
     Effect.gen(function* () {
       const f = yield* Effect.promise(() => daemonFixture("old"));
       const error = yield* call(
@@ -186,7 +186,7 @@ describe("an outdated busy daemon", () => {
       expect(error).toMatchObject({
         _tag: "DaemonUnavailable",
         detail:
-          "Outdated busy daemon can't start agy runs; the request was not sent. Finish or interrupt its active runs, then retry.",
+          "Outdated busy daemon can't start runs; the request was not sent. Finish or interrupt its active runs, then retry.",
       });
       expect(starts(f.requests)).toEqual([]);
     }).pipe(

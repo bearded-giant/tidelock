@@ -68,8 +68,6 @@ if (mode === "legacy") {
             ),
           busy,
           agyBin: mode === "environment" ? process.env.AGY_BIN : agyBin,
-          codexBin: mode === "environment" ? process.env.CODEX_BIN : process.argv[6],
-          codexHome: mode === "environment" ? process.env.CODEX_HOME : process.argv[7],
           idleLimitMs: 30_000,
         }).pipe(
           Effect.provide(

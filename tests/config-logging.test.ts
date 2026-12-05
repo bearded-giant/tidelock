@@ -17,10 +17,10 @@ async function configFile(content: string) {
 
 describe("real config and emitted logging", () => {
   it.each([undefined, "", " \t ", "0", "1"])(
-    "uses only CODEX_DELEGATE=%j as the delegate marker",
+    "uses only AGY_DELEGATE=%j as the delegate marker",
     async (marker) => {
       const result = await runCli(["--json"], {
-        env: { CODEX_DELEGATE: marker, FOREMAN_CODEX_DELEGATE: "1" },
+        env: { AGY_DELEGATE: marker, FOREMAN_AGY_DELEGATE: "1" },
         program: Effect.gen(function* () {
           yield* (yield* Output).result((yield* AppConfig).inDelegate, "delegate");
         }),
@@ -58,8 +58,8 @@ describe("real config and emitted logging", () => {
     const env = {
       Foreman_Home: join(home, "preferred"),
       foreman_home: join(home, "other"),
-      CODEX_BIN: undefined,
-      Codex_Bin: "mixed-case-codex",
+      AGY_BIN: undefined,
+      Agy_Bin: "mixed-case-agy",
       Agy_Delegate: "1",
       Log_Level: "none",
     };
@@ -73,7 +73,7 @@ describe("real config and emitted logging", () => {
           {
             home: config.home,
             defaultHome: path.join(home, ".foreman"),
-            codexBin: config.codexBin,
+            agyBin: config.agyBin,
             inDelegate: config.inDelegate,
             level: (yield* config.logging).level,
             inherited: Object.fromEntries(
@@ -88,7 +88,7 @@ describe("real config and emitted logging", () => {
     expect(JSON.parse(result.stdout)).toEqual({
       home: join(home, ".foreman"),
       defaultHome: join(home, ".foreman"),
-      codexBin: "codex",
+      agyBin: "agy",
       inDelegate: false,
       level: "Warn",
       inherited: JSON.parse(JSON.stringify(env)),
@@ -127,23 +127,21 @@ describe("real config and emitted logging", () => {
     },
   );
 
-  it.each(["./tools/codex", "tools/codex", "codex"])(
-    "resolves relative daemon and Codex paths before changing cwd: %s",
+  it.each(["./tools/agy", "tools/agy", "agy"])(
+    "resolves relative daemon and agy paths before changing cwd: %s",
     async (bin) => {
       const result = await runCli(["--json"], {
         env: {
           FOREMAN_HOME: "./relative-data",
-          CODEX_HOME: "./relative-home",
-          CODEX_BIN: bin,
+          AGY_BIN: bin,
         },
         program: Effect.gen(function* () {
           const config = yield* AppConfig;
           yield* (yield* Output).result(
             {
               home: config.home,
-              codexHome: config.codexHome,
-              codexBin: config.codexBin,
-              loadedBin: (yield* config.load).codexBin,
+              agyBin: config.agyBin,
+              loadedBin: (yield* config.load).agyBin,
             },
             "paths",
           );
@@ -152,30 +150,29 @@ describe("real config and emitted logging", () => {
       expect(result).toMatchObject({ status: 0, stderr: "" });
       expect(JSON.parse(result.stdout)).toEqual({
         home: resolve("relative-data"),
-        codexHome: resolve("relative-home"),
-        codexBin: bin === "codex" ? bin : resolve(bin),
-        loadedBin: bin === "codex" ? bin : resolve(bin),
+        agyBin: bin === "agy" ? bin : resolve(bin),
+        loadedBin: bin === "agy" ? bin : resolve(bin),
       });
     },
   );
 
-  it("resolves a relative Codex executable from file settings at the caller's cwd", async () => {
-    const home = await configFile('{"codexBin":"./tools/file-codex"}');
+  it("resolves a relative agy executable from file settings at the caller's cwd", async () => {
+    const home = await configFile('{"agyBin":"./tools/file-agy"}');
     const result = await runCli(["--json"], {
       home,
-      env: { CODEX_BIN: undefined },
+      env: { AGY_BIN: undefined },
       program: Effect.gen(function* () {
         const config = yield* AppConfig;
         yield* (yield* Output).result(
-          { codexBin: config.codexBin, loadedBin: (yield* config.load).codexBin },
+          { agyBin: config.agyBin, loadedBin: (yield* config.load).agyBin },
           "paths",
         );
       }),
     });
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(JSON.parse(result.stdout)).toEqual({
-      codexBin: resolve("tools/file-codex"),
-      loadedBin: resolve("tools/file-codex"),
+      agyBin: resolve("tools/file-agy"),
+      loadedBin: resolve("tools/file-agy"),
     });
   });
 
@@ -214,11 +211,11 @@ describe("real config and emitted logging", () => {
   it("takes the user home from HOME", async () => {
     const home = "/home/me";
     const result = await runCli(["--json"], {
-      env: { FOREMAN_HOME: undefined, CODEX_HOME: undefined, HOME: home },
+      env: { FOREMAN_HOME: undefined, HOME: home },
       program: Effect.gen(function* () {
         const config = yield* AppConfig;
         yield* (yield* Output).result(
-          { home: config.home, codexHome: config.codexHome },
+          { home: config.home, userHome: config.userHome },
           "home settings",
         );
       }),
@@ -226,46 +223,28 @@ describe("real config and emitted logging", () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       home: resolve(home, ".foreman"),
-      codexHome: resolve(home, ".codex"),
+      userHome: resolve(home),
     });
   });
   it.each([
-    { env: {}, bin: "codex", home: undefined },
-    {
-      env: {
-        CODEX_BIN: "/tools/codex",
-        CODEX_HOME: "/codex-state",
-        FOREMAN_CODEX_BIN: "ignored",
-        FOREMAN_CODEX_HOME: "ignored",
-      },
-      bin: "/tools/codex",
-      home: "/codex-state",
-    },
-    { env: { CODEX_BIN: " ", CODEX_HOME: "" }, bin: "codex", home: undefined },
-  ])("resolves Codex executable and home from $env", async ({ env, bin, home }) => {
-    const temporaryHome = await tempDir();
+    { env: {}, bin: "agy" },
+    { env: { AGY_BIN: "/tools/agy", FOREMAN_AGY_BIN: "ignored" }, bin: "/tools/agy" },
+    { env: { AGY_BIN: " " }, bin: "agy" },
+  ])("resolves the agy executable from $env", async ({ env, bin }) => {
     const result = await runCli(["--json"], {
-      home: temporaryHome,
-      env: { CODEX_BIN: undefined, ...env },
+      env: { AGY_BIN: undefined, ...env },
       program: Effect.gen(function* () {
-        const config = yield* AppConfig;
-        yield* (yield* Output).result(
-          { codexBin: config.codexBin, codexHome: config.codexHome },
-          "Codex settings",
-        );
+        yield* (yield* Output).result((yield* AppConfig).agyBin, "agy executable");
       }),
     });
     expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({
-      codexBin: bin.startsWith("/") ? resolve(bin) : bin,
-      codexHome: home === undefined ? join(temporaryHome, ".codex") : resolve(home),
-    });
+    expect(JSON.parse(result.stdout)).toBe(bin.startsWith("/") ? resolve(bin) : bin);
     expect(result.stderr).toBe("");
   });
   it("suppresses successful command records at the default level", async () => {
     const emptyPath = await tempDir();
     const result = await runCli(["doctor", "--json"], {
-      env: { CODEX_BIN: undefined, PATH: emptyPath },
+      env: { AGY_BIN: undefined, PATH: emptyPath },
     });
     expect(result.status).toBe(0);
     expect(Schema.decodeUnknownSync(DoctorResult)(JSON.parse(result.stdout))).toMatchObject({
@@ -376,8 +355,8 @@ describe("real config and emitted logging", () => {
   it.each(["human", "json"])("reports invalid configuration safely in %s mode", async (mode) => {
     for (const content of [
       '{"logLevel":"loud"}',
-      '{"codexBin":7}',
-      '{"codexBin":" "}',
+      '{"agyBin":7}',
+      '{"agyBin":" "}',
       '{"greeting":"old scaffold setting"}',
       '{"apiKey":"PRIVATE_SENTINEL"}',
       "broken",
@@ -414,7 +393,7 @@ describe("real config and emitted logging", () => {
   });
 
   it("keeps valid file logging when an unrelated application setting is invalid", async () => {
-    const home = await configFile('{"logLevel":"debug","codexBin":7}');
+    const home = await configFile('{"logLevel":"debug","agyBin":7}');
     const result = await runCli(["doctor", "--json"], { home });
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
@@ -530,7 +509,7 @@ describe("agy and defaultModel settings", () => {
     ['{"defaultModel":""}', "defaultModel must be a nonempty model name."],
     ['{"defaultModel":7}', "defaultModel must be a nonempty model name."],
     ['{"agyBin":" "}', "agyBin must be a nonempty executable name or path."],
-    ['{"other":1}', "Allowed keys: codexBin, agyBin, defaultModel, logLevel."],
+    ['{"other":1}', "Allowed keys: agyBin, defaultModel, logLevel."],
   ])("rejects config %s", async (content, message) => {
     const home = await configFile(content);
     const result = await readAgy({ HOME: home });
@@ -553,17 +532,5 @@ describe("agy and defaultModel settings", () => {
       }),
     });
     expect(JSON.parse(result.stdout)).toEqual({ direct: expected, loaded: expected });
-  });
-  it.each([
-    [{ AGY_DELEGATE: "1", CODEX_DELEGATE: undefined }, true],
-    [{ AGY_DELEGATE: " ", CODEX_DELEGATE: undefined }, false],
-  ])("treats %j as inDelegate=%s", async (env, expected) => {
-    const result = await runCli(["--json"], {
-      env,
-      program: Effect.gen(function* () {
-        yield* (yield* Output).result((yield* AppConfig).inDelegate, "delegate");
-      }),
-    });
-    expect(result.stdout).toBe(`${expected}\n`);
   });
 });
