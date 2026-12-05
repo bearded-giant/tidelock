@@ -49,7 +49,11 @@ import { makeQuestions } from "../src/supervisor/questions";
 import { UNSANDBOXED_READ_ONLY } from "../src/supervisor/read-only-check";
 import { makeRegistry } from "../src/supervisor/registry";
 import { makeTurns } from "../src/supervisor/turns";
-import { AcpScenario, type Step as AcpStep } from "./fixtures/fake-acp-agent/scenario";
+import {
+  type AcpRule,
+  AcpScenario,
+  type Step as AcpStep,
+} from "./fixtures/fake-acp-agent/scenario";
 import * as acp from "./fixtures/fake-acp-agent/scenarios";
 import { type Rule, Scenario, type Step } from "./fixtures/fake-app-server/scenario";
 import { repoHooks, successfulTurn } from "./fixtures/fake-app-server/scenarios";
@@ -160,8 +164,17 @@ const acpNotify = (method: string, params: Record<string, unknown> = {}): AcpSte
 const sessionUpdate = (update: Record<string, unknown>) => acpNotify("session/update", { update });
 const ask = (label = "q", question = "Which path?", kind = "blocked") =>
   acp.askStart(label, question, { kind });
+const askAndWait = (label = "q", question = "Which path?", kind = "blocked") => [
+  ...ask(label, question, kind),
+  ...acp.askEnd(label, question),
+];
 const untilSteered = (steps: AcpStep[]) =>
   acp.prompt([...steps, { awaitRequest: "session/prompt" }]);
+const fifoGate = Effect.fnUntraced(function* (root: string, label: string) {
+  const gate = { ready: join(root, `${label}-ready`), release: join(root, `${label}-release`) };
+  yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
+  return gate;
+});
 const splitCommand = (commandLine: string) => {
   const [started, completed] = acp.command(commandLine, "");
   assert(started !== undefined && completed !== undefined);
@@ -394,6 +407,21 @@ const providerFixture = Effect.fnUntraced(function* (
     while ((yield* readLog).filter((entry) => entry.method === method).length < count)
       yield* Effect.yieldNow;
   });
+  const untilMcpResults = Effect.fnUntraced(function* (count = 1) {
+    while (true) {
+      const text = yield* fs
+        .readFileString(acpEnv?.FAKE_ACP_MCP_LOG ?? "")
+        .pipe(Effect.orElseSucceed(() => ""));
+      const results: unknown[] = text
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      if (results.length >= count) return results;
+      yield* Effect.yieldNow;
+    }
+  });
+  const rescript = (script: AcpScenario) =>
+    fs.writeFileString(scenarioFile, Schema.encodeSync(Schema.fromJsonString(AcpScenario))(script));
   const hooks = Effect.gen(function* () {
     if (setup.provider === "agy") {
       // Committed, as a repo's guards are, so the worktree stays clean.
@@ -454,6 +482,8 @@ const providerFixture = Effect.fnUntraced(function* (
     untilEvent,
     readLog,
     awaitLog,
+    untilMcpResults,
+    rescript,
     hooks,
     runDir: join(dataDir, "runs/unit"),
     rawLog: join(dataDir, "runs/unit", Store.rawLogName(setup.provider)),
@@ -464,30 +494,6 @@ const fixture = (script: Scenario, legacy = false, repoName = "repo") =>
   providerFixture({ provider: "codex", script }, legacy, repoName);
 const agy = (script: AcpScenario, legacy = false, repoName = "repo") =>
   providerFixture({ provider: "agy", script }, legacy, repoName);
-
-const preflightFixture = Effect.fnUntraced(function* () {
-  const f = yield* fixture(scenario(turnRule()));
-  const config = yield* Effect.service(AppConfig).pipe(Effect.provide(AppConfig.layer(f.env)));
-  const registry = yield* makeRegistry(f.dataDir);
-  const servers = yield* makeConnections(
-    config,
-    "test",
-    registry,
-    () => Effect.void,
-    () => Effect.void,
-  );
-  const turns = yield* makeTurns(registry, servers, config);
-  const body = {
-    _tag: "Start" as const,
-    name,
-    worktree: f.repo,
-    newWorktree: true,
-    contract: "Do the work",
-    write: false,
-    skipDepsCheck: false,
-  };
-  return { ...f, registry, turns, body };
-});
 
 const agyPreflightFixture = Effect.fnUntraced(function* () {
   const f = yield* agy({ rules: [acp.held([])] });
@@ -517,45 +523,22 @@ const agyPreflightFixture = Effect.fnUntraced(function* () {
   return { ...f, registry, turns, body };
 });
 
+const primary = { sessionId: "primary" };
+// The hand-off and the turns for answers A and B end only when a peer opens its session.
 const queuedAnswersFixture = Effect.fnUntraced(function* () {
-  const finished = (id: string, status = "completed") =>
-    notify(Codex.Method.turnCompleted, {
-      threadId: "primary",
-      turn: { id, status, error: null, items: [] },
-    });
-  const response = (id: string) => ({
-    result: { turn: { id, status: "inProgress", error: null, items: [] } },
+  const released = (steps: AcpStep[] = [{ awaitRequest: "session/new" }]) => ({
+    ...acp.prompt(steps),
+    when: primary,
   });
-  const script = scenario(
-    { ...turnRule([question(), { awaitResponse: "q" }]), respond: response("work") },
-    {
-      method: Codex.Method.turnStart,
-      respond: response("handoff"),
-      steps: [{ awaitRequest: Codex.Method.threadStart }, finished("handoff")],
-    },
-    ...["A", "B", "C"].map(
-      (id): Rule => ({
-        method: Codex.Method.turnStart,
-        when: { threadId: "primary" },
-        respond: response(id),
-        steps: [...(id === "C" ? [] : [{ awaitRequest: Codex.Method.threadStart }]), finished(id)],
-      }),
-    ),
-    { ...turnRule([complete()]), repeat: true },
-    {
-      method: Codex.Method.turnInterrupt,
-      respond: { result: {} },
-      steps: [finished("work", "interrupted")],
-    },
-    { method: Codex.Method.turnSteer, repeat: true, respond: { result: { turnId: "A" } } },
-  );
-  const f = yield* fixture({
+  const f = yield* agy({
     rules: [
-      {
-        method: Codex.Method.threadStart,
-        respond: { result: { ...opened, thread: { id: "primary" } } },
-      },
-      ...script.rules,
+      acp.newSession("primary"),
+      { ...acp.held(ask()), when: primary },
+      released(),
+      released(),
+      released(),
+      released([]),
+      acp.prompt([], "end_turn", true),
     ],
   });
   let peers = 0;
@@ -1480,21 +1463,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.live("review audit: live turn failures are redacted in status, result and wait", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            notify(Codex.Method.turnCompleted, {
-              threadId: "{{thread}}",
-              turn: {
-                id: "{{turn}}",
-                status: "failed",
-                items: [],
-                error: { message: "token=PRIVATE_TURN_TOKEN", codexErrorInfo: null },
-              },
-            }),
-          ]),
-        ),
-      );
+      const f = yield* agy({ rules: [acp.failedTurn([], "token=PRIVATE_TURN_TOKEN")] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("failed");
@@ -2334,14 +2303,14 @@ describe("supervisor over the real daemon socket", () => {
         runs: [{ kind: "done", digest: { turn: 5 } }],
       });
       const PrimaryInput = Schema.Struct({
-        threadId: Schema.Literal("primary"),
-        input: Schema.Array(Schema.Struct({ text: Schema.String })),
+        sessionId: Schema.Literal("primary"),
+        prompt: Schema.Array(Schema.Struct({ text: Schema.String })),
       });
       const inputs = (yield* f.readLog)
-        .filter((entry) => entry.method === Codex.Method.turnStart)
+        .filter((entry) => entry.method === "session/prompt")
         .map((entry) => entry.params)
         .filter(Schema.is(PrimaryInput))
-        .map((entry) => entry.input[0]?.text);
+        .map((entry) => entry.prompt[0]?.text);
       expect(inputs.slice(-3)).toEqual([
         expect.stringContaining(": A"),
         expect.stringContaining(": B"),
@@ -2411,7 +2380,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.effect("review: queued answers retain ownership for archive and worktree reuse", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [acp.prompt([])] });
       const daemon = yield* f.launch();
       yield* f.start();
       yield* f.untilState("idle");
@@ -2442,35 +2411,30 @@ describe("supervisor over the real daemon socket", () => {
     "deferred: %s races with another continuation and Shutdown without reversing locks",
     (first) =>
       Effect.gen(function* () {
-        const script = scenario(
-          turnRule([question(), { awaitResponse: "q" }, complete()]),
-          turnRule([complete()]),
-          { ...turnRule([complete()]), repeat: true },
-          {
-            method: Codex.Method.turnSteer,
-            repeat: true,
-            respond: { result: { turnId: "{{turn}}" } },
-          },
-        );
-        const f = yield* fixture(script);
+        const f = yield* agy({ rules: [acp.prompt(askAndWait())] });
         const ready = join(f.root, "continuation-ready");
         const release = join(f.root, "continuation-release");
         yield* commandResult(ChildProcess.make("mkfifo", [release]));
-        let turns = 0;
-        yield* f.fs.writeFileString(
-          f.scenarioFile,
-          Schema.encodeSync(Schema.fromJsonString(Scenario))({
-            rules: script.rules.map((rule) => {
-              if (rule.method !== Codex.Method.turnStart || ++turns !== 2) return rule;
-              return { ...rule, gate: { ready, release } };
-            }),
-          }),
-        );
-        yield* f.launch();
+        const daemon = yield* f.launch();
         yield* f.start();
         yield* f.untilState("waiting");
         yield* f.cli(["defer", "unit", "q1"]);
         yield* f.untilState("idle");
+        // An agy turn starts without awaiting a reply, so the continuation holds on the resume
+        // a restarted daemon sends first.
+        yield* daemon.stop;
+        yield* f.rescript({
+          rules: [
+            {
+              method: "session/resume",
+              respondAfterSteps: true,
+              respond: { result: {} },
+              steps: [{ gate: { ready, release } }],
+            },
+            acp.prompt([], "end_turn", true),
+          ],
+        });
+        yield* f.launch();
         const answer: D.DaemonRequestBody = { _tag: "Answer", name, question: q1, text: "A" };
         const followup: D.DaemonRequestBody = { _tag: "Followup", name, message: "Continue" };
         const one = yield* f
@@ -2494,41 +2458,16 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("deferred: an idle late answer with --wait ignores another run's completion", () =>
     Effect.gen(function* () {
-      const script = scenario(
-        turnRule([question(), { awaitResponse: "q" }, complete()]),
-        {
-          ...turnRule(),
-          respond: {
-            result: { turn: { id: "peer-turn", status: "inProgress", error: null, items: [] } },
-          },
-        },
-        {
-          ...turnRule([
-            notify(Codex.Method.turnCompleted, {
-              threadId: "peer",
-              turn: { id: "peer-turn", status: "completed", error: null, items: [] },
-            }),
-            notify(Codex.Method.turnCompleted, {
-              threadId: "primary",
-              turn: { id: "late", status: "completed", error: null, items: [] },
-            }),
-          ]),
-          respond: {
-            result: { turn: { id: "late", status: "inProgress", error: null, items: [] } },
-          },
-        },
-      );
-      const f = yield* fixture({
+      const f = yield* agy({ rules: [] });
+      const peerGate = yield* fifoGate(f.root, "peer");
+      const lateGate = yield* fifoGate(f.root, "late");
+      yield* f.rescript({
         rules: [
-          {
-            method: Codex.Method.threadStart,
-            respond: { result: { ...opened, thread: { id: "primary" } } },
-          },
-          {
-            method: Codex.Method.threadStart,
-            respond: { result: { ...opened, thread: { id: "peer" } } },
-          },
-          ...script.rules,
+          acp.newSession("primary"),
+          acp.newSession("peer"),
+          { ...acp.prompt(askAndWait()), when: primary },
+          { ...acp.prompt([{ gate: peerGate }]), when: { sessionId: "peer" } },
+          { ...acp.prompt([{ gate: lateGate }]), when: primary },
         ],
       });
       yield* f.launch();
@@ -2536,11 +2475,21 @@ describe("supervisor over the real daemon socket", () => {
       yield* f.untilState("waiting");
       yield* f.cli(["defer", "unit", "q1"]);
       yield* f.untilState("idle");
+      const peer = Schema.decodeUnknownSync(D.RunName)("peer");
       const other = join(f.repo, "work/peer");
       yield* f.git(f.repo, ["worktree", "add", "-qb", "peer", other]);
-      yield* f.start({ name: Schema.decodeUnknownSync(D.RunName)("peer"), worktree: other });
+      yield* f.start({ name: peer, worktree: other });
+      while (!(yield* f.fs.exists(peerGate.ready))) yield* Effect.yieldNow;
+      const pending = yield* f
+        .cli(["answer", "unit", "q1", "Approved", "--wait", "--timeout", "2s", "--json"])
+        .pipe(Effect.forkChild);
+      // The peer finishes while the late answer's turn is still running.
+      while (!(yield* f.fs.exists(lateGate.ready))) yield* Effect.yieldNow;
+      yield* f.fs.writeFileString(peerGate.release, "go");
+      while ((yield* f.status(peer)).state !== "idle") yield* Effect.yieldNow;
+      yield* f.fs.writeFileString(lateGate.release, "go");
       const output = Schema.decodeUnknownSync(Schema.fromJsonString(D.DaemonResult))(
-        yield* f.cli(["answer", "unit", "q1", "Approved", "--wait", "--timeout", "2s", "--json"]),
+        yield* Fiber.join(pending),
       );
       expect(output).toMatchObject({
         _tag: "Waited",
@@ -2553,23 +2502,27 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.effect("deferred: timeout releases the RPC without handing over the decision", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([question(), { awaitResponse: "q" }])));
+      const f = yield* agy({ rules: [acp.held(ask())] });
       yield* f.launch();
       yield* f.start({ questionTimeoutMs: 1000 });
       yield* f.untilState("waiting");
       yield* TestClock.adjust(1000);
       yield* f.untilState("running");
-      expect(yield* f.readLog).toContainEqual({
-        result: {
-          success: true,
-          contentItems: [
-            {
-              type: "inputText",
-              text: expect.stringContaining("No answer yet; the decision may need a person"),
+      expect(yield* f.untilMcpResults()).toMatchObject([
+        {
+          label: "q",
+          response: {
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: expect.stringContaining("No answer yet; the decision may need a person"),
+                },
+              ],
             },
-          ],
+          },
         },
-      });
+      ]);
       expect(yield* Store.readQuestions(f.runDir)).toMatchObject([
         { _tag: "Asked", id: q1 },
         { _tag: "Deferred", id: q1, by: "timeout" },
@@ -2584,7 +2537,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("deferred: defer releases a question immediately with an optional note", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([question(), { awaitResponse: "q" }])));
+      const f = yield* agy({ rules: [acp.held(ask())] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("waiting");
@@ -2594,17 +2547,21 @@ describe("supervisor over the real daemon socket", () => {
         by: "orchestrator",
         note: "Waiting for a person",
       });
-      expect(yield* f.readLog).toContainEqual({
-        result: {
-          success: true,
-          contentItems: [
-            {
-              type: "inputText",
-              text: expect.stringContaining("Orchestrator note: Waiting for a person"),
+      expect(yield* f.untilMcpResults()).toMatchObject([
+        {
+          label: "q",
+          response: {
+            result: {
+              content: [
+                {
+                  type: "text",
+                  text: expect.stringContaining("Orchestrator note: Waiting for a person"),
+                },
+              ],
             },
-          ],
+          },
         },
-      });
+      ]);
       expect(
         yield* f.request({ _tag: "Defer", name, question: q1 }).pipe(Effect.flip),
       ).toMatchObject({
@@ -2618,32 +2575,24 @@ describe("supervisor over the real daemon socket", () => {
     "deferred: late answer uses %s with the original question context",
     (delivery) =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              question(),
-              { awaitResponse: "q" },
-              ...(delivery === "followup" ? [complete()] : []),
-            ]),
-            { method: Codex.Method.turnSteer, respond: { result: { turnId: "{{turn}}" } } },
-            turnRule([complete()]),
-          ),
-        );
+        const f = yield* agy({
+          rules: [
+            delivery === "followup" ? acp.prompt(askAndWait()) : untilSteered(ask()),
+            acp.prompt([]),
+          ],
+        });
         yield* f.launch();
         yield* f.start();
         yield* f.untilState("waiting");
         yield* f.cli(["defer", "unit", "q1"]);
         yield* f.untilState(delivery === "followup" ? "idle" : "running");
         yield* f.cli(["answer", "unit", "q1", "Use A"]);
+        yield* f.awaitLog("session/prompt", 2);
         const request = (yield* f.readLog)
-          .filter(
-            (entry) =>
-              entry.method ===
-              (delivery === "steer" ? Codex.Method.turnSteer : Codex.Method.turnStart),
-          )
+          .filter((entry) => entry.method === "session/prompt")
           .at(-1);
         expect(request?.params).toMatchObject({
-          input: [
+          prompt: [
             { type: "text", text: 'Answer to your earlier question q1 ("Which path?"): Use A' },
           ],
         });
@@ -2694,9 +2643,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("deferred: another pending question takes priority over a late answer", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([question(), { awaitResponse: "q" }, question("second")])),
-      );
+      const f = yield* agy({ rules: [acp.held([...askAndWait(), ...ask("second")])] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("waiting");
@@ -2734,18 +2681,16 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("deferred: a closed question conflicts without opening an app server", () =>
+  it.live("deferred: a closed question conflicts without launching agy", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([question(), { awaitResponse: "q" }, complete()])),
-      );
+      const f = yield* agy({ rules: [acp.prompt(askAndWait())] });
       const first = yield* f.launch();
       yield* f.start();
       yield* f.untilState("waiting");
       yield* f.cli(["answer", "unit", "q1", "A"]);
       yield* f.untilState("idle");
       yield* first.stop;
-      f.env.CODEX_BIN = join(f.root, "missing-codex");
+      Object.assign(f.env, { AGY_BIN: join(f.root, "missing-agy") });
       yield* f.launch();
       const missing = yield* Effect.promise(() =>
         runCli(["defer", "unit", "q99", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
@@ -2775,21 +2720,17 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("deferred: re-answering a resolved question sends a correction", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([question(), { awaitResponse: "q" }]), {
-          method: Codex.Method.turnSteer,
-          respond: { result: { turnId: "{{turn}}" } },
-        }),
-      );
+      const f = yield* agy({ rules: [untilSteered(ask()), acp.prompt([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("waiting");
       yield* f.cli(["answer", "unit", "q1", "A"]);
       yield* f.cli(["answer", "unit", "q1", "Actually B"]);
+      yield* f.awaitLog("session/prompt", 2);
       expect(
-        (yield* f.readLog).find((entry) => entry.method === Codex.Method.turnSteer)?.params,
+        (yield* f.readLog).filter((entry) => entry.method === "session/prompt")[1]?.params,
       ).toMatchObject({
-        input: [
+        prompt: [
           { type: "text", text: 'Correction to your answer to q1 ("Which path?"): Actually B' },
         ],
       });
@@ -2804,21 +2745,12 @@ describe("supervisor over the real daemon socket", () => {
     "deferred: %s supersedes unanswered questions",
     (action) =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              question(),
-              { awaitResponse: "q" },
-              ...(action === "Followup" ? [complete()] : []),
-            ]),
-            {
-              method: Codex.Method.turnSteer,
-              respond: { result: { turnId: "{{turn}}" } },
-              steps: [complete()],
-            },
-            turnRule([complete()]),
-          ),
-        );
+        const f = yield* agy({
+          rules: [
+            action === "Followup" ? acp.prompt(askAndWait()) : untilSteered(ask()),
+            acp.prompt([]),
+          ],
+        });
         yield* f.launch();
         yield* f.start();
         yield* f.untilState("waiting");
@@ -2838,15 +2770,7 @@ describe("supervisor over the real daemon socket", () => {
     "deferred: completion keeps %s questions visible and suggests answering",
     (kind) =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              question("q", { question: "Choose?", kind }),
-              { awaitResponse: "q" },
-              complete(),
-            ]),
-          ),
-        );
+        const f = yield* agy({ rules: [acp.prompt(askAndWait("q", "Choose?", kind))] });
         yield* f.launch();
         yield* f.start();
         yield* f.untilState("waiting");
@@ -2868,58 +2792,14 @@ describe("supervisor over the real daemon socket", () => {
     "deferred: an answer during budget hand-off queues a follow-up after completion, wait=%s",
     (waiting) =>
       Effect.gen(function* () {
-        // Fixed identities let another Start release the hand-off without a timer.
-        const script = scenario(
-          {
-            ...turnRule([question(), { awaitResponse: "q" }]),
-            respond: {
-              result: { turn: { id: "work", status: "inProgress", error: null, items: [] } },
-            },
-          },
-          {
-            ...turnRule([
-              { awaitRequest: Codex.Method.threadStart },
-              notify(Codex.Method.turnCompleted, {
-                threadId: "primary",
-                turn: { id: "handoff", status: "completed", error: null, items: [] },
-              }),
-            ]),
-            respond: {
-              result: { turn: { id: "handoff", status: "inProgress", error: null, items: [] } },
-            },
-          },
-          {
-            method: Codex.Method.turnStart,
-            when: { threadId: "primary" },
-            respond: {
-              result: { turn: { id: "delivered", status: "inProgress", error: null, items: [] } },
-            },
-            steps: [
-              notify(Codex.Method.turnCompleted, {
-                threadId: "primary",
-                turn: { id: "delivered", status: "completed", error: null, items: [] },
-              }),
-            ],
-          },
-          turnRule([complete()]),
-          {
-            method: Codex.Method.turnInterrupt,
-            respond: { result: {} },
-            steps: [
-              notify(Codex.Method.turnCompleted, {
-                threadId: "primary",
-                turn: { id: "work", status: "interrupted", error: null, items: [] },
-              }),
-            ],
-          },
-        );
-        const f = yield* fixture({
+        // A fixed session lets another Start release the hand-off without a timer.
+        const f = yield* agy({
           rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
-            },
-            ...script.rules,
+            acp.newSession("primary"),
+            { ...acp.held(ask()), when: primary },
+            { ...acp.prompt([{ awaitRequest: "session/new" }]), when: primary },
+            { ...acp.prompt([]), when: primary },
+            acp.prompt([]),
           ],
         });
         yield* f.launch();
@@ -2957,8 +2837,9 @@ describe("supervisor over the real daemon socket", () => {
             positions: { unit: { continuation: expect.any(String) } },
           });
         }
+        yield* f.awaitLog("session/prompt", 2);
         expect(
-          (yield* f.readLog).filter((entry) => entry.method === Codex.Method.turnStart),
+          (yield* f.readLog).filter((entry) => entry.method === "session/prompt"),
         ).toHaveLength(2);
         const other = join(f.repo, "work/other");
         yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
@@ -2980,52 +2861,22 @@ describe("supervisor over the real daemon socket", () => {
     "%s --wait ignores a peer's completion and keeps a named next command",
     (command) =>
       Effect.gen(function* () {
-        const primaryTurn = "primary-turn";
-        const peerDone = notify(Codex.Method.turnCompleted, {
-          threadId: "peer",
-          turn: { id: "peer-turn", status: "completed", error: null, items: [] },
-        });
-        const initialSteps: Record<typeof command, Step[]> = {
-          start: [],
-          followup: [complete()],
-          answer: [question(), { awaitResponse: "q" }, peerDone],
-          steer: [],
+        const f = yield* agy({ rules: [] });
+        const peerGate = yield* fifoGate(f.root, "peer");
+        // The unit's command releases the peer's turn, and the unit's own turn stays open.
+        const peerDone: AcpStep = { writeFile: peerGate.release, text: "go" };
+        const unitRules: Record<typeof command, AcpRule[]> = {
+          start: [acp.held([peerDone])],
+          followup: [acp.prompt([]), acp.held([peerDone])],
+          answer: [acp.held([...askAndWait(), peerDone])],
+          steer: [untilSteered([]), acp.held([peerDone])],
         };
-        const first = {
-          ...turnRule(initialSteps[command]),
-          respond: {
-            result: { turn: { id: primaryTurn, status: "inProgress", error: null, items: [] } },
-          },
-        };
-        const script = scenario();
-        const f = yield* fixture({
+        yield* f.rescript({
           rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: {
-                result: { ...opened, thread: { id: command === "start" ? "peer" : "primary" } },
-              },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: {
-                result: { ...opened, thread: { id: command === "start" ? "primary" : "peer" } },
-              },
-            },
-            ...script.rules,
-            ...(command === "start" ? [] : [first]),
-            {
-              ...turnRule(),
-              respond: {
-                result: { turn: { id: "peer-turn", status: "inProgress", error: null, items: [] } },
-              },
-            },
-            turnRule([peerDone]),
-            {
-              method: Codex.Method.turnSteer,
-              respond: { result: { turnId: primaryTurn } },
-              steps: [peerDone],
-            },
+            acp.newSession(command === "start" ? "peer" : "primary"),
+            acp.newSession(command === "start" ? "primary" : "peer"),
+            { ...acp.prompt([{ gate: peerGate }]), when: { sessionId: "peer" } },
+            ...unitRules[command].map((rule) => ({ ...rule, when: primary })),
           ],
         });
         const other = join(f.repo, "work/peer");
@@ -3041,6 +2892,7 @@ describe("supervisor over the real daemon socket", () => {
           yield* f.untilState(initialState[command]);
         }
         yield* f.start({ name: Schema.decodeUnknownSync(D.RunName)("peer"), worktree: other });
+        while (!(yield* f.fs.exists(peerGate.ready))) yield* Effect.yieldNow;
         const contract = join(f.root, "contract.md");
         yield* f.fs.writeFileString(contract, "Do work");
         const argumentsByCommand = {
@@ -3072,20 +2924,15 @@ describe("supervisor over the real daemon socket", () => {
     "events hides protocol chatter by default and preserves verbose and JSON pagination",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              notify("thread/name/updated", { threadId: "{{thread}}" }),
-              notify("thread/status/updated", { threadId: "{{thread}}" }),
-              notify(Codex.Method.itemCompleted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: message("Working"),
-              }),
-              complete(),
+        const f = yield* agy({
+          rules: [
+            acp.prompt([
+              acpNotify("thread/name/updated"),
+              acpNotify("thread/status/updated"),
+              acp.message("Working"),
             ]),
-          ),
-        );
+          ],
+        });
         yield* f.launch();
         yield* f.start();
         yield* f.untilState("idle");
@@ -3113,25 +2960,13 @@ describe("supervisor over the real daemon socket", () => {
 
   it.live("long-polling events releases the run lock and returns new notifications promptly", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(
-          turnRule([
-            { awaitRequest: Codex.Method.turnSteer },
-            { awaitRequest: Codex.Method.turnSteer },
-            notify(Codex.Method.itemCompleted, {
-              threadId: "{{thread}}",
-              turnId: "{{turn}}",
-              item: message("Arrived during the poll"),
-            }),
-            complete(),
-          ]),
-          {
-            method: Codex.Method.turnSteer,
-            repeat: true,
-            respond: { result: { turnId: "{{turn}}" } },
-          },
-        ),
-      );
+      const f = yield* agy({
+        rules: [
+          untilSteered([]),
+          untilSteered([]),
+          acp.prompt([acp.message("Arrived during the poll")]),
+        ],
+      });
       yield* f.launch();
       yield* f.start();
       yield* f.untilState("running");
@@ -3175,7 +3010,7 @@ describe("supervisor over the real daemon socket", () => {
 
   it.effect("long-polling events times out with an empty page and the current state", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule()));
+      const f = yield* agy({ rules: [acp.held([])] });
       const clock = yield* Clock.Clock;
       const armed = yield* Deferred.make<void>();
       let observing = false;
@@ -3249,7 +3084,7 @@ describe("supervisor over the real daemon socket", () => {
   );
   it.effect("review: cancellation during identity collection retains the rollback receipt", () =>
     Effect.gen(function* () {
-      const f = yield* preflightFixture();
+      const f = yield* agyPreflightFixture();
       yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "identity-release")]));
       const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
       yield* f.fs.writeFileString(
@@ -3290,7 +3125,7 @@ exec '${realGit}' "$@"
 
   it.effect("review: cancellation does not acknowledge a Start rejected before preflight", () =>
     Effect.gen(function* () {
-      const f = yield* preflightFixture();
+      const f = yield* agyPreflightFixture();
       const body = { ...f.body, newWorktree: false, worktree: f.worktree };
       yield* f.turns.start(body, Effect.void);
       yield* f.registry.starts.take(1);
