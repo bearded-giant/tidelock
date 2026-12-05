@@ -30,12 +30,11 @@ import { computeWorktreeFields } from "../src/core/runs/worktree";
 import { call, passiveDetail, passiveEvents } from "../src/daemon/client";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
-import { ErrorEnvelope, RunConflict } from "../src/errors";
+import { AgyUnavailable, ErrorEnvelope, RunConflict } from "../src/errors";
 import { entry, type LogEntry } from "../src/logging";
 import { jsonRequested, main } from "../src/main";
-import { openConnection } from "../src/providers/codex/client";
 import { supportedCodex } from "../src/providers/codex/protocol";
-import { type QuestionReplies, readServerRequest } from "../src/providers/codex/questions";
+import type { QuestionCall } from "../src/providers/contract";
 import { AppLayer } from "../src/runtime";
 import * as Codex from "../src/schemas/codex";
 import * as D from "../src/schemas/daemon";
@@ -81,12 +80,40 @@ it("tells every delegate to continue on reversible choices and to put the task a
 });
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
 const q1 = Schema.decodeUnknownSync(D.QuestionId)("q1");
-/** The question call Codex's adapter makes from an ask_orchestrator tool call. */
-const questionCall = (request: typeof Codex.RpcServerRequest.Type, replies: QuestionReplies) => {
-  const reading = readServerRequest(request, replies);
-  assert(reading._tag === "Question", "expected an ask_orchestrator question call");
-  return reading.call;
+// What a held question uses of its provider connection: the generation and answer delivery.
+const stubConnection = () => {
+  let closed = false;
+  const delivered: string[] = [];
+  return {
+    generation: Symbol(),
+    delivered,
+    close: Effect.sync(() => {
+      closed = true;
+    }),
+    respond: (text: string): Effect.Effect<void, AgyUnavailable> =>
+      Effect.suspend(() =>
+        closed
+          ? Effect.fail(new AgyUnavailable({ detail: "agy exited" }))
+          : Effect.sync(() => {
+              delivered.push(text);
+            }),
+      ),
+  };
 };
+// turn-2 is fixtures/runs/run.json's active turn, so the run holds the call.
+const questionCall = (connection: {
+  readonly respond: (text: string) => Effect.Effect<void, AgyUnavailable>;
+}): QuestionCall => ({
+  session: "thread-a",
+  turn: "turn-2",
+  callId: "q",
+  question: "Choose?",
+  kind: "question",
+  raw: { question: "Choose?" },
+  respond: connection.respond,
+  reject: () => Effect.void,
+  cancel: Effect.void,
+});
 const platform = Layer.mergeAll(
   NodeServices.layer,
   DaemonSockets.layer({
@@ -4263,7 +4290,90 @@ exec '${realGit}' "$@"
       expect((yield* f.readLog).some((entry) => entry.method === "session/new")).toBe(false);
     }).pipe(Effect.provide(platform)),
   );
-  it.live.each(["Answer", "Steer", "Followup", "Interrupt"] as const)(
+  it.live.each(["Answer", "Steer", "Followup"] as const)(
+    "%s acceptance stays named while explicit group waits can still wake for a peer",
+    (action) =>
+      Effect.gen(function* () {
+        const f = yield* agy({ rules: [] });
+        const peerGate = yield* fifoGate(f.root, "peer");
+        yield* f.rescript({
+          rules: [
+            acp.newSession("primary"),
+            acp.newSession("peer"),
+            {
+              ...{ Answer: acp.held(ask()), Followup: acp.prompt([]), Steer: untilSteered([]) }[
+                action
+              ],
+              when: primary,
+            },
+            { ...acp.prompt([{ gate: peerGate }]), when: { sessionId: "peer" } },
+            { ...acp.held([]), when: primary },
+          ],
+        });
+        const otherName = Schema.decodeUnknownSync(D.RunName)("other");
+        const other = join(f.repo, "work/other");
+        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
+        yield* f.launch();
+        yield* f.start();
+        if (action !== "Steer") yield* f.wait();
+        yield* f.start({ name: otherName, worktree: other });
+        const requests: Record<typeof action, D.DaemonRequestBody> = {
+          Answer: { _tag: "Answer", name, question: q1, text: "Proceed" },
+          Followup: { _tag: "Followup", name, message: "Continue" },
+          Steer: { _tag: "Steer", name, message: "Continue" },
+        };
+        const accepted = yield* f.request(requests[action]);
+        if (accepted._tag !== "Accepted") assert.fail("expected Accepted");
+        expect(accepted.all).toBeUndefined();
+        const snapshot = Schema.decodeUnknownSync(
+          Schema.fromJsonString(
+            Schema.Struct({
+              group: Schema.String,
+              positions: Schema.Record(Schema.String, Schema.Unknown),
+            }),
+          ),
+        )(atob(accepted.cursor.replace(/^u1\./, "").replaceAll("-", "+").replaceAll("_", "/")));
+        expect(snapshot.group).toBe(f.repo);
+        expect(Object.keys(snapshot.positions)).toEqual(["unit"]);
+        expect((yield* f.wait({ after: accepted.cursor, timeoutMs: 0 })).runs).toEqual([]);
+        if (action === "Steer") {
+          yield* f.fs.writeFileString(peerGate.release, "go");
+          const first = yield* f.wait({
+            names: [],
+            all: true,
+            cwd: f.repo,
+            after: accepted.cursor,
+          });
+          expect(first.runs).toHaveLength(1);
+          expect(first.runs[0]?.name).toBe(otherName);
+          expect(
+            (yield* f.wait({
+              names: [],
+              all: true,
+              cwd: f.repo,
+              after: first.cursor,
+              timeoutMs: 0,
+            })).runs,
+          ).toEqual([]);
+        } else {
+          expect(
+            (yield* f.wait({
+              names: [],
+              all: true,
+              cwd: f.repo,
+              after: accepted.cursor,
+              timeoutMs: 0,
+            })).runs,
+          ).toEqual([]);
+          yield* f.fs.writeFileString(peerGate.release, "go");
+          expect(
+            (yield* f.wait({ names: [], all: true, cwd: f.repo, after: accepted.cursor })).runs,
+          ).toMatchObject([{ name: otherName, kind: "done" }]);
+        }
+      }).pipe(Effect.provide(platform)),
+  );
+  // agy confirms an interrupt only by ending the turn, so only Codex keeps the turn running.
+  it.live.each<"Answer" | "Steer" | "Followup" | "Interrupt">(["Interrupt"])(
     "%s acceptance stays named while explicit group waits can still wake for a peer",
     (action) =>
       Effect.gen(function* () {
@@ -4377,7 +4487,7 @@ exec '${realGit}' "$@"
     "managed worktrees start from the caller HEAD or --from: %s",
     (from) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         const base = (yield* f.git(f.repo, ["rev-parse", "HEAD"])).stdout.trim();
         yield* f.git(f.worktree, [
           "-c",
@@ -4420,18 +4530,12 @@ exec '${realGit}' "$@"
     "managed worktrees roll back a refused %s start",
     (stage) =>
       Effect.gen(function* () {
-        const f = yield* fixture(
-          stage === "thread"
-            ? {
-                rules: [
-                  {
-                    method: Codex.Method.threadStart,
-                    respond: { error: { code: -1, message: "refused" } },
-                  },
-                ],
-              }
-            : scenario(),
-        );
+        const f = yield* agy({
+          rules:
+            stage === "thread"
+              ? [{ method: "session/new", respond: { error: { code: -1, message: "refused" } } }]
+              : [],
+        });
         if (stage === "preflight") {
           yield* f.fs.writeFileString(join(f.repo, "package.json"), "{}");
           yield* f.git(f.repo, ["add", "package.json"]);
@@ -4473,7 +4577,7 @@ exec '${realGit}' "$@"
     "managed archive protects work: %s",
     (kind) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([])] });
         yield* f.launch();
         yield* f.start({ worktree: f.repo, newWorktree: true });
         yield* f.wait();
@@ -4521,13 +4625,13 @@ exec '${realGit}' "$@"
 
   it.effect("resilience: unknown recovery keeps its deadline when the state write fails", () =>
     Effect.gen(function* () {
-      const f = yield* fixture({ rules: [{ method: Codex.Method.threadStart, respond: "none" }] });
+      const f = yield* agy({ rules: [{ method: "session/new", respond: "none" }] });
       yield* f.launch();
       const pending = yield* f.start().pipe(Effect.flip, Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.threadStart);
+      yield* f.awaitLog("session/new");
       yield* f.fs.makeDirectory(join(f.runDir, "run.json.tmp"));
       yield* TestClock.adjust("180 seconds");
-      expect(yield* Fiber.join(pending)).toMatchObject({ _tag: "CodexUnavailable" });
+      expect(yield* Fiber.join(pending)).toMatchObject({ _tag: "AgyUnavailable" });
       expect((yield* f.status()).state).toBe("unknown");
       yield* f.fs.remove(join(f.runDir, "run.json.tmp"), { recursive: true });
       yield* TestClock.adjust("5 minutes");
@@ -4548,15 +4652,15 @@ exec '${realGit}' "$@"
       ),
     );
     return Effect.gen(function* () {
-      const f = yield* fixture({ rules: [{ method: Codex.Method.threadStart, respond: "none" }] });
+      const f = yield* agy({ rules: [{ method: "session/new", respond: "none" }] });
       yield* f.launch();
       const pending = yield* f.start().pipe(Effect.forkChild);
-      yield* f.awaitLog(Codex.Method.threadStart);
+      yield* f.awaitLog("session/new");
       yield* Fiber.interrupt(pending);
       yield* TestClock.adjust("180 seconds");
       expect((yield* f.status()).state).toBe("unknown");
       expect(records.filter(({ msg }) => msg === "supervisor.request.failed")).toMatchObject([
-        { name: "unit", request: "Start", reasonTag: "CodexRequestTimeout" },
+        { name: "unit", request: "Start", reasonTag: "AgyRequestTimeout" },
       ]);
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
@@ -4610,44 +4714,25 @@ exec '${realGit}' "$@"
     "resilience: a %s persistence failure leaves the other run alive",
     (kind) =>
       Effect.gen(function* () {
-        const primaryQuestion = {
-          ...question("primary"),
-          params: {
-            threadId: "primary",
-            turnId: "primary-turn",
-            callId: "primary",
-            namespace: null,
-            tool: "ask_orchestrator",
-            arguments: { question: "Primary?" },
-          },
-        };
-        const f = yield* fixture({
-          rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "other" } } },
-            },
-            {
-              ...turnRule(),
-              respond: {
-                result: {
-                  turn: { id: "primary-turn", status: "inProgress", error: null, items: [] },
+        const f = yield* agy({ rules: [] });
+        const primaryGate = yield* fifoGate(f.root, "primary");
+        const primaryEvent: AcpStep =
+          kind === "request"
+            ? {
+                mcpCall: {
+                  tool: "ask_orchestrator",
+                  arguments: { question: "Primary?" },
+                  label: "primary",
                 },
-              },
-            },
-            turnRule(),
-            {
-              method: Codex.Method.turnSteer,
-              respond: { result: { turnId: "{{turn}}" } },
-              steps: [
-                kind === "request" ? primaryQuestion : notify("probe", { threadId: "primary" }),
-                complete(),
-              ],
-            },
+              }
+            : acpNotify("probe");
+        yield* f.rescript({
+          rules: [
+            acp.newSession("primary"),
+            acp.newSession("other"),
+            { ...acp.held([{ gate: primaryGate }, primaryEvent]), when: primary },
+            { ...untilSteered([]), when: { sessionId: "other" } },
+            { ...acp.prompt([]), when: { sessionId: "other" } },
           ],
         });
         const otherName = Schema.decodeUnknownSync(D.RunName)("other");
@@ -4657,10 +4742,10 @@ exec '${realGit}' "$@"
         yield* f.start();
         yield* f.start({ name: otherName, worktree: other });
         yield* f.status();
-        yield* f.fs.remove(join(f.runDir, "codex.jsonl"), { force: true });
-        yield* f.fs.makeDirectory(join(f.runDir, "codex.jsonl"));
+        yield* f.fs.remove(f.rawLog, { force: true });
+        yield* f.fs.makeDirectory(f.rawLog);
         if (kind === "recovery") yield* f.fs.makeDirectory(join(f.runDir, "run.json.tmp"));
-        yield* f.request({ _tag: "Steer", name: otherName, message: "finish" });
+        yield* f.fs.writeFileString(primaryGate.release, "go");
         let damaged = yield* f.status();
         while (damaged.state === "running") {
           yield* Effect.yieldNow;
@@ -4674,12 +4759,13 @@ exec '${realGit}' "$@"
             ),
           },
         });
-        expect((yield* Store.readRun(f.runDir)).activeTurnId).toBe("primary-turn");
+        expect((yield* Store.readRun(f.runDir)).activeTurnId).toBe("t1");
         expect(
           yield* f
             .start({ name: Schema.decodeUnknownSync(D.RunName)("replacement") })
             .pipe(Effect.flip),
         ).toMatchObject({ _tag: "RunConflict", detail: expect.stringContaining("unknown") });
+        yield* f.request({ _tag: "Steer", name: otherName, message: "finish" });
         expect((yield* f.wait({ names: [otherName] })).runs).toMatchObject([{ kind: "done" }]);
         expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
       }).pipe(Effect.provide(platform)),
@@ -4689,7 +4775,7 @@ exec '${realGit}' "$@"
     "resilience: a %s defect fails only its run",
     (action) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()]), turnRule([complete()])));
+        const f = yield* agy({ rules: [acp.prompt([], "end_turn", true)] });
         const { supervisor } = yield* f.launch();
         if (action === "Followup") {
           yield* f.start();
@@ -4704,6 +4790,8 @@ exec '${realGit}' "$@"
                 contract: "Work",
                 write: false,
                 skipDepsCheck: false,
+                provider: "agy",
+                model: "gemini-4-neon",
               }
             : { _tag: "Followup", name, message: "Continue" };
         // Fault injection at the direct handler boundary, after this run has been registered.
@@ -4729,7 +4817,7 @@ exec '${realGit}' "$@"
 
   it.effect("resilience: an expired question on a closed connection stays local", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const registry = yield* makeRegistry(f.dataDir);
       const stored = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(D.RunRecord))(
         yield* f.fs.readFileString(
@@ -4739,25 +4827,10 @@ exec '${realGit}' "$@"
       const record = { ...stored, name, worktree: f.worktree, questionTimeoutMs: 1000 };
       yield* Store.createRun(f.dataDir, record, "Work");
       const run = yield* registry.add(record);
-      const scope = yield* Scope.fork(yield* Effect.scope);
-      const connection = yield* openConnection({
-        codexBin: f.env.CODEX_BIN,
-        env: f.env,
-        version: "test",
-        stderr: () => Effect.void,
-      }).pipe(Scope.provide(scope));
-      const params = Schema.decodeUnknownSync(Codex.ToolCallParams)({
-        threadId: "thread-a",
-        turnId: "turn-2",
-        callId: "q",
-        namespace: null,
-        tool: "ask_orchestrator",
-        arguments: { question: "Choose?" },
-      });
-      const message = { id: 42, method: Codex.Method.toolCall, params };
+      const connection = stubConnection();
       const questions = yield* makeQuestions(registry);
-      yield* questions.receive(run, Symbol(), questionCall(message, connection));
-      yield* Scope.close(scope, Exit.void);
+      yield* questions.receive(run, connection.generation, questionCall(connection));
+      yield* connection.close;
       yield* TestClock.adjust(1000);
       const recovered = Effect.gen(function* () {
         while ((yield* Store.readRun(run.dir)).state === "waiting") yield* Effect.yieldNow;
@@ -4778,7 +4851,7 @@ exec '${realGit}' "$@"
 
   it.live("release C6: a pending question cannot be answered on a replacement connection", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const registry = yield* makeRegistry(f.dataDir);
       const stored = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(D.RunRecord))(
         yield* f.fs.readFileString(
@@ -4788,46 +4861,24 @@ exec '${realGit}' "$@"
       const record = { ...stored, name, worktree: f.worktree };
       yield* Store.createRun(f.dataDir, record, "Work");
       const run = yield* registry.add(record);
-      const open = Effect.gen(function* () {
-        const scope = yield* Scope.fork(yield* Effect.scope);
-        const connection = yield* openConnection({
-          codexBin: f.env.CODEX_BIN,
-          env: f.env,
-          version: "test",
-          stderr: () => Effect.void,
-        }).pipe(Scope.provide(scope));
-        return { scope, connection, generation: Symbol() };
-      });
-      const origin = yield* open;
-      const replacement = yield* open;
-      const params = Schema.decodeUnknownSync(Codex.ToolCallParams)({
-        threadId: "thread-a",
-        turnId: "turn-2",
-        callId: "q",
-        namespace: null,
-        tool: "ask_orchestrator",
-        arguments: { question: "Choose?" },
-      });
+      const origin = stubConnection();
+      const replacement = stubConnection();
       const questions = yield* makeQuestions(registry);
-      yield* questions.receive(
-        run,
-        origin.generation,
-        questionCall({ id: 42, method: Codex.Method.toolCall, params }, origin.connection),
-      );
-      yield* Scope.close(origin.scope, Exit.void);
+      yield* questions.receive(run, origin.generation, questionCall(origin));
+      yield* origin.close;
       expect(
         (yield* questions
           .resolve(run, replacement.generation, q1, "A", "answered")
           .pipe(Effect.result))._tag,
       ).toBe("Failure");
       expect(Store.pendingQuestions(yield* Store.readQuestions(run.dir))).toHaveLength(1);
-      expect((yield* f.readLog).filter((message) => message.result !== undefined)).toHaveLength(0);
+      expect([...origin.delivered, ...replacement.delivered]).toEqual([]);
     }).pipe(Effect.provide(platform)),
   );
 
   it.live("release C7: answer delivery completes bookkeeping despite caller interruption", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario());
+      const f = yield* agy({ rules: [] });
       const registry = yield* makeRegistry(f.dataDir);
       const stored = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(D.RunRecord))(
         yield* f.fs.readFileString(
@@ -4837,47 +4888,27 @@ exec '${realGit}' "$@"
       const record = { ...stored, name, worktree: f.worktree };
       yield* Store.createRun(f.dataDir, record, "Work");
       const run = yield* registry.add(record);
-      const scope = yield* Scope.fork(yield* Effect.scope);
-      const opened = yield* openConnection({
-        codexBin: f.env.CODEX_BIN,
-        env: f.env,
-        version: "test",
-        stderr: () => Effect.void,
-      }).pipe(Scope.provide(scope));
+      const opened = stubConnection();
       const delivered = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       // Hold the third-party transport after its real response write, before local persistence.
       const connection = {
-        ...opened,
-        respond: (id: Codex.RpcId, result: unknown) =>
+        respond: (text: string) =>
           opened
-            .respond(id, result)
+            .respond(text)
             .pipe(
               Effect.andThen(Deferred.succeed(delivered, undefined)),
               Effect.andThen(Deferred.await(release)),
               Effect.as(undefined),
             ),
       };
-      const generation = Symbol();
-      const params = Schema.decodeUnknownSync(Codex.ToolCallParams)({
-        threadId: "thread-a",
-        turnId: "turn-2",
-        callId: "q",
-        namespace: null,
-        tool: "ask_orchestrator",
-        arguments: { question: "Choose?" },
-      });
+      const generation = opened.generation;
       const questions = yield* makeQuestions(registry);
-      yield* questions.receive(
-        run,
-        generation,
-        questionCall({ id: 42, method: Codex.Method.toolCall, params }, connection),
-      );
+      yield* questions.receive(run, generation, questionCall(connection));
       const pending = yield* questions
         .resolve(run, generation, q1, "A", "answered")
         .pipe(Effect.forkChild);
       yield* Deferred.await(delivered);
-      yield* opened.request("flush", {}, Schema.Unknown).pipe(Effect.result);
       const disconnected = yield* Fiber.interrupt(pending).pipe(
         Effect.forkChild({ startImmediately: true }),
       );
@@ -4895,7 +4926,7 @@ exec '${realGit}' "$@"
     "release C7: a delivered answer cannot be resent after resolution persistence fails",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* agy({ rules: [] });
         const registry = yield* makeRegistry(f.dataDir);
         const stored = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(D.RunRecord))(
           yield* f.fs.readFileString(
@@ -4905,20 +4936,13 @@ exec '${realGit}' "$@"
         const record = { ...stored, name, worktree: f.worktree };
         yield* Store.createRun(f.dataDir, record, "Work");
         const run = yield* registry.add(record);
-        const scope = yield* Scope.fork(yield* Effect.scope);
-        const opened = yield* openConnection({
-          codexBin: f.env.CODEX_BIN,
-          env: f.env,
-          version: "test",
-          stderr: () => Effect.void,
-        }).pipe(Scope.provide(scope));
+        const opened = stubConnection();
         let inject = true;
         const file = join(run.dir, "questions.jsonl");
         const connection = {
-          ...opened,
-          respond: (id: Codex.RpcId, result: unknown) =>
+          respond: (text: string) =>
             Effect.gen(function* () {
-              yield* opened.respond(id, result);
+              yield* opened.respond(text);
               if (inject) {
                 inject = false;
                 yield* Effect.sync(() => {
@@ -4926,24 +4950,11 @@ exec '${realGit}' "$@"
                   mkdirSync(file);
                 });
               }
-              return undefined;
             }),
         };
-        const generation = Symbol();
-        const params = Schema.decodeUnknownSync(Codex.ToolCallParams)({
-          threadId: "thread-a",
-          turnId: "turn-2",
-          callId: "q",
-          namespace: null,
-          tool: "ask_orchestrator",
-          arguments: { question: "Choose?" },
-        });
+        const generation = opened.generation;
         const questions = yield* makeQuestions(registry);
-        yield* questions.receive(
-          run,
-          generation,
-          questionCall({ id: 42, method: Codex.Method.toolCall, params }, connection),
-        );
+        yield* questions.receive(run, generation, questionCall(connection));
         expect(
           (yield* questions.resolve(run, generation, q1, "A", "answered").pipe(Effect.result))._tag,
         ).toBe("Failure");
@@ -4952,22 +4963,13 @@ exec '${realGit}' "$@"
         expect(
           (yield* questions.resolve(run, generation, q1, "A", "answered").pipe(Effect.result))._tag,
         ).toBe("Failure");
-        yield* opened.request("flush", {}, Schema.Unknown).pipe(Effect.result);
-        expect((yield* f.readLog).filter((message) => message.result !== undefined)).toHaveLength(
-          1,
-        );
+        expect(opened.delivered).toEqual(["A"]);
       }).pipe(Effect.provide(platform)),
   );
 
   it.live.each([false, true])("resilience: interrupt continues after turn 1, wait=%s", (waiting) =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([complete()]), turnRule(), {
-          method: Codex.Method.turnInterrupt,
-          respond: { result: {} },
-          steps: [complete("interrupted")],
-        }),
-      );
+      const f = yield* agy({ rules: [acp.prompt([]), acp.held([])] });
       yield* f.launch();
       yield* f.start();
       yield* f.wait();
@@ -4995,52 +4997,47 @@ exec '${realGit}' "$@"
     "resilience: a slow digest does not delay another run's %s",
     (kind) =>
       Effect.gen(function* () {
-        const primaryQuestion = {
-          ...question("primary"),
-          params: {
-            threadId: "primary",
-            turnId: "primary-turn",
-            callId: "primary",
-            namespace: null,
-            tool: "ask_orchestrator",
-            arguments: { question: "Primary?" },
-          },
-        };
-        const f = yield* fixture({
+        const f = yield* agy({ rules: [] });
+        const primaryGate = yield* fifoGate(f.root, "primary");
+        const other = { sessionId: "other" };
+        yield* f.rescript({
           rules: [
+            acp.newSession("primary"),
+            acp.newSession("other"),
             {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
+              ...acp.held(
+                kind === "question"
+                  ? [
+                      { gate: primaryGate },
+                      {
+                        mcpCall: {
+                          tool: "ask_orchestrator",
+                          arguments: { question: "Primary?" },
+                          label: "primary",
+                        },
+                      },
+                    ]
+                  : [],
+              ),
+              when: primary,
             },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "other" } } },
-            },
-            {
-              ...turnRule(),
-              respond: {
-                result: {
-                  turn: { id: "primary-turn", status: "inProgress", error: null, items: [] },
-                },
-              },
-            },
-            turnRule(),
-            {
-              method: Codex.Method.turnSteer,
-              respond: { result: { turnId: "{{turn}}" } },
-              steps:
-                kind === "notification"
-                  ? [notify("held", { threadId: "primary" }), complete()]
-                  : [primaryQuestion, question("other")],
-            },
+            { ...untilSteered([]), when: other },
+            kind === "notification"
+              ? { ...acp.prompt([{ notify: "held", params: primary }]), when: other }
+              : { ...acp.held(ask("other")), when: other },
           ],
         });
         const otherName = Schema.decodeUnknownSync(D.RunName)("other");
-        const other = join(f.repo, "work/other");
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-        yield* f.launch();
+        const otherWorktree = join(f.repo, "work/other");
+        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", otherWorktree]);
+        const asked = yield* Deferred.make<void>();
+        yield* f.launch((body) =>
+          body._tag === "Ask" && body.name === name
+            ? Deferred.succeed(asked, undefined)
+            : Effect.void,
+        );
         yield* f.start();
-        yield* f.start({ name: otherName, worktree: other });
+        yield* f.start({ name: otherName, worktree: otherWorktree });
         const file = join(f.runDir, "baseline.txt");
         const original = yield* f.fs.readFileString(file);
         yield* f.fs.remove(file);
@@ -5061,6 +5058,11 @@ exec '${realGit}' "$@"
         const slow = yield* f.status().pipe(Effect.forkChild);
         yield* Deferred.await(held);
         yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+        // The primary question reaches the daemon before the other run's.
+        if (kind === "question") {
+          yield* f.fs.writeFileString(primaryGate.release, "go");
+          yield* Deferred.await(asked);
+        }
         yield* f.request({ _tag: "Steer", name: otherName, message: "signal both" });
         const waited = yield* f.wait({ names: [otherName], timeoutMs: 1000 });
         yield* Deferred.succeed(release, undefined);
@@ -5078,32 +5080,15 @@ exec '${realGit}' "$@"
     "resilience: removing one active worktree leaves the daemon and the other run alive",
     () =>
       Effect.gen(function* () {
-        const f = yield* fixture({
+        const f = yield* agy({ rules: [] });
+        const primaryGate = yield* fifoGate(f.root, "primary");
+        yield* f.rescript({
           rules: [
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "primary" } } },
-            },
-            {
-              method: Codex.Method.threadStart,
-              respond: { result: { ...opened, thread: { id: "other" } } },
-            },
-            {
-              ...turnRule([
-                { awaitRequest: Codex.Method.turnSteer },
-                notify(Codex.Method.turnCompleted, {
-                  threadId: "primary",
-                  turn: { id: "primary-turn", status: "completed", error: null, items: [] },
-                }),
-              ]),
-              respond: {
-                result: {
-                  turn: { id: "primary-turn", status: "inProgress", error: null, items: [] },
-                },
-              },
-            },
-            turnRule([{ awaitRequest: Codex.Method.turnSteer }, complete()]),
-            { method: Codex.Method.turnSteer, respond: { result: { turnId: "{{turn}}" } } },
+            acp.newSession("primary"),
+            acp.newSession("other"),
+            { ...acp.prompt([{ gate: primaryGate }]), when: primary },
+            { ...untilSteered([]), when: { sessionId: "other" } },
+            { ...acp.prompt([]), when: { sessionId: "other" } },
           ],
         });
         const otherName = Schema.decodeUnknownSync(D.RunName)("other");
@@ -5114,6 +5099,7 @@ exec '${realGit}' "$@"
         yield* f.start({ name: otherName, worktree: other });
         yield* f.git(f.repo, ["worktree", "remove", "--force", f.worktree]);
         yield* f.request({ _tag: "Steer", name: otherName, message: "finish both" });
+        yield* f.fs.writeFileString(primaryGate.release, "go");
         expect((yield* f.untilState("idle")).warnings).toContain(`worktree removed: ${f.worktree}`);
         expect((yield* f.wait({ names: [otherName] })).runs).toMatchObject([{ kind: "done" }]);
         expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
@@ -5124,7 +5110,7 @@ exec '${realGit}' "$@"
     "resilience: restart repairs a torn %s tail",
     (file) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([question()])));
+        const f = yield* agy({ rules: [acp.held(ask())] });
         const first = yield* f.launch();
         yield* f.start();
         yield* f.wait();
@@ -5142,7 +5128,7 @@ exec '${realGit}' "$@"
 
   it.live("resilience: skips a run whose recovery fails and recovers the other run", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule(), turnRule()));
+      const f = yield* agy({ rules: [{ ...acp.held([]), repeat: true }] });
       const otherName = Schema.decodeUnknownSync(D.RunName)("other");
       const other = join(f.repo, "work/other");
       yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
@@ -5167,7 +5153,7 @@ exec '${realGit}' "$@"
 
   it.live("resilience: preserves an unregistered half-created run directory", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
+      const f = yield* agy({ rules: [] });
       yield* f.fs.makeDirectory(f.runDir, { recursive: true });
       yield* f.fs.writeFileString(join(f.runDir, "contract.md"), "crashed before run.json");
       yield* f.launch();
@@ -5182,20 +5168,15 @@ exec '${realGit}' "$@"
     "resilience: a queued %s on a stalled Start does not delay unrelated runs",
     (action) =>
       Effect.gen(function* () {
-        const f = yield* fixture({
-          rules: [
-            { method: Codex.Method.threadStart, respond: "none" },
-            { method: Codex.Method.threadStart, respond: { result: opened } },
-            turnRule([complete()]),
-            turnRule([question()]),
-          ],
+        const f = yield* agy({
+          rules: [{ method: "session/new", respond: "none" }, acp.prompt([]), acp.held(ask())],
         });
         const otherName = Schema.decodeUnknownSync(D.RunName)("other");
         const other = join(f.repo, "work/other");
         yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
         const { supervisor } = yield* f.launch();
         yield* f.start().pipe(Effect.forkChild);
-        yield* f.awaitLog(Codex.Method.threadStart);
+        yield* f.awaitLog("session/new");
         const blocked: D.DaemonRequestBody =
           action === "Followup"
             ? { _tag: "Followup", name, message: "queued" }
@@ -5219,15 +5200,11 @@ exec '${realGit}' "$@"
     for (const kind of ["done", "question"] as const) {
       it.live(`start --wait returns ${kind}, json=${json}`, () =>
         Effect.gen(function* () {
-          const f = yield* fixture(
-            scenario(
-              turnRule(
-                kind === "question"
-                  ? [question()]
-                  : [complete("completed", [message("Finished work.")])],
-              ),
-            ),
-          );
+          const f = yield* agy({
+            rules: [
+              kind === "question" ? acp.held(ask()) : acp.prompt([acp.message("Finished work.")]),
+            ],
+          });
           yield* f.launch();
           const contract = join(f.root, "contract.md");
           yield* f.fs.writeFileString(contract, "Do the work.");
@@ -5273,27 +5250,21 @@ exec '${realGit}' "$@"
           (legacy) =>
             Effect.gen(function* () {
               const scripts = {
-                answer: scenario(
-                  turnRule([
-                    question(),
-                    { awaitResponse: "q" },
-                    question("second", { question: "Next decision?" }),
-                  ]),
-                ),
-                followup: scenario(turnRule([complete()]), turnRule([question()])),
-                steer: scenario(
-                  turnRule([complete()]),
-                  turnRule([
-                    { awaitRequest: Codex.Method.turnSteer },
-                    complete("completed", [message("Steered work.")]),
-                  ]),
-                  {
-                    method: Codex.Method.turnSteer,
-                    respond: { result: { turnId: "{{turn}}" } },
-                  },
-                ),
+                answer: {
+                  rules: [
+                    acp.held([...askAndWait(), ...ask("second", "Next decision?", "question")]),
+                  ],
+                },
+                followup: { rules: [acp.prompt([]), acp.held(ask())] },
+                steer: {
+                  rules: [
+                    acp.prompt([]),
+                    untilSteered([]),
+                    acp.prompt([acp.message("Steered work.")]),
+                  ],
+                },
               };
-              const f = yield* fixture(scripts[command], legacy);
+              const f = yield* agy(scripts[command], legacy);
               yield* f.launch();
               yield* f.start();
               yield* f.wait();
@@ -5353,9 +5324,14 @@ exec '${realGit}' "$@"
 
   it.live.each(["failed", "interrupted"])("includes the %s turn's own hand-off", (status) =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule([complete(status, [message("Partial work.\nNext steps.")])])),
-      );
+      const f = yield* agy({
+        rules: [
+          acp.prompt(
+            [acp.message("Partial work.\nNext steps.")],
+            status === "failed" ? "max_tokens" : "cancelled",
+          ),
+        ],
+      });
       yield* f.launch();
       yield* f.start();
       expect((yield* f.wait()).runs).toMatchObject([
@@ -5366,7 +5342,7 @@ exec '${realGit}' "$@"
 
   it.live("preserves multiple wait names and continues their cursor through the real CLI", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()]), turnRule([question()])));
+      const f = yield* agy({ rules: [acp.prompt([]), acp.held(ask())] });
       const otherName = Schema.decodeUnknownSync(D.RunName)("other");
       const otherWorktree = join(f.repo, "work/other");
       yield* f.git(f.repo, ["worktree", "add", "-qb", "other", otherWorktree]);
@@ -5408,15 +5384,14 @@ exec '${realGit}' "$@"
     () =>
       Effect.gen(function* () {
         const longQuestion = `${"Full question text. ".repeat(400)}\nChoose A or B?`;
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              question("q", { question: longQuestion, kind: "blocked" }),
-              { awaitResponse: "q" },
-              complete("completed", [message("Finished.\nAll checks passed.")]),
+        const f = yield* agy({
+          rules: [
+            acp.prompt([
+              ...askAndWait("q", longQuestion),
+              acp.message("Finished.\nAll checks passed."),
             ]),
-          ),
-        );
+          ],
+        });
         yield* f.launch();
         yield* f.start();
         yield* f.untilState("waiting");
@@ -5459,13 +5434,7 @@ exec '${realGit}' "$@"
 
   it.effect("measures active time and freezes inactive time through TestClock", () =>
     Effect.gen(function* () {
-      const f = yield* fixture(
-        scenario(turnRule(), {
-          method: Codex.Method.turnInterrupt,
-          respond: { result: {} },
-          steps: [complete("interrupted")],
-        }),
-      );
+      const f = yield* agy({ rules: [acp.held([])] });
       const { supervisor } = yield* f.launch();
       yield* f.start();
       yield* f.untilState("running");
