@@ -178,6 +178,13 @@
       .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
       .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
       .footer-links a:hover { color: var(--text); }
+      .footer-credit {
+        margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border);
+        display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px;
+        text-align: center;
+      }
+      .footer-credit a { color: var(--muted); transition: color 150ms ease; }
+      .footer-credit a:hover { color: var(--text); }
 
       @media (max-width: 920px) {
         .hero-grid, .install-grid, .steps { grid-template-columns: minmax(0, 1fr); }
@@ -418,6 +425,15 @@ tidelock archive fix-auth</pre>
           <a href="#install">Install</a>
           <a href="https://github.com/steamfield/foreman" target="_blank" rel="noopener noreferrer">Based on foreman</a>
           <span class="mono">tidelock.beardedgiant.tools</span>
+        </div>
+      </div>
+      <div class="container">
+        <div class="footer-credit">
+          <span>Built by Bearded Giant</span>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/bearded-giant/tidelock" target="_blank" rel="noopener noreferrer">bearded-giant/tidelock</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://beardedgiantllc.com" target="_blank" rel="noopener noreferrer">beardedgiantllc.com</a>
         </div>
       </div>
     </footer>
