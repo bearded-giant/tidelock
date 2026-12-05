@@ -267,6 +267,8 @@ const interruptSession = Effect.fnUntraced(function* (live: Live, session: Sessi
   const settled = live.settled.get(session) ?? (yield* Deferred.make<void>());
   live.settled.set(session, settled);
   yield* Deferred.await(settled).pipe(
+    // a child that dies after the cancel never settles its prompts
+    Effect.raceFirst(live.channel.termination.pipe(Effect.flatMap(Effect.failCause))),
     Effect.timeoutOrElse({
       duration: CANCEL_TIMEOUT_MS,
       orElse: () => abandonSession(live, session),

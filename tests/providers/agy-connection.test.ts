@@ -715,6 +715,21 @@ it.effect("a child that exits ends the connection with agy's wording", () =>
   ),
 );
 
+it.effect("an interrupt fails with agy's exit when agy dies after the cancel", () =>
+  provide(
+    Effect.gen(function* () {
+      const agy = yield* fakeAgy({
+        rules: [prompt([{ awaitRequest: "session/cancel" }, { exit: 17 }])],
+      });
+      const { session } = yield* agy.connection.open("unit", settings(agy.worktree));
+      yield* agy.connection.startTurn(session, turnOne(agy.worktree));
+      const error = yield* agy.connection.interrupt(session, "t1").pipe(Effect.flip);
+
+      expect(error).toEqual(new AgyUnavailable({ detail: "agy exited with code 17" }));
+    }),
+  ),
+);
+
 it.effect("a missing agy binary fails with the install hint", () =>
   provide(
     Effect.gen(function* () {
