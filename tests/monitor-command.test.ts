@@ -18,9 +18,9 @@ import { DaemonSockets } from "../src/daemon/sockets";
 import { Overview } from "../src/schemas/monitor";
 import { Terminal } from "../src/services/terminal";
 import { makeSupervisor } from "../src/supervisor";
-import { askOrchestrator, successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import { questionTurn } from "./fixtures/fake-acp-agent/scenarios";
 import { listeningSockets, runCli, tempDir } from "./helpers/cli";
-import { eventsFixture, eventsPlatform } from "./helpers/events";
+import { eventsFixture, eventsPlatform, readTurn } from "./helpers/events";
 import { live, overview, question, run, subagents } from "./helpers/monitor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
 import { testTempRoot } from "./helpers/platform";
@@ -40,7 +40,7 @@ const withRun = (
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const fixture = yield* eventsFixture(successfulTurn());
+      const fixture = yield* eventsFixture({ rules: [readTurn()] });
       yield* fixture.untilState("idle");
       yield* Effect.promise(() => test(fixture));
     }).pipe(Effect.scoped, Effect.provide(eventsPlatform)),
@@ -90,7 +90,7 @@ describe("monitor command", () => {
       expect(
         await runCli(args, {
           home: fixture.root,
-          env: { ...fixture.env, CODEX_DELEGATE: "1" },
+          env: { ...fixture.env, AGY_DELEGATE: "1" },
           program: parsed(args, terminal),
         }),
       ).toEqual({
@@ -241,7 +241,7 @@ describe("monitor command", () => {
   it("opens a pending run through the real overview and detail feeds and exits cleanly", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fixture = yield* eventsFixture(askOrchestrator());
+        const fixture = yield* eventsFixture(questionTurn("Use A or B?"));
         const terminal = monitorTerminal(140);
         const controller = new AbortController();
         const cwd = process.cwd();
@@ -258,7 +258,7 @@ describe("monitor command", () => {
         yield* Effect.promise(async () => {
           try {
             await terminal.waitFor("foreman answer unit q1 --file <path>");
-            await terminal.waitFor(/unit\s+(?:\S+ · \S+\s+)?waiting/i);
+            await terminal.waitFor(/unit\s+(?:\S+(?: \S+)? · \S+\s+)?waiting/i);
             terminal.stdin.push("\r");
             await terminal.waitFor("Esc list");
             await terminal.waitFor("Task");
@@ -323,7 +323,7 @@ describe("monitor command", () => {
         await Effect.runPromise(
           Effect.scoped(
             Effect.gen(function* () {
-              const fixture = yield* eventsFixture(successfulTurn());
+              const fixture = yield* eventsFixture({ rules: [readTurn()] });
               yield* fixture.untilState("idle");
               const result = yield* Effect.promise(() =>
                 runCli(args, {
@@ -346,7 +346,7 @@ describe("monitor command", () => {
   it("opens a named detail, cancels on Esc, reopens on Enter and restores the terminal", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const fixture = yield* eventsFixture(successfulTurn());
+        const fixture = yield* eventsFixture({ rules: [readTurn()] });
         yield* fixture.untilState("idle");
         const polls = yield* Queue.unbounded<Deferred.Deferred<void>>();
         // Observe real long-poll connections; all reads and writes still reach the daemon.
@@ -427,10 +427,10 @@ describe("monitor command", () => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
-            const fixture = yield* eventsFixture(successfulTurn());
+            const fixture = yield* eventsFixture({ rules: [readTurn()] });
             yield* fixture.untilState("idle");
             const args = ["monitor", fixture.name, ...(mode === "json" ? ["--json"] : [])];
-            const env = { ...fixture.env, ...(mode === "delegate" ? { CODEX_DELEGATE: "1" } : {}) };
+            const env = { ...fixture.env, ...(mode === "delegate" ? { AGY_DELEGATE: "1" } : {}) };
             const terminal = monitorTerminal();
             const status = yield* Effect.promise(() =>
               runCli(["status", fixture.name, ...(mode === "json" ? ["--json"] : [])], {
@@ -547,7 +547,7 @@ describe("monitor command", () => {
               HOME: root,
               FOREMAN_HOME: join(root, "d"),
               LOG_LEVEL: "none",
-              ...(mode === "delegate" ? { CODEX_DELEGATE: "1" } : {}),
+              ...(mode === "delegate" ? { AGY_DELEGATE: "1" } : {}),
             };
             const supervisor = yield* makeSupervisor().pipe(Effect.provide(AppConfig.layer(env)));
             const ready = yield* Deferred.make<void>();

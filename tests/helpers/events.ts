@@ -11,7 +11,11 @@ import { DaemonSockets } from "../../src/daemon/sockets";
 import * as D from "../../src/schemas/daemon";
 import { Host } from "../../src/services/host";
 import { makeSupervisor } from "../../src/supervisor";
+import { AcpScenario } from "../fixtures/fake-acp-agent/scenario";
+import { command, message, prompt } from "../fixtures/fake-acp-agent/scenarios";
 import { Scenario } from "../fixtures/fake-app-server/scenario";
+import { acpEnvironment, bridgeHost } from "./agy";
+import { ndjson } from "./cli";
 import { testTempRoot } from "./platform";
 
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
@@ -32,10 +36,15 @@ export const eventsPlatform = Layer.mergeAll(
   }),
 );
 
-export const eventsFixture = Effect.fnUntraced(function* (
-  script: Scenario,
-  legacy = false,
-  build = "test",
+export const readTurn = (repeat = false) =>
+  prompt([...command("ls", "a.txt\n"), message("Listed a.txt.")], "end_turn", repeat);
+
+const runFixture = Effect.fnUntraced(function* <E extends Record<string, string>>(
+  scenario: string,
+  providerEnv: (root: string, scenarioFile: string) => E,
+  daemonHost: Layer.Layer<Host>,
+  start: { readonly provider?: "agy"; readonly model?: string },
+  legacy: boolean,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.makeTempDirectoryScoped({
@@ -64,22 +73,14 @@ export const eventsFixture = Effect.fnUntraced(function* (
     if (result.code !== 0) return yield* Effect.die(`git failed: ${result.stderr}`);
   }
   const scenarioFile = join(root, "scenario.json");
-  yield* fs.writeFileString(
-    scenarioFile,
-    Schema.encodeSync(Schema.fromJsonString(Scenario))(script),
-  );
+  yield* fs.writeFileString(scenarioFile, scenario);
   const env = {
     HOME: root,
     FOREMAN_HOME: dataDir,
     PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    CODEX_HOME: join(root, "codex"),
-    FAKE_APP_SERVER_SCENARIO: scenarioFile,
-    FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
+    ...providerEnv(root, scenarioFile),
     LOG_LEVEL: "none",
   };
-  const host = yield* Host;
-  const daemonHost = Host.layer({ ...host, build });
   const supervisor = yield* makeSupervisor().pipe(
     Effect.provide(AppConfig.layer(env)),
     Effect.provide(daemonHost),
@@ -116,6 +117,7 @@ export const eventsFixture = Effect.fnUntraced(function* (
     contract: "Read the repo.",
     write: false,
     skipDepsCheck: false,
+    ...start,
   });
   const untilState = Effect.fnUntraced(function* (state: D.RunState) {
     while (true) {
@@ -124,5 +126,46 @@ export const eventsFixture = Effect.fnUntraced(function* (
       yield* Effect.yieldNow;
     }
   });
-  return { env, root, request, untilState, name };
+  const lines = (file: string) =>
+    fs.readFileString(file).pipe(
+      Effect.orElseSucceed(() => ""),
+      Effect.map(ndjson),
+    );
+  return { env, root, request, untilState, name, lines };
+});
+
+export const eventsFixture = Effect.fnUntraced(function* (
+  script: AcpScenario,
+  legacy = false,
+  build = "test",
+) {
+  const { lines, ...f } = yield* runFixture(
+    Schema.encodeSync(Schema.fromJsonString(AcpScenario))(script),
+    acpEnvironment,
+    bridgeHost(yield* Host, build),
+    { provider: "agy", model: "gemini-4-neon" },
+    legacy,
+  );
+  return { ...f, received: lines(f.env.FAKE_ACP_LOG), mcpResults: lines(f.env.FAKE_ACP_MCP_LOG) };
+});
+
+// Codex-only behavior (a steer refused mid-turn) keeps the fake app server until Codex goes.
+export const codexEventsFixture = Effect.fnUntraced(function* (script: Scenario) {
+  const { lines, ...f } = yield* runFixture(
+    Schema.encodeSync(Schema.fromJsonString(Scenario))(script),
+    (root, scenarioFile) => ({
+      CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
+      CODEX_HOME: join(root, "codex"),
+      FAKE_APP_SERVER_SCENARIO: scenarioFile,
+      FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),
+    }),
+    Host.layer(yield* Host),
+    {},
+    false,
+  );
+  return {
+    ...f,
+    received: lines(f.env.FAKE_APP_SERVER_LOG),
+    mcpResults: Effect.succeed<unknown[]>([]),
+  };
 });

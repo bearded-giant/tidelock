@@ -2,17 +2,11 @@ import { assert, expect, it } from "@effect/vitest";
 import { DateTime, Effect, FileSystem } from "effect";
 import { diskOverview } from "../src/core/runs/disk-overview";
 import * as Store from "../src/core/runs/store";
-import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
-import { eventsFixture, eventsPlatform as platform } from "./helpers/events";
+import { held } from "./fixtures/fake-acp-agent/scenarios";
+import { eventsFixture, eventsPlatform as platform, readTurn } from "./helpers/events";
 
 const fixture = Effect.fnUntraced(function* (running = false) {
-  const f = yield* eventsFixture({
-    rules: successfulTurn().rules.map((rule) => ({
-      ...rule,
-      repeat: true,
-      ...(running && rule.method === "turn/start" ? { steps: [] } : {}),
-    })),
-  });
+  const f = yield* eventsFixture({ rules: [running ? held([]) : readTurn(true)] });
   yield* f.untilState(running ? "running" : "idle");
   return { ...f, dir: `${f.env.FOREMAN_HOME}/runs/unit` };
 });

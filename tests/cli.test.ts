@@ -14,12 +14,17 @@ import {
   errorEnvelope,
   exitCodeFor,
 } from "../src/errors";
-import { Method } from "../src/schemas/codex";
 import { DaemonRequest } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
-import { askOrchestrator, successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import {
+  command,
+  held,
+  prompt,
+  questionTurn,
+  message as said,
+} from "./fixtures/fake-acp-agent/scenarios";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
-import { eventsFixture, eventsPlatform } from "./helpers/events";
+import { eventsFixture, eventsPlatform, readTurn } from "./helpers/events";
 import { claimFixtureEndpointPath } from "./helpers/platform";
 
 it("documents monitor as a human view and status --all as the machine interface", async () => {
@@ -102,7 +107,7 @@ describe("events --follow", () => {
   it("keeps exactly the events already printed when Ctrl-C aborts a live follow", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const f = yield* eventsFixture(askOrchestrator());
+        const f = yield* eventsFixture(questionTurn("Use A or B?"));
         yield* f.untilState("waiting");
         const snapshot = yield* Effect.promise(() =>
           runCli(["events", "unit", "--verbose"], { home: f.root, env: f.env }),
@@ -262,23 +267,16 @@ describe("events --follow", () => {
   it("streams ordered events before completion and exits after draining every page", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const script = successfulTurn();
+        // agy reports a message mid-turn once a tool call follows it.
         const f = yield* eventsFixture({
-          ...script,
-          rules: script.rules
-            .map((rule) =>
-              rule.method === Method.turnStart
-                ? {
-                    ...rule,
-                    steps: rule.steps?.flatMap((step) =>
-                      "notify" in step && step.notify === Method.turnCompleted
-                        ? [{ awaitRequest: Method.turnSteer }, step]
-                        : [step],
-                    ),
-                  }
-                : rule,
-            )
-            .concat({ method: Method.turnSteer, respond: { result: { turnId: "{{turn}}" } } }),
+          rules: [
+            held([
+              ...command("ls", "a.txt\n"),
+              said("Created result.txt."),
+              ...command("git status --short", ""),
+            ]),
+            prompt([said("Finished.")]),
+          ],
         });
         let stdout = "";
         const message = yield* Deferred.make<void>();
@@ -317,7 +315,7 @@ describe("events --follow", () => {
   it("drains an already idle run from --after in bounded verbose pages without waiting", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {
-        const f = yield* eventsFixture(successfulTurn());
+        const f = yield* eventsFixture({ rules: [readTurn()] });
         yield* f.untilState("idle");
         const result = yield* Effect.promise((signal) =>
           runCli(["events", "unit", "--follow", "--after", "2", "--limit", "1", "--verbose"], {
@@ -369,7 +367,7 @@ describe("events --follow", () => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const f = yield* eventsFixture(
-            successfulTurn(),
+            { rules: [readTurn()] },
             mode === "unsupported",
             mode === "outdated" ? "old" : "test",
           );

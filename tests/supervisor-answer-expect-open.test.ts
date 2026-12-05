@@ -1,26 +1,34 @@
 import { assert, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Fiber, FileSystem, Schema } from "effect";
+import { DateTime, Effect, Fiber, Schema } from "effect";
 import { openActing } from "../src/core/monitor/acting";
 import * as Store from "../src/core/runs/store";
 import { QuestionId, RunName } from "../src/schemas/daemon";
+import { questionTurn } from "./fixtures/fake-acp-agent/scenarios";
 import type { Scenario } from "./fixtures/fake-app-server/scenario";
 import { askOrchestrator, successfulTurn } from "./fixtures/fake-app-server/scenarios";
-import { eventsFixture, eventsPlatform as platform } from "./helpers/events";
+import {
+  codexEventsFixture,
+  eventsFixture,
+  eventsPlatform as platform,
+  readTurn,
+} from "./helpers/events";
 
 const name = Schema.decodeUnknownSync(RunName)("unit");
 const question = Schema.decodeUnknownSync(QuestionId)("q1");
+const isSteer = Schema.is(Schema.Struct({ method: Schema.Literal("turn/steer") }));
 
-const fixture = Effect.fnUntraced(function* (script: Scenario = askOrchestrator()) {
-  const f = yield* eventsFixture({
-    rules: [
-      ...script.rules,
-      ...successfulTurn()
-        .rules.filter((rule) => rule.method === "turn/start")
-        .map((rule) => ({ ...rule, repeat: true })),
-    ],
-  });
+const fixture = Effect.fnUntraced(function* (codex?: Scenario) {
+  const f = yield* codex === undefined
+    ? eventsFixture({ rules: [...questionTurn("Use A or B?").rules, readTurn(true)] })
+    : codexEventsFixture({
+        rules: [
+          ...codex.rules,
+          ...successfulTurn()
+            .rules.filter((rule) => rule.method === "turn/start")
+            .map((rule) => ({ ...rule, repeat: true })),
+        ],
+      });
   yield* f.untilState("waiting");
-  const fs = yield* FileSystem.FileSystem;
   const dir = `${f.env.FOREMAN_HOME}/runs/unit`;
   const answer = (expectOpen?: true) =>
     f.request({
@@ -34,7 +42,8 @@ const fixture = Effect.fnUntraced(function* (script: Scenario = askOrchestrator(
     questions: Store.readQuestions(dir),
     events: Store.readEvents(dir, 0),
     record: Store.readRun(dir),
-    wire: fs.readFileString(`${f.root}/received.jsonl`),
+    wire: f.received,
+    bridge: f.mcpResults,
   });
   return {
     request: f.request,
@@ -57,7 +66,9 @@ it.live("expectOpen answers a pending question through its held RPC", () =>
       delivery: "response",
       text: "Use A",
     });
-    expect(snapshot.wire).toContain('"contentItems":[{"type":"inputText","text":"Use A"}]');
+    expect(snapshot.bridge).toMatchObject([
+      { label: "q", response: { result: { content: [{ type: "text", text: "Use A" }] } } },
+    ]);
   }).pipe(Effect.provide(platform)),
 );
 
@@ -183,6 +194,7 @@ it.live("acting refuses an answer already sent by the CLI", () =>
   }).pipe(Effect.provide(platform)),
 );
 
+// Codex only: agy never refuses a steer while its turn runs.
 it.live("concurrent deferred answers recheck resolution before starting a follow-up", () =>
   Effect.gen(function* () {
     const script = askOrchestrator();
@@ -214,8 +226,7 @@ it.live("concurrent deferred answers recheck resolution before starting a follow
     const first = yield* f.answer(true).pipe(Effect.result, Effect.forkChild);
     const second = yield* f.answer(true).pipe(Effect.result, Effect.forkChild);
     // Both answers have inspected the deferred question and attempted the refused steer.
-    while ((yield* f.snapshot).wire.split('"method":"turn/steer"').length < 3)
-      yield* Effect.yieldNow;
+    while ((yield* f.snapshot).wire.filter(isSteer).length < 2) yield* Effect.yieldNow;
     yield* f.request({ _tag: "Interrupt", name });
     const results = [yield* Fiber.join(first), yield* Fiber.join(second)];
     expect(results.map((result) => result._tag).sort()).toEqual(["Failure", "Success"]);

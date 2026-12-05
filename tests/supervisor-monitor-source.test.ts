@@ -4,25 +4,24 @@ import { TestClock } from "effect/testing";
 import { renderStatus } from "../src/core/runs/digest";
 import { QuestionId } from "../src/schemas/daemon";
 import {
-  askOrchestrator,
-  interruptedTurn,
-  successfulTurn,
-} from "./fixtures/fake-app-server/scenarios";
+  askEnd,
+  askStart,
+  held,
+  message,
+  prompt,
+  questionTurn,
+} from "./fixtures/fake-acp-agent/scenarios";
 import { runCli } from "./helpers/cli";
-import { eventsFixture, eventsPlatform as platform } from "./helpers/events";
+import { eventsFixture, eventsPlatform as platform, readTurn } from "./helpers/events";
 
+const QUESTION = "Use A or B?";
 const question = Schema.decodeUnknownSync(QuestionId)("q1");
+const asked = [...askStart("q", QUESTION), ...askEnd("q", QUESTION)];
 const fixture = Effect.fnUntraced(function* (hold = false) {
-  const script = askOrchestrator();
   const f = yield* eventsFixture({
-    rules: [
-      ...script.rules.map((rule) =>
-        hold && rule.method === "turn/start"
-          ? { ...rule, steps: rule.steps?.slice(0, -1) }
-          : { ...rule, ...(rule.method === "turn/steer" ? { repeat: true } : {}) },
-      ),
-      ...successfulTurn().rules.filter((rule) => rule.method === "turn/start"),
-    ],
+    rules: hold
+      ? [held(asked), { ...held([]), repeat: true }]
+      : [...questionTurn(QUESTION).rules, readTurn(true)],
   });
   yield* f.untilState("waiting");
   const resolutions = Effect.gen(function* () {
@@ -36,18 +35,8 @@ const fixture = Effect.fnUntraced(function* (hold = false) {
 });
 
 const queuedFixture = Effect.fnUntraced(function* () {
-  const work = askOrchestrator().rules.find((rule) => rule.method === "turn/start");
-  const done = successfulTurn().rules.find((rule) => rule.method === "turn/start");
-  const interrupted = interruptedTurn().rules.find((rule) => rule.method === "turn/start");
-  assert(work !== undefined && done !== undefined && interrupted !== undefined);
   const f = yield* eventsFixture({
-    rules: [
-      ...askOrchestrator().rules.filter((rule) => rule.method !== "turn/start"),
-      { ...work, steps: work.steps?.slice(0, -1) },
-      { ...done, steps: [{ awaitRequest: "turn/steer" }, ...(done.steps?.slice(-1) ?? [])] },
-      done,
-      { method: "turn/interrupt", respond: { result: {} }, steps: interrupted.steps?.slice(-1) },
-    ],
+    rules: [held(asked), held([]), prompt([message("Hand-off: deferred q1.")]), readTurn()],
   });
   yield* f.untilState("waiting");
   yield* f.request({ _tag: "Defer", name: f.name, question });
@@ -183,7 +172,18 @@ it.live.each([undefined, "monitor"] as const)(
   "interrupt source %s reaches events, status and wait",
   (source) =>
     Effect.gen(function* () {
-      const f = yield* eventsFixture(interruptedTurn());
+      const f = yield* eventsFixture({
+        rules: [
+          prompt(
+            [
+              ...askStart("q", QUESTION),
+              { awaitRequest: "session/cancel" },
+              ...askEnd("q", QUESTION, "failed"),
+            ],
+            "cancelled",
+          ),
+        ],
+      });
       yield* f.untilState("waiting");
       yield* f.request({ _tag: "Interrupt", name: f.name, ...(source ? { source } : {}) });
       yield* f.untilState("interrupted");

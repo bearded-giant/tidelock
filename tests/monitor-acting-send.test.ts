@@ -2,57 +2,23 @@ import { assert, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Schema } from "effect";
 import { openActing } from "../src/core/monitor/acting";
 import { RunName } from "../src/schemas/daemon";
-import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
-import { eventsFixture, eventsPlatform as platform } from "./helpers/events";
+import { held } from "./fixtures/fake-acp-agent/scenarios";
+import { eventsFixture, eventsPlatform as platform, readTurn } from "./helpers/events";
+
+const Sent = Schema.Struct({
+  method: Schema.optionalKey(Schema.String),
+  params: Schema.optionalKey(Schema.Unknown),
+});
 
 const fixture = Effect.fnUntraced(function* (running = false) {
   const f = yield* eventsFixture({
-    rules: [
-      ...successfulTurn().rules.map((rule) =>
-        rule.method === "turn/start"
-          ? {
-              ...rule,
-              repeat: true,
-              ...(running
-                ? {
-                    steps: [
-                      { awaitRequest: "turn/interrupt" },
-                      {
-                        notify: "turn/completed",
-                        params: {
-                          threadId: "{{thread}}",
-                          turn: { id: "{{turn}}", status: "interrupted", items: [], error: null },
-                        },
-                      },
-                    ],
-                  }
-                : {}),
-            }
-          : { ...rule, repeat: true },
-      ),
-      { method: "turn/steer", repeat: true, respond: { result: { turnId: "{{turn}}" } } },
-      { method: "turn/interrupt", repeat: true, respond: { result: {} } },
-    ],
+    rules: [running ? { ...held([]), repeat: true } : readTurn(true)],
   });
   yield* f.untilState(running ? "running" : "idle");
   const session = yield* openActing(f.env.FOREMAN_HOME);
   const fs = yield* FileSystem.FileSystem;
-  const wire = fs.readFileString(`${f.root}/received.jsonl`).pipe(
-    Effect.map((text) =>
-      text
-        .trim()
-        .split("\n")
-        .map((line) =>
-          Schema.decodeUnknownSync(
-            Schema.fromJsonString(
-              Schema.Struct({
-                method: Schema.optionalKey(Schema.String),
-                params: Schema.optionalKey(Schema.Unknown),
-              }),
-            ),
-          )(line),
-        ),
-    ),
+  const wire = f.received.pipe(
+    Effect.map((lines) => lines.map((line) => Schema.decodeUnknownSync(Sent)(line))),
   );
   return { ...f, session, fs, wire };
 });
@@ -63,13 +29,19 @@ it.live("steer sends UTF-8 text to the active turn and reports bytes", () =>
     expect(yield* f.session.send({ kind: "steer", name: f.name, text: "café 🐈" })).toBe(
       "steered unit · 10 bytes",
     );
-    expect((yield* f.wire).filter((entry) => entry.method === "turn/steer")).toEqual([
+    let prompts = (yield* f.wire).filter((entry) => entry.method === "session/prompt");
+    // A steer gets no reply until the turn ends, so foreman reports it before agy reads it.
+    while (prompts.length < 2)
+      prompts = (yield* f.wire).filter((entry) => entry.method === "session/prompt");
+    const { sessionId } = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(
+      prompts[0]?.params,
+    );
+    expect(prompts.slice(1)).toEqual([
       {
-        method: "turn/steer",
+        method: "session/prompt",
         params: {
-          threadId: expect.any(String),
-          expectedTurnId: expect.any(String),
-          input: [{ type: "text", text: "café 🐈" }],
+          sessionId,
+          prompt: [{ type: "text", text: "café 🐈" }],
         },
       },
     ]);
@@ -87,8 +59,8 @@ it.live("followup starts the next turn and reports success without an absent rep
     assert(status._tag === "Digests");
     expect(status.digests[0]?.turn).toBe(2);
     expect(
-      (yield* f.wire).filter((entry) => entry.method === "turn/start").at(-1)?.params,
-    ).toMatchObject({ input: [{ type: "text", text: "Continue with B" }] });
+      (yield* f.wire).filter((entry) => entry.method === "session/prompt").at(-1)?.params,
+    ).toMatchObject({ prompt: [{ type: "text", text: "Continue with B" }] });
   }).pipe(Effect.provide(platform)),
 );
 
@@ -129,6 +101,8 @@ it.live.each([false, true])(
         newWorktree: true,
         contract: "Read the repo.",
         write: false,
+        provider: "agy",
+        model: "gemini-4-neon",
         skipDepsCheck: false,
       });
       assert(started._tag === "Started" && started.worktree !== undefined);
