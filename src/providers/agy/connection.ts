@@ -79,14 +79,14 @@ const makeConnection = Effect.fnUntraced(function* (live: Live) {
     questions: Stream.fromQueue(live.questions),
     termination: live.channel.termination,
     open: (run, settings) => openSession(live, run, settings),
-    nameSession: () => Effect.succeed([]),
     resume: (run, session, settings) => resumeSession(live, run, session, settings),
     isLoaded: (session) => live.sessions.has(session),
     startTurn: (session, request) => startTurn(live, session, request),
     steer: (session, turn, input) => steerSession(live, locks, session, turn, input),
     interrupt: (session) => interruptSession(live, session),
     ask: (session, question) => askQuestion(live, session, question),
-    hookTrust: (_mainCheckout, worktree) => agyHookTrust(worktree).pipe(Effect.provide(context)),
+    hookTrust: (_mainCheckout, worktree) =>
+      agyHookTrust(worktree).pipe(Effect.asVoid, Effect.provide(context)),
   };
   return connection;
 });
@@ -146,7 +146,7 @@ const openSession = Effect.fnUntraced(function* (
     effort: settings.effort,
   });
   yield* configureSession(live, sessionId, settings);
-  return { session: sessionId, warnings: [] };
+  return { session: sessionId };
 });
 
 /** Reports the turn started and sends its prompt; the reader ends the turn on the reply. */

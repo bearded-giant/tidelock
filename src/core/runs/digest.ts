@@ -25,9 +25,6 @@ export function buildDigest(
   const elapsedUntil = activeStates.has(run.state) ? now : DateTime.toEpochMillis(endedAt);
   const handoffActive =
     run.restoreSandbox && run.turnKind === "handoff" && activeStates.has(run.state);
-  const warnings = run.warnings.filter(
-    (warning) => warning !== "Thread resumed: questions may not reach Claude in this turn.",
-  );
   const interruption =
     run.state === "interrupted"
       ? events.findLast(({ event }) => event._tag === "Interrupted")?.event
@@ -71,7 +68,7 @@ export function buildDigest(
     tokens: run.tokens,
     failure: run.failure === null ? null : { message: run.failure.message, hint: null },
     ...(interruption?._tag === "Interrupted" ? { interruptedBy: interruption.by } : {}),
-    warnings: [...new Set(warnings)],
+    warnings: [...new Set(run.warnings)],
   };
 }
 
@@ -113,7 +110,6 @@ function commandPreview(command: string): string {
 export const interruptions: Record<NonNullable<Digest["interruptedBy"]>, string> = {
   budget: "turn budget expired; foreman result shows the hand-off",
   orchestrator: "by the orchestrator",
-  "repo-hooks": "repo hooks did not run",
   monitor: "from foreman monitor",
 };
 

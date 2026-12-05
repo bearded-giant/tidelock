@@ -209,11 +209,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
         Effect.annotateLogs({ method: inbound.method }),
       );
     const provider = yield* connections.describe(connection.provider);
-    const facts = {
-      hookEvents: provider.capabilities.hookEvents,
-      displayName: provider.displayName,
-      hookBypassMessage: provider.hookBypassMessage,
-    };
+    const facts = { displayName: provider.displayName };
     yield* registry.enqueue(
       run,
       Effect.suspend(() =>

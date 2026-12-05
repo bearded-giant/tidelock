@@ -3,7 +3,7 @@ import { ProviderId } from "./provider";
 
 const Timestamp = Schema.DateTimeUtcFromString;
 
-export const InterruptedBy = Schema.Literals(["orchestrator", "budget", "repo-hooks", "monitor"]);
+export const InterruptedBy = Schema.Literals(["orchestrator", "budget", "monitor"]);
 export type InterruptedBy = typeof InterruptedBy.Type;
 
 /** Minutes covered by `RunView.pace`. */

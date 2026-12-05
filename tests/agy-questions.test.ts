@@ -297,7 +297,6 @@ const unusedConnection: ProviderConnection = {
   questions: Stream.empty,
   termination: Effect.never,
   open: () => Effect.die("unused"),
-  nameSession: () => Effect.die("unused"),
   resume: () => Effect.die("unused"),
   isLoaded: () => true,
   startTurn: () => Effect.die("unused"),
@@ -372,7 +371,7 @@ const supervisedRun = Effect.fnUntraced(function* () {
     turns,
     run,
     unusedConnection,
-    { hookEvents: false, displayName: "agy", hookBypassMessage: () => "unused" },
+    { displayName: "agy" },
     abandoned,
   );
   const journal = Store.readEvents(run.dir).pipe(

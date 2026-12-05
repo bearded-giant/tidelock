@@ -72,12 +72,7 @@ export function readNotification(
     return { inbound: inbound([{ _tag: "Unrecognized", turn, method: message.method }]), state };
   }
   if (!Schema.is(Acp.SessionUpdate)(message.params)) {
-    const issue: ProviderEvent = {
-      _tag: "DecodeIssue",
-      turn,
-      method: message.method,
-      issue: "invalid",
-    };
+    const issue: ProviderEvent = { _tag: "DecodeIssue", turn, method: message.method };
     return { inbound: inbound([issue]), state };
   }
   const applied = applyUpdate(message.params.update, turn, state);
@@ -114,7 +109,7 @@ const activity = (turn: TurnId): ProviderEvent => ({ _tag: "Activity", turn });
 function invalid(turn: TurnId, state: AgySessionState): Applied {
   return {
     state,
-    events: [{ _tag: "DecodeIssue", turn, method: Acp.Method.update, issue: "invalid" }],
+    events: [{ _tag: "DecodeIssue", turn, method: Acp.Method.update }],
   };
 }
 

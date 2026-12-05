@@ -168,7 +168,6 @@ it.effect("opens a session in the worktree with the model, effort and default mo
       const agy = yield* fakeAgy(writeTurn());
       const opened = yield* agy.connection.open("unit", settings(agy.worktree));
 
-      expect(opened.warnings).toEqual([]);
       expect(agy.connection.isLoaded(opened.session)).toBe(true);
       expect(agy.agentVersion).toBe("1.5.25");
       expect(yield* agy.received).toEqual([

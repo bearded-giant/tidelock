@@ -2,15 +2,15 @@
  * Applies one routed provider message to its run, under the run lock.
  *
  * In order: refresh the activity clock, append the raw message (if any) to the run's provider log,
- * enforce the repo hook rule on command starts, record decode warnings and unrecognized
- * messages, adopt the turn of a run in unknown state, drop events of a stale turn, arm the
+ * record decode warnings and unrecognized messages, adopt the turn of a run in unknown state,
+ * drop events of a stale turn, arm the
  * budget, journal the events, then update run state (including cancelling a question whose
  * call was abandoned). No wire decoding happens here.
  */
 import { Clock, Effect } from "effect";
 import { QUIET_AFTER_MS } from "../core/monitor/attention";
 import * as Store from "../core/runs/store";
-import type { Inbound, ProviderConnection, ProviderEvent, TurnId } from "../providers/contract";
+import type { Inbound, ProviderConnection, ProviderEvent } from "../providers/contract";
 import { activeStates, providerOf } from "../schemas/daemon";
 import { abandonQuestion } from "./abandoned-questions";
 import * as LiveState from "./live-state";
@@ -22,12 +22,8 @@ import type { Turns } from "./turns";
 
 /** What the supervisor knows about the provider that sent the message. */
 export interface ProviderFacts {
-  /** The provider reports project hook runs, so the repo hook rule can be enforced. */
-  readonly hookEvents: boolean;
   /** The provider's name in run warnings ("agy"). */
   readonly displayName: string;
-  /** The run failure when a command started before any project hook ran. */
-  readonly hookBypassMessage: (group: string, worktree: string) => string;
 }
 
 type EventOf<Tag extends ProviderEvent["_tag"]> = Extract<ProviderEvent, { _tag: Tag }>;
@@ -39,74 +35,28 @@ const refreshActivity = Effect.fnUntraced(function* (registry: Registry, run: Ru
   if (resumed) yield* registry.wake(run);
 });
 
-/** A run in unknown state that sees its first command start resumes on that turn. */
-const adoptStartedTurn = Effect.fnUntraced(function* (
-  registry: Registry,
-  turns: Turns,
-  run: Run,
-  connection: ProviderConnection,
-  turn: TurnId,
-) {
-  if (run.record.state !== "unknown" || run.record.activeTurnId) return;
-  yield* registry.save(run, { activeTurnId: turn });
-  yield* registry.state(run, "running");
-  yield* turns.armBudget(run, connection);
-});
-
-/** A command that starts before any project hook ran means the repo hooks were bypassed. */
-const enforceRepoHooks = Effect.fnUntraced(function* (
-  registry: Registry,
-  turns: Turns,
-  run: Run,
-  connection: ProviderConnection,
-  facts: ProviderFacts,
-) {
-  if (!run.hooksRequired || run.projectHook || !activeStates.has(run.record.state)) return;
-  yield* turns.interrupt(run, connection, "repo-hooks");
-  yield* registry.save(run, {
-    failure: {
-      message: facts.hookBypassMessage(run.record.group, run.record.worktree),
-    },
-  });
-  if (run.record.state === "waiting") yield* registry.state(run, "running");
-});
-
-const commandStarts = Effect.fnUntraced(function* (
-  registry: Registry,
-  turns: Turns,
-  run: Run,
-  connection: ProviderConnection,
-  facts: ProviderFacts,
-  started: EventOf<"ItemStarted">,
-) {
-  if (started.turn !== null)
-    yield* adoptStartedTurn(registry, turns, run, connection, started.turn);
-  if (started.kind === "command" && facts.hookEvents)
-    yield* enforceRepoHooks(registry, turns, run, connection, facts);
-});
-
 const recordDecodeIssue = Effect.fnUntraced(function* (
   registry: Registry,
   run: Run,
   facts: ProviderFacts,
   issue: EventOf<"DecodeIssue">,
 ) {
-  yield* Effect.logWarning(
-    issue.issue === "minimal" ? "supervisor.turn.minimal" : "supervisor.notification.invalid",
-  ).pipe(Effect.annotateLogs({ method: issue.method }));
-  const warning = `${facts.displayName} ${issue.method} notification ${issue.issue === "minimal" ? "used a partial reply" : "could not be decoded"}; run foreman doctor to check compatibility.`;
+  yield* Effect.logWarning("supervisor.notification.invalid").pipe(
+    Effect.annotateLogs({ method: issue.method }),
+  );
+  const warning = `${facts.displayName} ${issue.method} notification could not be decoded; run foreman doctor to check compatibility.`;
   if (!run.record.warnings.includes(warning))
     yield* registry.save(run, { warnings: [...run.record.warnings, warning] });
 });
 
-/** A run in unknown state adopts the turn of the first event that names one. */
+/** A run in unknown state adopts the turn of the message's first event. */
 const adoptTurn = Effect.fnUntraced(function* (
   registry: Registry,
   run: Run,
   events: readonly ProviderEvent[],
 ) {
   if (run.record.state !== "unknown") return;
-  const turn = events.find((event) => event.turn !== null)?.turn;
+  const turn = events[0]?.turn;
   if (!turn) return;
   yield* registry.save(run, { activeTurnId: turn });
   yield* registry.state(run, "running");
@@ -229,9 +179,6 @@ export const handleNotification = Effect.fn("supervisor.notification")(function*
   if (inbound.raw !== null)
     yield* Store.appendProviderMessage(run.dir, providerOf(run.record), inbound.raw);
   const { events } = inbound;
-  for (const event of events)
-    if (event._tag === "ItemStarted")
-      yield* commandStarts(registry, turns, run, connection, facts, event);
   for (const event of events)
     if (event._tag === "DecodeIssue") yield* recordDecodeIssue(registry, run, facts, event);
   const unrecognized = events.find((event) => event._tag === "Unrecognized");

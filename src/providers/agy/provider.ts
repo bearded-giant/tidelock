@@ -1,6 +1,6 @@
 /**
  * The agy `Provider`: `agy acp` (Agent Client Protocol over stdio) with foreman answering
- * agy's permission requests. Wiring only: names and capabilities, the filtered environment,
+ * agy's permission requests. Wiring only: names, the filtered environment,
  * the version warning from the last handshake, repo hook checks and how to connect.
  * docs/rfcs/0002-providers.md "The agy adapter" is the design.
  */
@@ -75,7 +75,6 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     ChildProcessSpawner.ChildProcessSpawner,
   )(yield* Effect.context<AgyRequirements>());
   const platform = yield* CurrentPlatform;
-  const path = yield* Path.Path;
   const environment = yield* Effect.cached(
     probeSsh(options.inheritedEnvironment).pipe(
       Effect.map((ssh) => agyEnvironment(options.inheritedEnvironment, ssh, platform)),
@@ -88,7 +87,6 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     id: "agy",
     displayName: "agy",
     binary: options.agyBin,
-    capabilities: { hookEvents: false, cancelsQuestionsBeforeInterrupt: true },
     environment,
     compatibilityWarning: Effect.sync(() => versionWarning(options.agyBin, agentVersion)),
     defaultModel: Effect.succeed(DEFAULT_MODEL),
@@ -110,8 +108,6 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
         model,
         effort,
       ).pipe(Effect.provide(context)),
-    hookBypassMessage: (group, worktree) =>
-      `agy reports no hook runs, so foreman can't confirm the hooks in ${path.join(group, ".agents", "hooks.json")} ran in ${worktree}.`,
     connect: (stderr) =>
       Effect.gen(function* () {
         const connected = yield* connectAgy({

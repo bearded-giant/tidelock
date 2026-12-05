@@ -2,17 +2,7 @@
  * Run turns: start preflight and registration, follow-ups, steering, interrupts and turn
  * budgets with their hand-off. Every provider call goes through the run's connection.
  */
-import {
-  Cause,
-  Clock,
-  DateTime,
-  Deferred,
-  Effect,
-  FileSystem,
-  Path,
-  PlatformError,
-  Queue,
-} from "effect";
+import { Cause, Clock, DateTime, Deferred, Effect, FileSystem, PlatformError, Queue } from "effect";
 import type { AppConfig } from "../config";
 import {
   type CreatedWorktree,
@@ -114,22 +104,17 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     return yield* Deferred.await(pending.done);
   });
   const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const interrupt = Effect.fnUntraced(function* (
     run: Run,
     connection: ProviderConnection,
-    by: "budget" | "repo-hooks" | "orchestrator" | "monitor",
+    by: "budget" | "orchestrator" | "monitor",
   ) {
     if (!run.record.threadId || !run.record.activeTurnId)
       return yield* new RunConflict({
         detail: `No turn is in progress for run ${run.record.name}; run foreman status ${run.record.name} before choosing the next action.`,
       });
-    // agy's held bridge call blocks its turn from ending, so its questions are cancelled first.
-    // A provider that drops them itself keeps them until the interrupt is confirmed, so a failed
-    // interrupt doesn't strand a turn that is still waiting for the answer.
-    const cancelFirst = (yield* connections.describe(providerOf(run.record))).capabilities
-      .cancelsQuestionsBeforeInterrupt;
-    if (cancelFirst) yield* registry.cancelQuestions(run);
+    // A held bridge call blocks agy's turn from ending, so its questions are cancelled first.
+    yield* registry.cancelQuestions(run);
     const interrupted = yield* connection
       .interrupt(run.record.threadId, run.record.activeTurnId)
       .pipe(Effect.result);
@@ -138,7 +123,6 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       yield* markUnconfirmed(run, by, interrupted.failure);
       return "unconfirmed" as const;
     }
-    if (!cancelFirst) yield* registry.cancelQuestions(run);
     yield* registry.event(run, { _tag: "Interrupted", by });
     return "confirmed" as const;
   });
@@ -174,7 +158,6 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     kind: TurnKind,
     budgetMs: number,
   ) {
-    run.projectHook = false;
     run.budgetExpired = false;
     run.budgetTurnId = null;
     run.turnSnapshot = yield* turnStartSnapshot(run.record, kind);
@@ -277,10 +260,9 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       // Inspected here first so an unreadable hooks file reports PermissionDenied; the
       // provider's trust check can only report untrusted hooks.
       yield* provider.hasRepoHooks(validated.mainCheckout, validated.worktree);
-      const trust = yield* connection.hookTrust(validated.mainCheckout, validated.worktree);
+      yield* connection.hookTrust(validated.mainCheckout, validated.worktree);
       return {
         validated,
-        hooksRequired: trust.required,
         model: body.model ?? (yield* provider.defaultModel),
         warnings: startWarnings(
           providerId,
@@ -290,7 +272,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         ),
       };
     });
-    const { validated, hooksRequired, model, warnings } = yield* Effect.raceFirst(
+    const { validated, model, warnings } = yield* Effect.raceFirst(
       prepare,
       Deferred.await(pending.cancel).pipe(Effect.as(undefined)),
     ).pipe(
@@ -361,20 +343,12 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     yield* Effect.gen(function* () {
       let turnRequested = false;
       const open = Effect.gen(function* () {
-        run.hooksRequired = hooksRequired;
         const connection = yield* connections.forRun(run);
         run.serverGeneration = connection.generation;
         run.retireServer = connections.retire(connection);
         const opened = yield* connection.open(run.record.name, sessionSettings(run.record));
         // Saved before anything else is sent, so the session's notifications route to the run.
-        yield* registry.save(run, {
-          threadId: opened.session,
-          warnings: [...run.record.warnings, ...opened.warnings],
-        });
-        const title = `${run.record.name} (${path.basename(run.record.group)})`;
-        const titleWarnings = yield* connection.nameSession(opened.session, title);
-        if (titleWarnings.length > 0)
-          yield* registry.save(run, { warnings: [...run.record.warnings, ...titleWarnings] });
+        yield* registry.save(run, { threadId: opened.session });
         turnRequested = true;
         yield* begin(
           run,
@@ -479,7 +453,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
   const checkFollowupEffort = Effect.fnUntraced(function* (run: Run, effort: string | undefined) {
     if (effort === undefined) return;
     const provider = yield* connections.describe(providerOf(run.record));
-    if (provider.checkEffort) yield* provider.checkEffort(run.record.model, effort);
+    yield* provider.checkEffort(run.record.model, effort);
   });
   const reserveFollowup = Effect.fnUntraced(function* (run: Run) {
     if (run.record.state === "waiting") {
@@ -523,8 +497,6 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       );
       yield* registry.event(run, { _tag: "Resumed", ...resumed });
     }
-    const provider = yield* connections.describe(providerOf(run.record));
-    run.hooksRequired = yield* provider.hasRepoHooks(run.record.group, run.record.worktree);
     if (body.effort !== undefined) yield* registry.save(run, { effort: body.effort });
     yield* begin(run, connection, body.message, "followup", body.budgetMs ?? 3_600_000);
   });
@@ -549,15 +521,12 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
   /** Steers the active turn; a refused steer becomes a public RunConflict. */
   const steer = (run: Run, message: string) =>
     steerOrRefuse(run, message).pipe(
-      Effect.catchTag("SteerRefused", (refused) =>
+      Effect.catchTag("SteerRefused", () =>
         Effect.gen(function* () {
           const provider = yield* connections.describe(providerOf(run.record));
-          // Only a known protocol diagnostic can cross the public error boundary.
-          const detail =
-            refused.reason === "activeTurnNotSteerable"
-              ? `activeTurnNotSteerable for run ${run.record.name}; wait for this turn, then send a followup.`
-              : `${provider.displayName} refused the steer for run ${run.record.name}; run foreman status ${run.record.name}, then wait for the active turn before sending a followup.`;
-          return yield* new RunConflict({ detail });
+          return yield* new RunConflict({
+            detail: `${provider.displayName} refused the steer for run ${run.record.name}; run foreman status ${run.record.name}, then wait for the active turn before sending a followup.`,
+          });
         }),
       ),
     );

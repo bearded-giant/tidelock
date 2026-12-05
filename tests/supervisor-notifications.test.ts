@@ -26,7 +26,6 @@ const unusedConnection: ProviderConnection = {
   questions: Stream.empty,
   termination: Effect.never,
   open: () => Effect.die("unused"),
-  nameSession: () => Effect.die("unused"),
   resume: () => Effect.die("unused"),
   isLoaded: () => true,
   startTurn: () => Effect.die("unused"),
@@ -49,7 +48,7 @@ const services = Layer.mergeAll(
   }),
 );
 
-const facts = { hookEvents: false, displayName: "agy", hookBypassMessage: () => "unused" };
+const facts = { displayName: "agy" };
 
 /**
  * An idle run, with the supervisor pieces that apply its messages. A run loaded as active
@@ -137,5 +136,27 @@ it.effect("a synthesized message with raw null journals its events without a raw
       { _tag: "TurnStarted", turn: 2, kind: "followup" },
     ]);
     expect(run.record.state).toBe("idle");
+  }).pipe(Effect.scoped, Effect.provide(services)),
+);
+
+it.effect("an undecodable update leaves one compatibility warning and journals nothing", () =>
+  Effect.gen(function* () {
+    const { run, apply, journaled } = yield* setup("agy");
+    const before = yield* journaled;
+    const raw = { jsonrpc: "2.0", method: "session/update", params: { sessionId: "thread-a" } };
+    const inbound: Inbound = {
+      session: "thread-a",
+      method: "session/update",
+      raw,
+      events: [{ _tag: "DecodeIssue", turn: "t1", method: "session/update" }],
+    };
+
+    yield* apply(inbound);
+    yield* apply(inbound);
+
+    expect(run.record.warnings).toEqual([
+      "agy session/update notification could not be decoded; run foreman doctor to check compatibility.",
+    ]);
+    expect(yield* journaled).toEqual(before);
   }).pipe(Effect.scoped, Effect.provide(services)),
 );

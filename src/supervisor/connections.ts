@@ -25,7 +25,6 @@ import type { AppConfig } from "../config";
 import { causeFields } from "../logging";
 import { makeAgyProvider } from "../providers/agy/provider";
 import {
-  type Capabilities,
   type Inbound,
   isProviderUnavailable,
   type Provider,
@@ -211,7 +210,6 @@ const makeSlot = Effect.fnUntraced(function* (
   });
 
   return {
-    capabilities: registration.provider.capabilities,
     get: lock.withPermits(1)(Effect.suspend(() => (current ? Effect.succeed(current) : start))),
     retire: (live: LiveConnection) =>
       ended(
@@ -264,8 +262,6 @@ export const makeConnections = Effect.fn("supervisor.connections")(function* (
     forRun: (run: { readonly record: RunRecord }) => get(providerOf(run.record)),
     retire: (live: LiveConnection) =>
       slot(live.provider).pipe(Effect.flatMap((found) => found.retire(live))),
-    capabilities: (provider: ProviderId): Effect.Effect<Capabilities> =>
-      slot(provider).pipe(Effect.map((found) => found.capabilities)),
     /** The provider's names, wording and checks, without starting it. */
     describe: providers.describe,
     /** The provider's public unavailable error with the given detail. */

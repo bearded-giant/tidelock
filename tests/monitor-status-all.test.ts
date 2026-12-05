@@ -7,7 +7,6 @@ describe("status --all", () => {
     ["monitor", "interrupted: from foreman monitor"],
     ["orchestrator", "interrupted: by the orchestrator"],
     ["budget", "interrupted: turn budget expired; foreman result shows the hand-off"],
-    ["repo-hooks", "interrupted: repo hooks did not run"],
   ] as const)("says who interrupted a run (%s)", (by, flag) => {
     const text = renderOverview(
       overview([run("halted", { state: "interrupted", interruptedBy: by })]),

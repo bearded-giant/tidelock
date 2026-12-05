@@ -75,23 +75,6 @@ function fullDigest(): Digest {
 }
 
 describe("digest data", () => {
-  it("removes the obsolete resume tool warning from saved runs", () => {
-    const digest = buildDigest(
-      {
-        ...run,
-        warnings: [
-          "Thread resumed: questions may not reach Claude in this turn.",
-          "Protocol mismatch.",
-        ],
-      },
-      [],
-      [],
-      "/runs/unit-a",
-      now,
-      null,
-    );
-    expect(digest.warnings).toEqual(["Protocol mismatch."]);
-  });
   it("gives an agy resume (sandbox default) no sandbox warning", () => {
     const resumed = Schema.decodeUnknownSync(RunEvent)({
       seq: 1,
@@ -154,7 +137,7 @@ describe("digest data", () => {
   );
 
   it("names the latest interruption cause only while the run is interrupted", () => {
-    const interrupted = (by: "budget" | "orchestrator" | "repo-hooks", index: number) =>
+    const interrupted = (by: "budget" | "orchestrator", index: number) =>
       event({ _tag: "Interrupted", by }, index);
     const budget = buildDigest(
       { ...run, state: "interrupted", turnKind: "handoff" },

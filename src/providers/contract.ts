@@ -3,7 +3,7 @@
  *
  * A provider turns its wire protocol into ProviderEvents and QuestionCalls, and accepts the
  * commands the supervisor issues for a run. The supervisor owns every run state machine
- * (states, budgets, questions, hand-offs, hook enforcement); a provider owns decoding, its own
+ * (states, budgets, questions, hand-offs); a provider owns decoding, its own
  * ids and its child process. docs/rfcs/0002-providers.md is the design.
  *
  * Types, internal tagged errors and one predicate only: nothing here performs I/O.
@@ -35,21 +35,6 @@ export type ProviderUnavailable = AgyUnavailable;
 /** Reports whether an error is the provider's public unavailable error. */
 export const isProviderUnavailable = (error: unknown): error is ProviderUnavailable =>
   error instanceof AgyUnavailable;
-
-/** Static facts about a provider that change what the supervisor and CLI offer. */
-export interface Capabilities {
-  /**
-   * The wire reports project hook runs (HookStarted). When false, the "command before any
-   * project hook" rule cannot run and is skipped.
-   */
-  readonly hookEvents: boolean;
-  /**
-   * Cancelling a held question must come before the interrupt, because the held call blocks
-   * the turn from ending (agy's bridge). When false the provider drops held calls itself, so
-   * a failed interrupt must leave them answerable.
-   */
-  readonly cancelsQuestionsBeforeInterrupt: boolean;
-}
 
 /** Settings a session runs with. Passed again on resume so nothing falls back to user config. */
 export interface SessionSettings {
@@ -89,12 +74,11 @@ export type ItemSummary =
   | { readonly kind: "other"; readonly id: string; readonly type: string };
 
 /**
- * What a provider reports. `turn` is the provider turn the event belongs to. null means the
- * wire did not name a turn, and the event applies to the run's active one: it is never stale.
- * An adapter that knows a message belongs to no turn (agy updates that arrive with no prompt
- * outstanding) emits an Inbound with no events instead, so only the raw log records it. The
- * supervisor drops events for a turn other than the run's active one, and adopts the turn of
- * the first event that names one while a run is `unknown`.
+ * What a provider reports. `turn` is the provider turn the event belongs to. An adapter that
+ * knows a message belongs to no turn (agy updates that arrive with no prompt outstanding)
+ * emits an Inbound with no events instead, so only the raw log records it. The supervisor
+ * drops events for a turn other than the run's active one, and adopts the turn of the first
+ * event while a run is `unknown`.
  */
 export type ProviderEvent =
   | { readonly _tag: "TurnStarted"; readonly turn: TurnId }
@@ -108,10 +92,8 @@ export type ProviderEvent =
     }
   | {
       readonly _tag: "ItemStarted";
-      /** null when only the item type decoded; the hook rule still applies to it. */
-      readonly turn: TurnId | null;
+      readonly turn: TurnId;
       readonly id: string;
-      /** From a minimal decode, so hook enforcement holds even if the full shape changed. */
       readonly kind: "command" | "fileChange" | "agentMessage" | "tool" | "other";
       /** The wire type for display (`commandExecution`, `execute`, ...). */
       readonly type: string;
@@ -133,18 +115,13 @@ export type ProviderEvent =
       readonly decision: "approved" | "rejected";
     }
   /** A delta or other message that only refreshes the activity clock. */
-  | { readonly _tag: "Activity"; readonly turn: TurnId | null }
-  /** A recognized message that decoded only partly (`minimal`) or not at all (`invalid`). */
-  | {
-      readonly _tag: "DecodeIssue";
-      readonly turn: TurnId | null;
-      readonly method: string;
-      readonly issue: "minimal" | "invalid";
-    }
+  | { readonly _tag: "Activity"; readonly turn: TurnId }
+  /** A recognized message that could not be decoded. */
+  | { readonly _tag: "DecodeIssue"; readonly turn: TurnId; readonly method: string }
   /** A routed message the adapter doesn't map; recorded as an `Other` event. */
-  | { readonly _tag: "Unrecognized"; readonly turn: TurnId | null; readonly method: string }
-  /** The question's transport closed before an answer (agy bridge only). */
-  | { readonly _tag: "QuestionAbandoned"; readonly turn: TurnId | null; readonly callId: string };
+  | { readonly _tag: "Unrecognized"; readonly turn: TurnId; readonly method: string }
+  /** The question's bridge closed before an answer. */
+  | { readonly _tag: "QuestionAbandoned"; readonly turn: TurnId; readonly callId: string };
 
 /** One wire message routed to a session, with the events decoded from it, in order. */
 export interface Inbound {
@@ -220,11 +197,9 @@ export interface QuestionCall {
   readonly cancel: Effect.Effect<void>;
 }
 
-/** What opening a session reports besides its id. */
+/** What opening a session reports. */
 export interface Opened {
   readonly session: SessionId;
-  /** Non-fatal problems to add to the run's warnings (a refused thread title, for example). */
-  readonly warnings: readonly string[];
 }
 
 /** What a resume reports, recorded as the run's `Resumed` event. */
@@ -232,11 +207,6 @@ export interface Resumed {
   /** The access label the provider reports (agy's mode). */
   readonly sandbox: string;
   readonly model: string;
-}
-
-/** Repo hook state for a start: whether hooks exist and must be enforced. */
-export interface HookTrust {
-  readonly required: boolean;
 }
 
 /**
@@ -260,12 +230,6 @@ export interface ProviderConnection {
     run: string,
     settings: SessionSettings,
   ) => Effect.Effect<Opened, ProviderUnavailable | RpcError | RpcRequestTimeout>;
-  /**
-   * Gives an opened session a display title, after the supervisor has saved the session id so
-   * no notification in between goes unrouted. Returns warnings for a refused title; never
-   * fails the run. Providers that title sessions themselves return no warnings.
-   */
-  readonly nameSession: (session: SessionId, title: string) => Effect.Effect<readonly string[]>;
   readonly resume: (
     run: string,
     session: SessionId,
@@ -304,10 +268,7 @@ export interface ProviderConnection {
   readonly hookTrust: (
     mainCheckout: string,
     worktree: string,
-  ) => Effect.Effect<
-    HookTrust,
-    ProviderUnavailable | RepoHooksUntrusted | RpcError | RpcRequestTimeout
-  >;
+  ) => Effect.Effect<void, ProviderUnavailable | RepoHooksUntrusted | RpcError | RpcRequestTimeout>;
 }
 
 /**
@@ -321,7 +282,6 @@ export interface ProviderDescriptor {
   readonly displayName: string;
   /** The configured executable, quoted in unavailable errors. */
   readonly binary: string;
-  readonly capabilities: Capabilities;
   /** The environment for the child and for setup commands, after filtering. */
   readonly environment: Effect.Effect<Record<string, string>>;
   /** A warning to add to new runs when the installed agent's protocol is unverified. */
@@ -331,7 +291,8 @@ export interface ProviderDescriptor {
   /** Builds this provider's public unavailable error (AgyUnavailable). */
   readonly unavailable: (detail: string) => ProviderUnavailable;
   /**
-   * Reports whether the repo has hooks this provider loads, so they must be enforced.
+   * Reports whether the repo has hooks this provider loads. A start checks this before the
+   * provider's trust check, so an unreadable hooks directory reports PermissionDenied.
    * @throws {PermissionDenied} When the hooks file's directory can't be inspected.
    * @throws {RepoHooksUntrusted} When inspecting the hooks file fails for another reason.
    */
@@ -339,15 +300,12 @@ export interface ProviderDescriptor {
     mainCheckout: string,
     worktree: string,
   ) => Effect.Effect<boolean, PermissionDenied | RepoHooksUntrusted>;
-  /** The run failure when a command started before any project hook ran. */
-  readonly hookBypassMessage: (group: string, worktree: string) => string;
   /**
    * Checks an effort a follow-up asks for against the model's catalog, before it is saved.
-   * Absent for providers that validate efforts themselves.
    * @throws {ModelUnresolved} When the model doesn't offer the effort; the message lists the valid ones.
    * @throws {AgyUnavailable} When the catalog can't be read.
    */
-  readonly checkEffort?: (
+  readonly checkEffort: (
     model: string,
     effort: string,
   ) => Effect.Effect<void, ModelUnresolved | ProviderUnavailable>;

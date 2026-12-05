@@ -60,8 +60,6 @@ export interface Run {
   stateSince: number;
   readonly questions: Map<QuestionId, QuestionCacheEntry>;
   lastHandoff: { text: string; at: number } | null;
-  projectHook: boolean;
-  hooksRequired: boolean;
   worktree: WorktreeFields | null;
   /**
    * The worktree's changed paths and their content signatures when the active turn began, kept
@@ -233,8 +231,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
         handoff === null
           ? null
           : handoffLine(handoff.text, DateTime.toEpochMillis(record.updatedAt)),
-      projectHook: false,
-      hooksRequired: false,
       worktree: null,
       turnSnapshot: null,
       budgetExpired: false,

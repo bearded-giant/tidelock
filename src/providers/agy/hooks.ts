@@ -5,7 +5,6 @@
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { PermissionDenied, RepoHooksUntrusted } from "../../errors";
-import type { HookTrust } from "../contract";
 
 /** The directories agy reads workspace hooks from, in its precedence order. */
 export const AGY_HOOK_DIRS = [".agents", ".agent", "_agents", "_agent"] as const;
@@ -97,7 +96,7 @@ export const agyHookTrust = Effect.fn("agy.agyHookTrust")(function* (worktree: s
     // The contract allows only RepoHooksUntrusted here; the detail already names the path.
     Effect.mapError((error) => new RepoHooksUntrusted({ detail: error.detail })),
   );
-  if (hooksPath === null) return { required: false } satisfies HookTrust;
+  if (hooksPath === null) return { required: false };
   yield* checkHooksFileDecodes(hooksPath);
-  return { required: true } satisfies HookTrust;
+  return { required: true };
 });
