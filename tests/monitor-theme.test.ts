@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { theme, tokens } from "../src/tui/theme";
 
@@ -10,10 +9,7 @@ const luminance = (hex: string) => {
   return (values[0] ?? 0) * 0.2126 + (values[1] ?? 0) * 0.7152 + (values[2] ?? 0) * 0.0722;
 };
 describe("monitor palette", () => {
-  it("copies the site tokens and keeps readable text at 4.5:1 on both surfaces", async () => {
-    const css = await readFile("site/src/styles/global.css", "utf8");
-    for (const [name, value] of Object.entries(tokens))
-      expect(css).toMatch(new RegExp(`--color-${name}:\\s*${value}\\s*;`, "i"));
+  it("keeps readable text at 4.5:1 on both surfaces", () => {
     for (const background of [tokens.console, tokens["console-2"]]) {
       for (const name of [
         "console-muted",

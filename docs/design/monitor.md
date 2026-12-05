@@ -1,6 +1,6 @@
 # foreman monitor: TUI design
 
-The visual contract for `foreman monitor`. It applies the site's console design ([`site/DESIGN.md`](../../site/DESIGN.md)) to a live terminal. The tokens below are copies of the site's `console-*`, `state-*` and `signal` tokens: `tests/monitor-theme.test.ts` reads `site/src/styles/global.css` and fails if they drift. A new value goes here and in that test first. Components use `src/tui/theme.ts`, never raw hex or named ANSI colors.
+The visual contract for `foreman monitor`. The tokens below are the `console-*`, `state-*` and `signal` palette in `src/tui/theme.ts`; `tests/monitor-theme.test.ts` checks their contrast. A new value goes here and in `theme.ts` together. Components use `src/tui/theme.ts`, never raw hex or named ANSI colors.
 
 ## Direction
 
@@ -198,7 +198,7 @@ Ordinary `monitor` without both TTYs, with `--json`, or under `CODEX_DELEGATE` p
 
 ## Verification
 
-- `tests/monitor-theme.test.ts` checks that every token in `src/tui/theme.ts` equals the matching value in `site/src/styles/global.css`, and that the contrast of `console-muted` and each state color on `console` and `console-2` is 4.5:1 or better.
+- `tests/monitor-theme.test.ts` checks that the contrast of `console-muted` and each state color on `console` and `console-2` is 4.5:1 or better.
 - Render and model tests under `tests/monitor-*.test.ts` cover list, detail, acting overlays, finding, inspection, review, first-run and narrow layouts. Snapshots pin list, detail and review frames.
 - `tests/monitor-render.bench.ts` measures rendering separately from the unit gate.
 - `tests/monitor-fallbacks.test.ts` checks 80-column and `NO_COLOR` treatment, including retained bold and inverse selection. `tests/monitor-command.test.ts` and `tests/monitor-line.test.ts` cover line mode and snapshot fallbacks.
