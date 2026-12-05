@@ -48,7 +48,7 @@ Choose exactly one worktree mode:
 | Flag | What it does |
 | --- | --- |
 | `--new-worktree` | Creates `.claude/worktrees/<name>` on branch `foreman/<name>` from your current `HEAD`, or from `--from <ref>`. foreman removes it on archive when it's clean. |
-| `--worktree <path>` | Uses a linked worktree you prepared inside the main checkout. foreman never removes it or its branch. |
+| `--worktree <path>` | Uses a linked worktree you prepared inside the main checkout, or beside it when the main entry is a bare repository. foreman never removes it or its branch. |
 
 Other start flags:
 

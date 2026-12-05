@@ -136,23 +136,26 @@ export const createWorktree = Effect.fn("worktrees.create")(function* (
     source.code === 0 && source.stdout.trim().startsWith("refs/heads/")
       ? source.stdout.trim()
       : baseCommit;
-  // Check a child path because directory-only ignore patterns need the trailing slash.
-  const ignored = yield* gitResult(main, [
-    "check-ignore",
-    "-q",
-    ".claude/worktrees/.foreman-probe",
-  ]);
-  if (ignored.code !== 0 && ignored.code !== 1)
-    return yield* gitError(
-      main,
-      ["check-ignore", "-q", ".claude/worktrees/.foreman-probe"],
-      ignored,
-    );
-  if (ignored.code === 1) {
-    const exclude = yield* git(main, ["rev-parse", "--git-path", "info/exclude"]);
-    const file = path.resolve(main, exclude);
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    yield* fs.writeFileString(file, "\n.claude/worktrees/\n", { flag: "a" });
+  // A bare main has no work tree, so there is nothing to ignore the managed worktrees in.
+  if ((yield* git(main, ["rev-parse", "--is-bare-repository"])) !== "true") {
+    // Check a child path because directory-only ignore patterns need the trailing slash.
+    const ignored = yield* gitResult(main, [
+      "check-ignore",
+      "-q",
+      ".claude/worktrees/.foreman-probe",
+    ]);
+    if (ignored.code !== 0 && ignored.code !== 1)
+      return yield* gitError(
+        main,
+        ["check-ignore", "-q", ".claude/worktrees/.foreman-probe"],
+        ignored,
+      );
+    if (ignored.code === 1) {
+      const exclude = yield* git(main, ["rev-parse", "--git-path", "info/exclude"]);
+      const file = path.resolve(main, exclude);
+      yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+      yield* fs.writeFileString(file, "\n.claude/worktrees/\n", { flag: "a" });
+    }
   }
   yield* fs.makeDirectory(path.dirname(worktree), { recursive: true });
   const managed = { branch, baseCommit, fromRef };

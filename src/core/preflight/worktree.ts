@@ -68,7 +68,12 @@ export const validateWorktree = Effect.fn("preflight.validateWorktree")(function
   if (main === null) return yield* invalid(2, worktree, "could not find main checkout");
   if (main === worktree) return yield* invalid(2, worktree, "is the main checkout");
   const relative = path.relative(main, worktree);
-  if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`))
+  // A bare main has no checkout to nest in, so its linked worktrees sit beside it.
+  const bare = (yield* git(main, 3, ["rev-parse", "--is-bare-repository"])).trim() === "true";
+  if (
+    !bare &&
+    (path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`))
+  )
     return yield* invalid(3, worktree, `must lie inside main checkout (${main})`);
   if (!skipDepsCheck) {
     const installed = yield* Effect.gen(function* () {

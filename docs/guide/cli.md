@@ -41,7 +41,7 @@ foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [fla
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--new-worktree` | | Create `.claude/worktrees/<name>` on `foreman/<name>` at `HEAD` or `--from` |
-| `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout; never removed by foreman |
+| `--worktree <path>` | | Use a prepared linked worktree at its git root, inside the main checkout (or beside a bare one); never removed by foreman |
 | `--from <ref>` | `HEAD` | Base for the new worktree; requires `--new-worktree` |
 | `--setup <cmd>` | | Shell command (`/bin/sh`, or cmd.exe on Windows) run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
 | `--contract <file>` | | The task contract |

@@ -143,3 +143,25 @@ it.live.skipIf(process.platform === "win32")(
       expect((yield* f.git(["rev-parse", "refs/heads/foreman/unit"])).stdout.trim()).toBe(next);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live("creates and removes a managed worktree from a sibling of a bare repository", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture();
+    const bare = join(f.root, "base/.bare");
+    yield* f.git(["clone", "-q", "--bare", f.repo, bare], f.root);
+    const session = join(f.root, "base/session");
+    yield* f.git(["worktree", "add", "-qb", "session", session], bare);
+    const created = yield* createWorktree(session, name);
+    expect(created.main).toBe(bare);
+    expect(created.worktree).toBe(join(bare, ".claude/worktrees/unit"));
+    expect(
+      (yield* f.git(["symbolic-ref", "--short", "HEAD"], created.worktree)).stdout.trim(),
+    ).toBe("foreman/unit");
+    const exclude = join(bare, "info/exclude");
+    if (yield* f.fs.exists(exclude))
+      expect(yield* f.fs.readFileString(exclude)).not.toContain(".claude/worktrees/");
+    yield* removeCreatedWorktree(created);
+    expect(yield* f.fs.exists(created.worktree)).toBe(false);
+    expect((yield* f.git(["branch", "--list", "foreman/unit"], bare)).stdout).toBe("");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

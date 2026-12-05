@@ -127,6 +127,21 @@ it.effect("refuses the main checkout under rule 2 and a sibling linked worktree 
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("accepts a sibling linked worktree when the main entry is a bare repository", () =>
+  Effect.gen(function* () {
+    const { path, root, main, git } = yield* setup();
+    const bare = path.join(root, "base", ".bare");
+    execFileSync("git", ["clone", "-q", "--bare", main, bare]);
+    const sibling = path.join(root, "base", "feature");
+    execFileSync("git", ["-C", bare, "worktree", "add", "-qb", "feature", sibling]);
+    expect(yield* validateWorktree(sibling)).toEqual({
+      worktree: sibling,
+      mainCheckout: bare,
+      baseCommit: git("rev-parse", "HEAD"),
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect(
   "rule 4 requires installed dependencies, accepts PnP or node_modules, and can be skipped",
   () =>
