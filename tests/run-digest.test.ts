@@ -114,6 +114,23 @@ describe("digest data", () => {
     },
   );
 
+  it("gives an agy resume (sandbox default) no sandbox warning", () => {
+    const resumed = Schema.decodeUnknownSync(RunEvent)({
+      seq: 1,
+      at: "2026-11-05T19:00:00Z",
+      event: { _tag: "Resumed", sandbox: "default", model: run.model },
+    });
+    const digest = buildDigest(
+      { ...run, provider: "agy" },
+      [resumed],
+      [],
+      "/runs/unit-a",
+      now,
+      null,
+    );
+    expect(digest.warnings).toEqual([]);
+  });
+
   it.each(["starting", "running", "waiting", "unknown", "interrupted", "idle"] as const)(
     "shows the current sandbox for a hand-off in state %s",
     (state) => {

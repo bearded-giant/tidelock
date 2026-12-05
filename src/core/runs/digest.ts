@@ -43,8 +43,9 @@ export function buildDigest(
   const handoffActive =
     run.restoreSandbox && run.turnKind === "handoff" && activeStates.has(run.state);
   const expectedSandbox = run.sandbox === "read-only" ? "readOnly" : "dangerFullAccess";
+  // only Codex resumes carry a sandbox policy to compare; agy always reports "default"
   const resumeWarnings = events.flatMap(({ event }) =>
-    event._tag === "Resumed" && event.sandbox !== expectedSandbox
+    event._tag === "Resumed" && providerOf(run) === "codex" && event.sandbox !== expectedSandbox
       ? [`resumed with sandbox ${event.sandbox}, run expects ${expectedSandbox}`]
       : [],
   );
