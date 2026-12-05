@@ -86,8 +86,7 @@ const makeConnection = Effect.fnUntraced(function* (live: Live) {
     steer: (session, turn, input) => steerSession(live, locks, session, turn, input),
     interrupt: (session) => interruptSession(live, session),
     ask: (session, question) => askQuestion(live, session, question),
-    hookTrust: (mainCheckout, worktree) =>
-      agyHookTrust(mainCheckout, worktree).pipe(Effect.provide(context)),
+    hookTrust: (_mainCheckout, worktree) => agyHookTrust(worktree).pipe(Effect.provide(context)),
   };
   return connection;
 });

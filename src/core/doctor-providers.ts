@@ -195,7 +195,7 @@ const probeHookTrust = Effect.fnUntraced(function* (cwd: string) {
   return yield* Effect.gen(function* () {
     const mainCheckout = yield* discoverMainCheckout(cwd);
     if (mainCheckout === null) return hookCheck("not applicable", null);
-    yield* agyHookTrust(mainCheckout, yield* worktreeRoot(cwd));
+    yield* agyHookTrust(yield* worktreeRoot(cwd));
     return hookCheck("accepted", null);
   }).pipe(
     Effect.timeout(AGY_PROBE_TIMEOUT),

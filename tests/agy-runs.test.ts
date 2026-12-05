@@ -227,21 +227,6 @@ it.live(
 );
 
 it.live(
-  "an agy start is refused in a repo whose hooks exist only for Codex",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* agyFixture(writeTurn(), { codexHooks: true });
-      const error = yield* f.start(true).pipe(Effect.flip);
-      expect(error).toMatchObject({
-        _tag: "RepoHooksUntrusted",
-        detail: expect.stringContaining(".codex/hooks.json"),
-      });
-      expect(methodsOf(yield* f.received)).not.toContain("session/prompt");
-    }).pipe(Effect.provide(platform)),
-  30_000,
-);
-
-it.live(
   "an agy start is refused when agy speaks another ACP protocol",
   () =>
     Effect.gen(function* () {

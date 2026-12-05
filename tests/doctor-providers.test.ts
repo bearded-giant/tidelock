@@ -162,20 +162,10 @@ describe("doctor: agy", () => {
     }),
   );
 
-  it.live("shows the Codex-only hooks refusal for the current repo", () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.promise(() => agyFixture());
-      const repo = yield* repoWithHooks(fixture.root, [".codex/hooks.json"]);
-      const result = yield* doctorWith(fixture.env, repo);
-      expect(result.agy.hookTrust).toBe("refused");
-      expect(result.agy.findings).toEqual([expect.stringContaining(".agents/hooks.json")]);
-    }),
-  );
-
   it.live("accepts hooks when doctor runs from a subdirectory of the repo", () =>
     Effect.gen(function* () {
       const fixture = yield* Effect.promise(() => agyFixture());
-      const repo = yield* repoWithHooks(fixture.root, [".codex/hooks.json", ".agents/hooks.json"]);
+      const repo = yield* repoWithHooks(fixture.root, [".agents/hooks.json"]);
       const subdirectory = join(repo, "packages", "app");
       yield* Effect.promise(() => mkdir(subdirectory, { recursive: true }));
       const result = yield* doctorWith(fixture.env, subdirectory);
@@ -187,7 +177,7 @@ describe("doctor: agy", () => {
   it.live("uses the inherited Git directory when resolving the worktree for agy hooks", () =>
     Effect.gen(function* () {
       const fixture = yield* Effect.promise(() => agyFixture());
-      const repo = yield* repoWithHooks(fixture.root, [".codex/hooks.json", ".agents/hooks.json"]);
+      const repo = yield* repoWithHooks(fixture.root, [".agents/hooks.json"]);
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           vi.stubEnv("GIT_DIR", join(repo, ".git"));

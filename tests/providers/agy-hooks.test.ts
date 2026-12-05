@@ -14,25 +14,17 @@ const VALID_HOOKS = JSON.stringify({
   off: { enabled: false, PreInvocation: [{ command: "./remind.sh" }] },
 });
 
-/** A main checkout and a worktree in a temp directory; `files` are relative to each root. */
-const repoWith = Effect.fnUntraced(function* (files: {
-  main?: Record<string, string>;
-  work?: Record<string, string>;
-}) {
+/** A worktree in a temp directory; `files` are relative to its root. */
+const repoWith = Effect.fnUntraced(function* (files: { work?: Record<string, string> }) {
   const fs = yield* FileSystem.FileSystem;
-  const root = yield* fs.makeTempDirectoryScoped();
-  const write = Effect.fnUntraced(function* (base: string, entries: Record<string, string>) {
-    for (const [name, text] of Object.entries(entries)) {
-      const file = join(base, name);
-      yield* fs.makeDirectory(dirname(file), { recursive: true });
-      yield* fs.writeFileString(file, text);
-    }
-  });
-  yield* write(join(root, "main"), files.main ?? {});
-  yield* write(join(root, "work"), files.work ?? {});
-  yield* fs.makeDirectory(join(root, "main"), { recursive: true });
-  yield* fs.makeDirectory(join(root, "work"), { recursive: true });
-  return { fs, main: join(root, "main"), work: join(root, "work") };
+  const work = join(yield* fs.makeTempDirectoryScoped(), "work");
+  for (const [name, text] of Object.entries(files.work ?? {})) {
+    const file = join(work, name);
+    yield* fs.makeDirectory(dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, text);
+  }
+  yield* fs.makeDirectory(work, { recursive: true });
+  return { fs, work };
 });
 
 const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Scope.Scope>) =>
@@ -95,17 +87,14 @@ it.effect.skipIf(process.getuid?.() === 0)(
 it.effect("treats a hook directory that is a regular file as no hooks there", () =>
   run(
     Effect.gen(function* () {
-      const { main, work } = yield* repoWith({
+      const { work } = yield* repoWith({
         work: { ".agents": "not a directory", "_agents/hooks.json": "{}" },
       });
       expect(yield* findAgyHooks(work)).toBe(join(work, "_agents/hooks.json"));
-      const { main: bareMain, work: bareWork } = yield* repoWith({
-        main: { ".codex": "not a directory" },
-        work: { ".agents": "not a directory" },
-      });
+      const { work: bareWork } = yield* repoWith({ work: { ".agents": "not a directory" } });
       expect(yield* findAgyHooks(bareWork)).toBeNull();
-      expect(yield* agyHookTrust(bareMain, bareWork)).toEqual({ required: false });
-      expect(yield* agyHookTrust(main, work)).toEqual({ required: true });
+      expect(yield* agyHookTrust(bareWork)).toEqual({ required: false });
+      expect(yield* agyHookTrust(work)).toEqual({ required: true });
     }),
   ),
 );
@@ -113,20 +102,8 @@ it.effect("treats a hook directory that is a regular file as no hooks there", ()
 it.effect("requires hooks when a valid file exists, in either entry shape", () =>
   run(
     Effect.gen(function* () {
-      const { main, work } = yield* repoWith({ work: { ".agents/hooks.json": VALID_HOOKS } });
-      expect(yield* agyHookTrust(main, work)).toEqual({ required: true });
-    }),
-  ),
-);
-
-it.effect("accepts agy hooks that sit beside Codex hooks", () =>
-  run(
-    Effect.gen(function* () {
-      const { main, work } = yield* repoWith({
-        main: { ".codex/hooks.json": "{}" },
-        work: { ".agents/hooks.json": VALID_HOOKS },
-      });
-      expect(yield* agyHookTrust(main, work)).toEqual({ required: true });
+      const { work } = yield* repoWith({ work: { ".agents/hooks.json": VALID_HOOKS } });
+      expect(yield* agyHookTrust(work)).toEqual({ required: true });
     }),
   ),
 );
@@ -143,8 +120,8 @@ it.effect.each([
 ])("refuses a hooks file with $name", ({ text }) =>
   run(
     Effect.gen(function* () {
-      const { main, work } = yield* repoWith({ work: { ".agents/hooks.json": text } });
-      const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
+      const { work } = yield* repoWith({ work: { ".agents/hooks.json": text } });
+      const error = yield* agyHookTrust(work).pipe(Effect.flip);
       expect(error).toBeInstanceOf(RepoHooksUntrusted);
       expect(error.detail).toContain(`agy can't load ${join(work, ".agents", "hooks.json")}:`);
       expect(error.detail).toContain("Fix the file, then run foreman doctor.");
@@ -155,26 +132,12 @@ it.effect.each([
 it.effect("refuses a dangling hooks symlink because agy would fail to load it", () =>
   run(
     Effect.gen(function* () {
-      const { fs, main, work } = yield* repoWith({});
+      const { fs, work } = yield* repoWith({});
       yield* fs.makeDirectory(join(work, ".agents"));
       yield* fs.symlink("/nonexistent/hooks.json", join(work, ".agents/hooks.json"));
-      const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
+      const error = yield* agyHookTrust(work).pipe(Effect.flip);
       expect(error).toBeInstanceOf(RepoHooksUntrusted);
       expect(error.detail).toContain("it can't be read");
-    }),
-  ),
-);
-
-it.effect("refuses a repo guarded only by Codex hooks, naming both paths", () =>
-  run(
-    Effect.gen(function* () {
-      const { main, work } = yield* repoWith({ main: { ".codex/hooks.json": "{}" } });
-      const error = yield* agyHookTrust(main, work).pipe(Effect.flip);
-      expect(error).toEqual(
-        new RepoHooksUntrusted({
-          detail: `${main} has Codex hooks (.codex/hooks.json) but no agy hooks (.agents/hooks.json) in ${work}; agy runs would skip the repo's guards. Add and commit .agents/hooks.json, then run foreman doctor.`,
-        }),
-      );
     }),
   ),
 );
@@ -182,8 +145,8 @@ it.effect("refuses a repo guarded only by Codex hooks, naming both paths", () =>
 it.effect("does not require hooks in a repo with none", () =>
   run(
     Effect.gen(function* () {
-      const { main, work } = yield* repoWith({});
-      expect(yield* agyHookTrust(main, work)).toEqual({ required: false });
+      const { work } = yield* repoWith({});
+      expect(yield* agyHookTrust(work)).toEqual({ required: false });
     }),
   ),
 );

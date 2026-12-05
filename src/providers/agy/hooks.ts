@@ -1,7 +1,7 @@
 /**
  * agy's repo hooks: where a worktree's `hooks.json` lives and whether a start can trust it.
  * agy loads workspace hooks with no trust step and reports no hook runs over ACP, so foreman
- * checks the file decodes and refuses repos whose guards exist only for Codex.
+ * checks the file decodes.
  */
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { PermissionDenied, RepoHooksUntrusted } from "../../errors";
@@ -11,7 +11,6 @@ import type { HookTrust } from "../contract";
 export const AGY_HOOK_DIRS = [".agents", ".agent", "_agents", "_agent"] as const;
 
 const HOOKS_FILE = "hooks.json";
-const CODEX_HOOKS_FILE = ".codex/hooks.json";
 
 const Handler = Schema.Struct({
   type: Schema.optionalKey(Schema.Literal("command")),
@@ -88,39 +87,17 @@ const checkHooksFileDecodes = Effect.fnUntraced(function* (hooksPath: string) {
   );
 });
 
-const hasCodexHooks = Effect.fnUntraced(function* (mainCheckout: string) {
-  const codexHooks = (yield* Path.Path).join(mainCheckout, CODEX_HOOKS_FILE);
-  return yield* pathExists(codexHooks).pipe(
-    Effect.mapError(
-      (error) =>
-        new RepoHooksUntrusted({
-          detail: `Could not inspect ${codexHooks} (${error.message}). Check its permissions, then run foreman doctor.`,
-        }),
-    ),
-  );
-});
-
 /**
  * Checks the worktree's agy hooks before a start.
- * @throws {RepoHooksUntrusted} When the hooks file doesn't decode, or the main checkout has
- * `.codex/hooks.json` but the worktree has no agy hooks.
+ * @throws {RepoHooksUntrusted} When the hooks file doesn't decode.
  * A permission problem while looking is reported as RepoHooksUntrusted naming the path.
  */
-export const agyHookTrust = Effect.fn("agy.agyHookTrust")(function* (
-  mainCheckout: string,
-  worktree: string,
-) {
+export const agyHookTrust = Effect.fn("agy.agyHookTrust")(function* (worktree: string) {
   const hooksPath = yield* findAgyHooks(worktree).pipe(
     // The contract allows only RepoHooksUntrusted here; the detail already names the path.
     Effect.mapError((error) => new RepoHooksUntrusted({ detail: error.detail })),
   );
-  if (hooksPath !== null) {
-    yield* checkHooksFileDecodes(hooksPath);
-    return { required: true } satisfies HookTrust;
-  }
-  if (yield* hasCodexHooks(mainCheckout))
-    return yield* new RepoHooksUntrusted({
-      detail: `${mainCheckout} has Codex hooks (${CODEX_HOOKS_FILE}) but no agy hooks (.agents/hooks.json) in ${worktree}; agy runs would skip the repo's guards. Add and commit .agents/hooks.json, then run foreman doctor.`,
-    });
-  return { required: false } satisfies HookTrust;
+  if (hooksPath === null) return { required: false } satisfies HookTrust;
+  yield* checkHooksFileDecodes(hooksPath);
+  return { required: true } satisfies HookTrust;
 });

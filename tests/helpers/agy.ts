@@ -52,8 +52,6 @@ export interface AgyStartOptions {
 export interface AgyFixtureOptions {
   /** The ACP protocol version the fake agent answers initialize with (default 1). */
   readonly protocol?: number;
-  /** Commit `.codex/hooks.json` (and no agy hooks) to the repo before adding the worktree. */
-  readonly codexHooks?: boolean;
 }
 
 /**
@@ -76,12 +74,7 @@ export const agyFixture = Effect.fnUntraced(function* (
   });
   const commit = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit"];
   yield* git("init", "-q");
-  if (options.codexHooks) {
-    yield* fs.makeDirectory(join(repo, ".codex"));
-    yield* fs.writeFileString(join(repo, ".codex/hooks.json"), '{"hooks":{}}\n');
-    yield* git("add", ".codex/hooks.json");
-    yield* git(...commit, "-qm", "codex hooks");
-  } else yield* git(...commit, "--allow-empty", "-qm", "initial");
+  yield* git(...commit, "--allow-empty", "-qm", "initial");
   yield* git("worktree", "add", "-qb", "unit", worktree);
   const scenarioFile = join(root, "scenario.json");
   const writeScenario = (next: AcpScenario) =>
