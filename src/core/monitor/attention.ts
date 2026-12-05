@@ -3,7 +3,6 @@ import {
   activeStates,
   type QuestionId,
   type QuestionLine,
-  type RunEventBody,
   type RunState,
 } from "../../schemas/daemon";
 import { age, duration, oneLine } from "./format";
@@ -92,28 +91,6 @@ const SHELL_WRAPPER = /^\/bin\/(?:ba|z)?sh -l?c (["'])([\s\S]*)\1$/;
 /** Codex runs commands as `/bin/zsh -lc '<command>'`; show the command itself. */
 export function shellCommand(command: string): string {
   return SHELL_WRAPPER.exec(command.trim())?.[2] ?? command;
-}
-
-export interface TurnAttention {
-  retrying: { at: number; message: string } | null;
-  hooksBlocked: number;
-}
-
-export function updateTurnAttention(cache: TurnAttention, event: RunEventBody, at: number) {
-  if (event._tag === "TurnStarted") {
-    cache.retrying = null;
-    cache.hooksBlocked = 0;
-  } else if (event._tag === "Retrying") cache.retrying = { at, message: event.message };
-  else if (event._tag === "HookBlocked") cache.hooksBlocked += 1;
-  else if (
-    event._tag === "TurnCompleted" ||
-    event._tag === "Interrupted" ||
-    (event._tag === "StateChanged" && !activeStates.has(event.to)) ||
-    event._tag === "AgentMessage" ||
-    event._tag === "Command" ||
-    event._tag === "FileChange"
-  )
-    cache.retrying = null;
 }
 
 export const questionTime = (entry: QuestionCacheEntry, timeoutMs: number) =>

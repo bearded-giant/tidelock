@@ -10,6 +10,7 @@ import {
   type PaneId,
   type State,
 } from "../src/core/monitor/model-types";
+import type { QuestionId } from "../src/schemas/daemon";
 import { Screen } from "../src/tui/screen";
 import { theme } from "../src/tui/theme";
 import { at, defaults, detail, detailLive, live, messageEvents, now, run } from "./helpers/monitor";
@@ -42,7 +43,7 @@ describe("monitor detail model", () => {
   it.each(["running", "starting", "waiting"] as const)(
     "keeps saved %s work static only when no daemon supervises it",
     (runState) => {
-      const data = detail(run("fix-hooks", { state: runState, subagents: detail().run.subagents }));
+      const data = detail(run("fix-hooks", { state: runState }));
       for (const reason of ["no-daemon", "outdated"] as const) {
         const current = reduce(start(), {
           type: "detail-feed",
@@ -63,11 +64,6 @@ describe("monitor detail model", () => {
           stale: reason === "no-daemon",
           tone: reason === "no-daemon" ? "muted" : stateTone(runState),
         });
-        const agents = pane(current, "subagents")?.lines ?? [];
-        expect(agents.some((line) => line.kind === "working")).toBe(reason === "outdated");
-        expect(view(key(key(key(current, "tab"), "tab"), "tab")).animating).toBe(
-          reason === "outdated",
-        );
       }
     },
   );
@@ -253,40 +249,6 @@ describe("monitor detail model", () => {
       expect(view(start(width, 20)).footer.compact).toBe(true);
     },
   );
-  it("reduces narrow subagents to a count and stops animating when only idle data is visible", () => {
-    const data = detail(run("idle", { state: "idle", subagents: detail().run.subagents }));
-    const state = reduce(
-      initialState({
-        group: "/repo",
-        defaults,
-        version: "dev",
-        now,
-        columns: 70,
-        rows: 40,
-        name: data.run.name,
-      }),
-      { type: "detail-feed", name: data.run.name, value: detailLive(data) },
-    );
-    expect(pane(state, "subagents")?.lines.map((line) => line.text)).toEqual(["2 subagents"]);
-    expect(view(state).animating).toBe(false);
-  });
-  it("ticks a visible working subagent and stops when the feed covers the stack", () => {
-    const data = detail(run("idle", { state: "idle", subagents: detail().run.subagents }));
-    const state = reduce(
-      initialState({
-        group: "/repo",
-        defaults,
-        version: "dev",
-        now,
-        columns: 100,
-        rows: 40,
-        name: data.run.name,
-      }),
-      { type: "detail-feed", name: data.run.name, value: detailLive(data) },
-    );
-    expect(view(state).animating).toBe(true);
-    expect(view(focusFeed(state)).animating).toBe(false);
-  });
   it("preserves a paused feed anchor when a multi-line event falls out of the buffer", () => {
     const data = detail();
     let state = reduce(start(), {
@@ -296,7 +258,12 @@ describe("monitor detail model", () => {
         {
           seq: 41,
           at: data.record.updatedAt,
-          event: { _tag: "HookBlocked", event: "pre-commit", feedback: "Fix lint." },
+          event: {
+            _tag: "QuestionAsked",
+            id: "q9" as QuestionId,
+            kind: "question",
+            question: "Fix lint?",
+          },
         },
         ...messageEvents(EVENT_BUFFER_LIMIT - 1, 42),
       ]),

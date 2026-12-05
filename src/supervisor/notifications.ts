@@ -183,10 +183,6 @@ function updateLiveState(run: Run, event: ProviderEvent, now: number): boolean {
       return LiveState.closeItem(run, event);
     case "AgentMessage":
       return LiveState.noteCommentary(run, event, now);
-    case "SubAgent":
-      return LiveState.foldSubAgent(run, event, now);
-    case "HookStarted":
-      return LiveState.noteHook(run, event);
     default:
       return false;
   }

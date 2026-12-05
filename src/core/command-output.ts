@@ -66,21 +66,16 @@ function eventSummary(event: RunEventBody): string {
       return event.paths.join(", ");
     case "AgentMessage":
       return event.text;
-    case "HookBlocked":
-      return `${event.event}: ${event.feedback}`;
     case "QuestionAsked":
       return `${event.id} (${event.kind}): ${event.question}`;
     case "QuestionResolved":
       return `${event.id} ${event.resolution}`;
     case "Steered":
-    case "Retrying":
       return event.message;
     case "Interrupted":
       return event.by;
     case "TokenUsage":
       return `${event.totals.input} in, ${event.totals.cachedInput} cached, ${event.totals.output} out, ${event.totals.reasoningOutput} reasoning`;
-    case "McpStartupFailed":
-      return `${event.server}${event.error === null ? "" : `: ${event.error}`}`;
     case "StateChanged":
       return `${event.from} -> ${event.to}`;
     case "Permission":

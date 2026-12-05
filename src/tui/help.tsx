@@ -25,7 +25,6 @@ export function Help({ model, colors }: { model: ViewModel; colors: Theme }) {
     ...keys,
     ...legendLines(),
     "◐ starting / unknown   ■ interrupted   ◌ lost",
-    "⠿ working subagent   · idle subagent",
     "━━━─── budget: time used of the turn's limit, not progress",
     "foreman status --all for scripts and agents",
   ];

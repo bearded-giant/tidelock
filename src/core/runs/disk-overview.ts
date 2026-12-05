@@ -87,12 +87,9 @@ export const diskRunView = Effect.fn("runs.diskRunView")(function* (
       }),
     unansweredCount: [...questions.values()].filter((entry) => entry.deferred).length,
     failure: digest.failure,
-    retrying: null,
-    hooksBlocked: 0,
     outsideMayChange: null,
     quiet: false,
     lastActivityAt: null,
-    subagents: [],
     warnings: record.warnings,
     commands: {
       total: commands.length,

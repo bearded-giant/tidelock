@@ -20,12 +20,11 @@ function glyph(kind: string, now: number) {
   if (kind === "running") return spinner[Math.floor(now / 100) % 8] ?? "⣾";
   if (kind === "starting" || kind === "probing") return "◐◓◑◒"[Math.floor(now / 150) % 4] ?? "◐";
   if (kind === "waiting") return Math.floor(now / 800) % 2 === 0 ? "■" : "□";
-  if (kind === "working") return Math.floor(now / 400) % 2 === 0 ? "⠿" : "⠶";
   if (kind === "idle") return "✓";
   if (kind === "failed") return "×";
   if (kind === "unknown") return "◐";
   if (kind === "lost") return "◌";
-  return kind === "subagent-idle" ? "·" : "■";
+  return "■";
 }
 /** Renders a state glyph using the shared animation clock. */
 export function Glyph({

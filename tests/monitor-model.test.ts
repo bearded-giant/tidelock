@@ -5,7 +5,7 @@ import { OLDER_IDLE_MS } from "../src/core/monitor/list-groups";
 import { initialState, reduce, view } from "../src/core/monitor/model";
 import { Screen } from "../src/tui/screen";
 import { theme } from "../src/tui/theme";
-import { at, defaults, live, mixedRuns, now, overview, run, subagents } from "./helpers/monitor";
+import { at, defaults, live, mixedRuns, now, overview, run } from "./helpers/monitor";
 
 const state = (runs = mixedRuns(), columns = 140, rows = 40) =>
   reduce(initialState({ group: "/repo", defaults, version: "0.1.3", now, columns, rows }), {
@@ -34,7 +34,6 @@ describe("monitor list model", () => {
           quiet: true,
           activity: null,
           questions: mixedRuns()[0]?.questions ?? [],
-          subagents: mixedRuns()[0]?.subagents ?? [],
         }),
       );
       const model = view(
@@ -56,24 +55,19 @@ describe("monitor list model", () => {
           expect(row.tone).toBe("muted");
           expect(row.budget).toBeNull();
           expect(row.flags.some((flag) => flag.text.startsWith("quiet"))).toBe(false);
-          expect(row.subagents.some((agent) => agent.working)).toBe(false);
         } else expect(row.budget).not.toBeNull();
       }
       expect(model.header.daemon).toContain(reason === "outdated" ? "outdated" : "no daemon");
     },
   );
-  it("returns to the attention notes with Home after navigating a tall first run", () => {
+  it("returns to the attention notes with Home after navigating a long list", () => {
     const questions = mixedRuns()[0]?.questions ?? [];
     const current = state(
       [
-        run("first", {
-          state: "waiting",
-          lastActivityAt: at(),
-          questions,
-          subagents: subagents(10),
-        }),
+        run("first", { state: "waiting", lastActivityAt: at(), questions }),
         run("second", { questions }),
         run("third", { questions }),
+        ...Array.from({ length: 10 }, (_, index) => run(`later-${index}`)),
       ],
       100,
       24,
@@ -134,19 +128,11 @@ describe("monitor list model", () => {
     current = reduce(current, { type: "key", key: "!" });
     expect(plain(frame(current))).toMatchSnapshot();
   });
-  it("reports pending, deferred, quiet, retries, hooks, scope and settings flags", () => {
+  it("reports pending, deferred, quiet, scope and settings flags", () => {
     const model = view(state());
     expect(
       model.groups[0]?.rows.find((row) => row.name === "parser")?.flags.map((flag) => flag.text),
-    ).toEqual([
-      "2 deferred",
-      "quiet 6m",
-      "retrying (usage limit)",
-      "3 hooks blocked",
-      "2 outside scope",
-      "effort medium",
-      "read-only",
-    ]);
+    ).toEqual(["2 deferred", "quiet 6m", "2 outside scope", "effort medium", "read-only"]);
     expect(model.notes[0]?.command).toBe("foreman answer fix-hooks q2 --file <path>");
     expect(model.notes[1]?.command).toBe("other repo: its own session supervises it");
   });
@@ -173,7 +159,7 @@ describe("monitor list model", () => {
     expect(model.footer.compact).toBe(true);
   });
   it("stops animation on an idle screen and Enter opens the selected run", () => {
-    const idle = state([run("idle", { state: "idle", subagents: [] })]);
+    const idle = state([run("idle", { state: "idle" })]);
     expect(view(idle).animating).toBe(false);
     expect(view(reduce(idle, { type: "key", key: "enter" })).detail?.name).toBe("idle");
     expect(view(state()).animating).toBe(true);
@@ -228,35 +214,14 @@ describe("monitor list model", () => {
   it("reduces narrow flags to the most urgent one", () => {
     expect(
       view(state(undefined, 70)).groups[0]?.rows.find((row) => row.name === "parser")?.flags,
-    ).toEqual([{ text: "3 hooks", tone: "failed" }]);
+    ).toEqual([{ text: "2 deferred", tone: "interrupted" }]);
   });
-  it("treats settings, repository names and subagent metadata as terminal text", () => {
-    const entry = run("metadata", {
-      model: "model\u001b[2J",
-      repo: "/repo\u001b[2J",
-      subagents: [
-        {
-          threadId: "child",
-          path: "/root/child\u001b[2J",
-          model: "model\u001b[2J",
-          effort: "high\u001b[2J",
-          state: "idle",
-          startedAt: at(),
-          lastInteractionAt: at(),
-          interactions: 1,
-        },
-      ],
-    });
+  it("treats settings and repository names as terminal text", () => {
+    const entry = run("metadata", { model: "model\u001b[2J", repo: "/repo\u001b[2J" });
     const model = view(state([entry]));
     const group = model.groups[0];
     const row = group?.rows[0];
-    for (const text of [
-      group?.title,
-      row?.flags[0]?.text,
-      row?.subagents[0]?.path,
-      row?.subagents[0]?.text,
-    ])
-      expect(text).not.toContain("\u001b");
+    for (const text of [group?.title, row?.flags[0]?.text]) expect(text).not.toContain("\u001b");
   });
   it("keeps long state ages inside the five-column duration field", () => {
     expect(

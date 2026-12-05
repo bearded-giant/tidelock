@@ -140,7 +140,7 @@ describe("monitor filter", () => {
       run("failed", { state: "failed" }),
       run("budget", { turnStartedAt: at(-3240000) }),
       run("quiet", { quiet: true, activity: null }),
-      run("flags", { hooksBlocked: 1, unansweredCount: 2 }),
+      run("flags", { unansweredCount: 2 }),
     ];
     const state = key(filter(start(entries), "repo:repo"), "!");
     expect(state.filter.text).toBe("repo:repo needs:me");

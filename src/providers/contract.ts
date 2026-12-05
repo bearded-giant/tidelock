@@ -88,16 +88,6 @@ export type ItemSummary =
   | { readonly kind: "tool"; readonly id: string; readonly name: string }
   | { readonly kind: "other"; readonly id: string; readonly type: string };
 
-/** A subagent's activity as a provider reports it; folded into Run.subagents on completion. */
-export interface SubAgentActivity {
-  readonly kind: string;
-  readonly threadId: string;
-  readonly path: string;
-  readonly model: string | null;
-  readonly effort: string | null;
-  readonly startedAtMs: number | null;
-}
-
 /**
  * What a provider reports. `turn` is the provider turn the event belongs to. null means the
  * wire did not name a turn, and the event applies to the run's active one: it is never stale.
@@ -134,22 +124,7 @@ export type ProviderEvent =
       readonly text: string;
       readonly phase: "commentary" | "final_answer" | null;
     }
-  | { readonly _tag: "SubAgent"; readonly turn: TurnId; readonly activity: SubAgentActivity }
-  | { readonly _tag: "HookStarted"; readonly turn: TurnId | null; readonly project: boolean }
-  | {
-      readonly _tag: "HookBlocked";
-      readonly turn: TurnId | null;
-      readonly event: string;
-      readonly feedback: string;
-    }
   | { readonly _tag: "TokenUsage"; readonly turn: TurnId; readonly totals: TokenTotals }
-  | { readonly _tag: "Retrying"; readonly turn: TurnId; readonly message: string }
-  | {
-      readonly _tag: "McpStartupFailed";
-      readonly turn: null;
-      readonly server: string;
-      readonly error: string | null;
-    }
   | {
       readonly _tag: "Permission";
       readonly turn: TurnId;

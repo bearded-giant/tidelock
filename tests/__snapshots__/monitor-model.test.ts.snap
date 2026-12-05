@@ -16,14 +16,14 @@ exports[`monitor list model > collapses older idle runs, expands on Enter, and f
    RUN                  MODEL · EFFORT  STATUS         TASK                      PACE         PROGRESS       BUDGET             FLAGS
  ■ fix-hooks            sol · high      WAITING    12m Fix hooks                 ·                           ━━────────  12/60m q2 pending …
     … bun run check · 20s
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ⣾ parser               sol · med       running    12m Fix hooks                 ·                           ━━────────  12/60m 2 deferred …
     “Checking the parser boundaries”                                                                                                        
 ── other ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 waiting ──
    RUN                  MODEL · EFFORT  STATUS         TASK                      PACE         PROGRESS       BUDGET             FLAGS
  ■ other                sol · high      WAITING    12m Fix hooks                 ·                           ━━────────  12/60m q2 pending …
     … bun run check · 20s
+
+
 
 
 

@@ -4,6 +4,7 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Clock, DateTime, Effect, FileSystem, Path, PlatformError, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
+import { readHistoryEvents } from "../src/core/runs/history-events";
 import * as Store from "../src/core/runs/store";
 import {
   QuestionId,
@@ -218,6 +219,47 @@ it.effect("reports an on-disk prefix gap and propagates corrupt event lines", ()
     yield* fs.writeFileString(file, "bad\n", { flag: "a" });
     expect((yield* Effect.flip(Store.readEvents(dir)))._tag).toBe("SchemaError");
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "reads stored lines of retired event kinds as Other and still refuses unknown kinds",
+  () =>
+    Effect.gen(function* () {
+      const { fs, path, dir } = yield* setup();
+      const file = path.join(dir, "events.jsonl");
+      const retired = [
+        { _tag: "HookBlocked", event: "PreToolUse", feedback: "denied" },
+        { _tag: "Retrying", message: "reconnecting" },
+        { _tag: "McpStartupFailed", server: "docs", error: null },
+        { _tag: "Interrupted", by: "repo-hooks" },
+      ];
+      yield* fs.writeFileString(
+        file,
+        retired
+          .map((event, index) =>
+            JSON.stringify({
+              seq: index + 1,
+              at: "2026-01-01T00:00:00.000Z",
+              event,
+              formatVersion: 2,
+            }),
+          )
+          .join("\n")
+          .concat("\n"),
+      );
+      const expected = ["HookBlocked", "Retrying", "McpStartupFailed", "Interrupted"].map(
+        (method) => ({ _tag: "Other", method }),
+      );
+      expect((yield* Store.readEvents(dir)).events.map((entry) => entry.event)).toEqual(expected);
+      expect((yield* readHistoryEvents(dir)).events.map((entry) => entry.event)).toEqual(expected);
+      expect((yield* Store.appendEvent(dir, { _tag: "Other", method: "probe" })).seq).toBe(5);
+      yield* fs.writeFileString(
+        file,
+        `${JSON.stringify({ seq: 6, at: "2026-01-01T00:00:00.000Z", event: { _tag: "Future" }, formatVersion: 2 })}\n`,
+        { flag: "a" },
+      );
+      expect((yield* Effect.flip(Store.readEvents(dir)))._tag).toBe("SchemaError");
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("allocates sequences from only the final record, including a large UTF-8 record", () =>

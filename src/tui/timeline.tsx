@@ -2,7 +2,7 @@ import type { TimelineView } from "../core/monitor/model-types";
 import { InspectFrame, InspectRow } from "./inspect-frame";
 import type { Theme } from "./theme";
 
-/** Draws the run's timeline cells, optional subagents, ticks and legend. */
+/** Draws the run's timeline cells, ticks and legend. */
 export function Timeline({
   timeline,
   width,
@@ -12,9 +12,8 @@ export function Timeline({
   width: number;
   colors: Theme;
 }) {
-  const tracks = [timeline.cells, ...(timeline.subagentCells ? [timeline.subagentCells] : [])];
   const lines = [
-    ...tracks.map((cells) => cells.map((cell) => colors.paint(cell.glyph, cell.tone)).join("")),
+    timeline.cells.map((cell) => colors.paint(cell.glyph, cell.tone)).join(""),
     colors.paint(timeline.ticks, "muted"),
     colors.paint(timeline.legend, "muted"),
   ];

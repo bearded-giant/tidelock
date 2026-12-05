@@ -11,9 +11,7 @@ import {
   type QuestionCacheEntry,
   quiet,
   shellCommand,
-  type TurnAttention,
   updateQuestion,
-  updateTurnAttention,
 } from "../src/core/monitor/attention";
 import { renderOverview } from "../src/core/monitor/status-all";
 import * as Store from "../src/core/runs/store";
@@ -151,43 +149,6 @@ describe("monitor attention", () => {
     expect(shellCommand("/bin/zsh -lc 'bun run typecheck'")).toBe("bun run typecheck");
     expect(shellCommand(`/bin/bash -lc "rg -n 'x' src"`)).toBe("rg -n 'x' src");
     expect(shellCommand("bun run lint")).toBe("bun run lint");
-    const cache: TurnAttention = { retrying: null, hooksBlocked: 0 };
-    updateTurnAttention(cache, { _tag: "Retrying", message: "try again" }, 10);
-    updateTurnAttention(cache, { _tag: "Retrying", message: "usage limit" }, 20);
-    updateTurnAttention(cache, { _tag: "HookBlocked", event: "PreToolUse", feedback: "scope" }, 20);
-    expect(cache).toEqual({ retrying: { message: "usage limit", at: 20 }, hooksBlocked: 1 });
-    updateTurnAttention(cache, { _tag: "TurnStarted", turn: 2, kind: "followup" }, 30);
-    expect(cache).toEqual({ retrying: null, hooksBlocked: 0 });
-    const clearsRetry: D.RunEventBody[] = [
-      ...["completed", "failed", "interrupted"].map((status) => ({
-        _tag: "TurnCompleted" as const,
-        turn: 2,
-        status,
-        failure: null,
-      })),
-      { _tag: "Interrupted", by: "orchestrator" },
-      { _tag: "StateChanged", from: "running", to: "lost" },
-      { _tag: "AgentMessage", text: "Back to work", phase: "commentary" },
-      {
-        _tag: "Command",
-        command: "bun run lint",
-        status: "inProgress",
-        exitCode: null,
-        outputTail: "",
-      },
-      { _tag: "FileChange", paths: ["src/cli.ts"] },
-    ];
-    for (const event of clearsRetry) {
-      updateTurnAttention(cache, { _tag: "Retrying", message: "try again" }, 40);
-      updateTurnAttention(
-        cache,
-        { _tag: "HookBlocked", event: "PreToolUse", feedback: "scope" },
-        40,
-      );
-      const hooks = cache.hooksBlocked;
-      updateTurnAttention(cache, event, 50);
-      expect(cache, event._tag).toEqual({ retrying: null, hooksBlocked: hooks });
-    }
   });
 });
 
@@ -331,73 +292,63 @@ describe("overview projection", () => {
       const { registry, run } = yield* fixture();
       yield* registry.question(run, { ...asked, question: "Choose token=PRIVATE_VALUE" });
       yield* registry.handoff(run, "Finished token=PRIVATE_VALUE\nDetails");
-      yield* registry.event(run, { _tag: "Retrying", message: "Retry token=PRIVATE_VALUE" });
       const view = projectRun(run, "repo", 2000);
       const stored = yield* Store.readHandoff(run.dir, 1);
       expect(view.activity?.text).toBe(stored.handoff?.text.split("\n")[0]);
       expect(view.questions[0]?.text).toBe(
         Store.pendingQuestions(yield* Store.readQuestions(run.dir))[0]?.question,
       );
-      expect(view.retrying?.message).toBe("Retry token=[redacted]");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect(
-    "projects question and handoff writes, state ages and turn attention, including reload",
-    () =>
-      Effect.gen(function* () {
-        const { registry, run, home } = yield* fixture();
-        yield* registry.question(run, asked);
-        yield* registry.handoff(run, "Finished.\nDetails");
-        yield* registry.event(run, { _tag: "Retrying", message: "Retry later" });
-        yield* registry.event(run, { _tag: "HookBlocked", event: "PreToolUse", feedback: "scope" });
-        let view = projectRun(run, "repo", 2000);
-        expect(view).toMatchObject({
-          stateSince: at,
-          title: "Test task",
-          questions: [
-            { id: q1, text: "Which path?", askedAt: at, defersAt: DateTime.makeUnsafe(2000) },
-          ],
-          unansweredCount: 0,
-          hooksBlocked: 1,
-          retrying: { message: "Retry later" },
-          activity: { kind: "outcome", text: "Finished." },
-        });
-        yield* registry.question(run, { _tag: "Deferred", id: q1, by: "orchestrator", at });
-        const reloaded = yield* makeRegistry(home);
-        const loaded = yield* reloaded.lookup(run.record.name);
-        expect(projectRun(loaded, "repo", 2000)).toMatchObject({
-          questions: [],
-          unansweredCount: 1,
-          activity: { kind: "outcome", text: "Finished." },
-        });
-        yield* registry.question(run, {
-          _tag: "Resolved",
-          id: q1,
-          resolution: "late",
-          text: "A",
-          at,
-        });
-        yield* TestClock.setTime(3000);
-        yield* registry.state(run, "running");
-        yield* registry.save(run, {
-          tokens: { input: 100, cachedInput: 50, output: 20, reasoningOutput: 10 },
-        });
-        yield* registry.event(run, { _tag: "TurnStarted", turn: 2, kind: "followup" });
-        view = projectRun(run, "repo", 3000);
-        expect(view).toMatchObject({
-          stateSince: DateTime.makeUnsafe(3000),
-          tokensTotal: 120,
-          questions: [],
-          unansweredCount: 0,
-          retrying: null,
-          hooksBlocked: 0,
-        });
-        const result = yield* overview(registry, metadata, { _tag: "Overview" });
-        const wire = Schema.encodeSync(Overview)(result);
-        expect(wire.runs[0]?.stateSince).toBe("1970-01-01T00:00:03.000Z");
-        expect(Schema.encodeSync(Overview)(Schema.decodeUnknownSync(Overview)(wire))).toEqual(wire);
-      }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect("projects question and handoff writes and state ages, including reload", () =>
+    Effect.gen(function* () {
+      const { registry, run, home } = yield* fixture();
+      yield* registry.question(run, asked);
+      yield* registry.handoff(run, "Finished.\nDetails");
+      let view = projectRun(run, "repo", 2000);
+      expect(view).toMatchObject({
+        stateSince: at,
+        title: "Test task",
+        questions: [
+          { id: q1, text: "Which path?", askedAt: at, defersAt: DateTime.makeUnsafe(2000) },
+        ],
+        unansweredCount: 0,
+        activity: { kind: "outcome", text: "Finished." },
+      });
+      yield* registry.question(run, { _tag: "Deferred", id: q1, by: "orchestrator", at });
+      const reloaded = yield* makeRegistry(home);
+      const loaded = yield* reloaded.lookup(run.record.name);
+      expect(projectRun(loaded, "repo", 2000)).toMatchObject({
+        questions: [],
+        unansweredCount: 1,
+        activity: { kind: "outcome", text: "Finished." },
+      });
+      yield* registry.question(run, {
+        _tag: "Resolved",
+        id: q1,
+        resolution: "late",
+        text: "A",
+        at,
+      });
+      yield* TestClock.setTime(3000);
+      yield* registry.state(run, "running");
+      yield* registry.save(run, {
+        tokens: { input: 100, cachedInput: 50, output: 20, reasoningOutput: 10 },
+      });
+      yield* registry.event(run, { _tag: "TurnStarted", turn: 2, kind: "followup" });
+      view = projectRun(run, "repo", 3000);
+      expect(view).toMatchObject({
+        stateSince: DateTime.makeUnsafe(3000),
+        tokensTotal: 120,
+        questions: [],
+        unansweredCount: 0,
+      });
+      const result = yield* overview(registry, metadata, { _tag: "Overview" });
+      const wire = Schema.encodeSync(Overview)(result);
+      expect(wire.runs[0]?.stateSince).toBe("1970-01-01T00:00:03.000Z");
+      expect(Schema.encodeSync(Overview)(Schema.decodeUnknownSync(Overview)(wire))).toEqual(wire);
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(
@@ -476,67 +427,51 @@ describe("overview projection", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect(
-    "renders local attention hints, foreign ownership, budgets, quiet runs and child ages",
-    () =>
-      Effect.gen(function* () {
-        const { run } = yield* fixture();
-        const local = {
-          ...projectRun(run, "repo", 600000),
-          state: "running" as const,
-          stateSince: DateTime.makeUnsafe(0),
-          quiet: true,
-          outsideMayChange: 2,
-          lastActivityAt: at,
-          questions: [
-            {
-              id: q1,
-              kind: "blocked" as const,
-              text: "Which path?",
-              askedAt: at,
-              defersAt: DateTime.makeUnsafe(900000),
-            },
-          ],
-          subagents: [
-            {
-              threadId: "child",
-              path: "/root/tests",
-              model: null,
-              effort: null,
-              state: "working" as const,
-              startedAt: at,
-              lastInteractionAt: at,
-              interactions: 1,
-            },
-          ],
-        };
-        const foreign = {
-          ...local,
-          name: Schema.decodeUnknownSync(D.RunName)("foreign"),
-          group: "/foreign",
-          repo: "foreign",
-        };
-        const text = renderOverview(
-          { _tag: "Overview", version: 1, daemon: metadata, runs: [foreign, local] },
-          "/repo",
-          "FOREMAN_HOME=/home /bin/foreman",
-          600000,
-        );
-        expect(text).toBe(
-          [
-            "2 runs: 2 running",
-            "",
-            "repo (/repo)",
-            "run-0  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",
-            "  /root/tests  working · 9m59s ago",
-            '  next: FOREMAN_HOME=/home /bin/foreman answer run-0 q1 "<answer>"',
-            "  next: FOREMAN_HOME=/home /bin/foreman events run-0",
-            "",
-            "foreign (/foreign) · other repo: its own session supervises it",
-            "foreign  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",
-            "  /root/tests  working · 9m59s ago",
-          ].join("\n"),
-        );
-      }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect("renders local attention hints, foreign ownership, budgets and quiet runs", () =>
+    Effect.gen(function* () {
+      const { run } = yield* fixture();
+      const local = {
+        ...projectRun(run, "repo", 600000),
+        state: "running" as const,
+        stateSince: DateTime.makeUnsafe(0),
+        quiet: true,
+        outsideMayChange: 2,
+        lastActivityAt: at,
+        questions: [
+          {
+            id: q1,
+            kind: "blocked" as const,
+            text: "Which path?",
+            askedAt: at,
+            defersAt: DateTime.makeUnsafe(900000),
+          },
+        ],
+      };
+      const foreign = {
+        ...local,
+        name: Schema.decodeUnknownSync(D.RunName)("foreign"),
+        group: "/foreign",
+        repo: "foreign",
+      };
+      const text = renderOverview(
+        { _tag: "Overview", version: 1, daemon: metadata, runs: [foreign, local] },
+        "/repo",
+        "FOREMAN_HOME=/home /bin/foreman",
+        600000,
+      );
+      expect(text).toBe(
+        [
+          "2 runs: 2 running",
+          "",
+          "repo (/repo)",
+          "run-0  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",
+          '  next: FOREMAN_HOME=/home /bin/foreman answer run-0 q1 "<answer>"',
+          "  next: FOREMAN_HOME=/home /bin/foreman events run-0",
+          "",
+          "foreign (/foreign) · other repo: its own session supervises it",
+          "foreign  running 10m00s  turn 1 (start)  model high read-only  budget 9m59s/1m00s  q1 (blocked) pending 9m59s, auto-defer in 5m00s: Which path?  2 outside scope  quiet 9m59s",
+        ].join("\n"),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

@@ -12,7 +12,6 @@ export const DETAIL_PANES = [
   "task",
   "digest",
   "questions",
-  "subagents",
   "handoff",
   "commands",
   "files",
@@ -26,7 +25,6 @@ export type FeedFilter = "all" | "commands" | "files" | "messages" | "questions"
 export type TimelineView = {
   readonly label: string;
   readonly cells: readonly { readonly glyph: string; readonly tone: Tone }[];
-  readonly subagentCells: readonly { readonly glyph: string; readonly tone: Tone }[] | null;
   readonly ticks: string;
   readonly legend: string;
 };
@@ -77,7 +75,6 @@ export type DetailLine = {
   readonly selected?: boolean;
   readonly text: string;
   readonly tone: Tone;
-  readonly kind?: "working" | "subagent-idle";
   readonly at?: string;
   readonly symbol?: string;
   readonly frame?: "top" | "body" | "bottom";
@@ -140,7 +137,6 @@ export type RowView = {
   readonly activityTone: Tone;
   readonly flags: readonly FlagView[];
   readonly budget: { readonly filled: number; readonly label: string; readonly tone: Tone } | null;
-  readonly subagents: readonly { path: string; working: boolean; text: string }[];
   /** The contract's first heading, else null. */
   readonly task: string | null;
   /** Model and effort, short form such as `sol · high`. */

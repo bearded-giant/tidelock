@@ -10,8 +10,9 @@ import {
   DaemonResult,
   RunName,
 } from "../src/schemas/daemon";
-import { Overview, SubAgentView } from "../src/schemas/monitor";
+import { Overview } from "../src/schemas/monitor";
 import { AskOrchestratorArguments, askOrchestratorDefinition } from "../src/schemas/questions";
+import { detail } from "./helpers/monitor";
 
 const OrderId = Schema.String.check(Schema.isMinLength(1)).pipe(Schema.brand("OrderId"));
 
@@ -45,22 +46,22 @@ describe("Schema conventions", () => {
     expect(Schema.encodeSync(DaemonResult)(Schema.decodeUnknownSync(DaemonResult)(wire))).toEqual(
       wire,
     );
-    const child = {
-      threadId: "child",
-      path: "/root/tests",
-      model: null,
-      effort: null,
-      state: "working",
-      startedAt: wire.daemon.startedAt,
-      lastInteractionAt: wire.daemon.startedAt,
-      interactions: 1,
-    };
-    expect(Schema.encodeSync(SubAgentView)(Schema.decodeUnknownSync(SubAgentView)(child))).toEqual(
-      child,
-    );
     expect(
       Schema.toJsonSchemaDocument(Overview, { onExcessProperty: "error" }).schema,
     ).toMatchObject({ additionalProperties: false });
+  });
+
+  it("decodes a Detail from a daemon that still sends removed run and digest fields", () => {
+    const wire = Schema.encodeSync(DaemonResult)(detail());
+    if (wire._tag !== "Detail") throw new Error("expected a Detail");
+    const stale = {
+      ...wire,
+      run: { ...wire.run, subagents: [], retrying: null, hooksBlocked: 0 },
+      digest: { ...wire.digest, commands: { ...wire.digest.commands, blockedByHooks: 0 } },
+    };
+    expect(Schema.encodeSync(DaemonResult)(Schema.decodeUnknownSync(DaemonResult)(stale))).toEqual(
+      wire,
+    );
   });
 
   it.each([0, 60001, 1.5])("rejects invalid Overview timeout %s", (timeoutMs) => {

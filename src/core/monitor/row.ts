@@ -55,17 +55,12 @@ export function compactFlags(
 ): FlagView[] {
   const urgent =
     flags.find((flag) => flag.tone === "signal") ??
-    flags.find((flag) => flag.tone === "failed") ??
     flags.find((flag) => flag.tone === "interrupted");
   if (urgent)
     return [
       {
         ...urgent,
-        text: urgent.text
-          .replace(/ pending.*$/, "")
-          .replace(/^(\d+) hooks blocked$/, "$1 hooks")
-          .replace(/^(\d+) outside scope$/, "$1 scope")
-          .replace(/retrying \(.*\)/, "retrying"),
+        text: urgent.text.replace(/ pending.*$/, "").replace(/^(\d+) outside scope$/, "$1 scope"),
       },
     ];
   if (percent >= 80)
@@ -91,10 +86,6 @@ function flags(run: RunView, state: State): FlagView[] {
       text: `quiet ${run.lastActivityAt === null ? "" : age(run.lastActivityAt, state.now)}`.trim(),
       tone: "interrupted",
     });
-  if (run.retrying)
-    result.push({ text: `retrying (${oneLine(run.retrying.message)})`, tone: "interrupted" });
-  if (run.hooksBlocked > 0)
-    result.push({ text: `${run.hooksBlocked} hooks blocked`, tone: "failed" });
   if (run.outsideMayChange)
     result.push({ text: `${run.outsideMayChange} outside scope`, tone: "interrupted" });
   for (const key of ["model", "effort"] as const) {
@@ -105,7 +96,7 @@ function flags(run: RunView, state: State): FlagView[] {
   if (run.sandbox === "read-only") result.push({ text: "read-only", tone: "muted" });
   return result;
 }
-/** Builds the two-line run row and its optional subagent rows. */
+/** Builds the two-line run row. */
 export function row(run: RunView, state: State, cells: number): RowView {
   const stale = unsupervised(state.feed) && activeStates.has(run.state);
   const { budget, percent } = rowBudget(run, state.now, cells, stale);
@@ -133,11 +124,6 @@ export function row(run: RunView, state: State, cells: number): RowView {
     activityTone,
     budget,
     flags: state.columns < 100 ? compactFlags(allFlags, facts.review, percent) : allFlags,
-    subagents: run.subagents.map((agent) => ({
-      path: oneLine(agent.path),
-      working: !unsupervised(state.feed) && agent.state === "working",
-      text: `${agent.state} · ${age(agent.lastInteractionAt, state.now)} ago${agent.model !== null && agent.model !== run.model ? ` · ${oneLine(agent.model)}` : ""}${agent.effort !== null && agent.effort !== run.effort ? ` · ${oneLine(agent.effort)}` : ""}`,
-    })),
     ...facts,
   };
 }

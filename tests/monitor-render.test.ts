@@ -8,7 +8,7 @@ import type { MonitorFeed } from "../src/core/monitor/feed";
 import { initialState, reduce, view } from "../src/core/monitor/model";
 import { MonitorApp, Screen } from "../src/tui/screen";
 import { theme } from "../src/tui/theme";
-import { at, defaults, live, mixedRuns, now, overview, run, subagents } from "./helpers/monitor";
+import { at, defaults, live, mixedRuns, now, overview, run } from "./helpers/monitor";
 
 afterEach(() => cleanup());
 const model = (feed: MonitorFeed | null, columns: number, key?: string, rows = 40) => {
@@ -216,21 +216,24 @@ describe("monitor frames", () => {
       vi.useRealTimers();
     }
   });
-  it("scrolls within a tall run to reach every subagent and back to the top", () => {
+  it("pages down a long run list and back to the top", () => {
+    const runs = Array.from({ length: 14 }, (_, index) =>
+      run(`child-${String(index).padStart(2, "0")}`, { state: "idle" }),
+    );
     let current = reduce(
       initialState({ group: "/repo", defaults, version: "0.1.3", now, columns: 100, rows: 24 }),
-      { type: "feed", value: live([run("many", { subagents: subagents(24) })]) },
+      { type: "feed", value: live(runs) },
     );
     const frame = () =>
       renderToString(createElement(Screen, { model: view(current), colors: theme(0) }), {
         columns: 100,
       });
-    expect(frame()).not.toContain("child-23");
+    expect(frame()).not.toContain("child-13");
     current = reduce(current, { type: "key", key: "page-down" });
-    expect(frame()).toContain("child-23");
+    expect(frame()).toContain("child-13");
     expect(view(current).animating).toBe(false);
     current = reduce(current, { type: "key", key: "page-up" });
-    expect(frame()).toContain("many");
+    expect(frame()).toContain("child-00");
   });
   it("uses one shared clock and stops it when the screen becomes idle", async () => {
     vi.useFakeTimers();
@@ -284,14 +287,12 @@ describe("monitor frames", () => {
       live([
         run("long", {
           questions: mixedRuns()[0]?.questions ?? [],
-          subagents: mixedRuns()[0]?.subagents ?? [],
           activity: { kind: "command", text: "x".repeat(200), since: at() },
         }),
       ]),
       70,
     );
     expect(narrow).toMatch(/running +12m q2/);
-    expect(narrow).toContain("2 subagents");
   });
   it("aligns durations and budgets", async () => {
     const result = (

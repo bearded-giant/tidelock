@@ -1,7 +1,7 @@
 import { Box, Text } from "ink";
 import stringWidth from "string-width";
 import type { DetailLine, Message, PaneView, ViewModel } from "../core/monitor/model-types";
-import { Glyph, Line, pad, truncate } from "./components";
+import { Line, pad, truncate } from "./components";
 import { FindInput } from "./find-input";
 import type { Theme } from "./theme";
 
@@ -93,23 +93,7 @@ export function DetailPane({
     rows.push(
       <Text key={`${pane.id}:${position}`} wrap="truncate-end">
         {colors.fill(colors.paint("│ ", tone))}
-        {line?.kind ? (
-          <>
-            <Glyph
-              kind={line.kind}
-              tone={line.kind === "working" ? "running" : "muted"}
-              colors={contentColors}
-            />
-            {colors.fill(
-              contentColors.paint(
-                pad(truncate(` ${line.text}`, Math.max(0, inside - 1)), Math.max(0, inside - 1)),
-                line.tone,
-              ),
-            )}
-          </>
-        ) : (
-          colors.fill(rowContent(line, pane, inside, contentColors))
-        )}
+        {colors.fill(rowContent(line, pane, inside, contentColors))}
         {colors.fill(colors.paint(" │", tone))}
       </Text>,
     );

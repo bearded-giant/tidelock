@@ -103,8 +103,8 @@ describe("monitor list columns and row facts", () => {
   });
   it("limits eighty-column flags to the most urgent one", () => {
     expect(
-      rows(state([run("flags", { hooksBlocked: 1, unansweredCount: 2 })], 80))[0]?.flags,
-    ).toEqual([{ text: "1 hooks", tone: "failed" }]);
+      rows(state([run("flags", { unansweredCount: 2, sandbox: "read-only" })], 80))[0]?.flags,
+    ).toEqual([{ text: "2 deferred", tone: "interrupted" }]);
   });
   it.each([
     [140, 30, 24, 46, true],
@@ -230,7 +230,7 @@ describe("monitor pinned attention", () => {
         run("failed-two", { state: "failed" }),
         run("budget", { turnStartedAt: at(-3600000) }),
         run("quiet", { quiet: true, activity: null, lastActivityAt: at(-360000) }),
-        run("flags-only", { hooksBlocked: 1, unansweredCount: 2, state: "interrupted" }),
+        run("flags-only", { unansweredCount: 2, state: "interrupted" }),
         run("normal"),
       ]),
       { type: "key", key: "!" },
@@ -364,7 +364,7 @@ describe("monitor selected preview", () => {
     expect(view(current).preview).toMatchObject({ task: "Fix hooks", said: null, files: [] });
   });
   it("does not animate for pinned failures or preview commentary on an inactive screen", () => {
-    const current = preview(detail(run("failed", { state: "failed", subagents: [] })));
+    const current = preview(detail(run("failed", { state: "failed" })));
     expect(view(current).pinned).toHaveLength(1);
     expect(view(current).preview?.said).toBeTruthy();
     expect(view(current).animating).toBe(false);

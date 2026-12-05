@@ -21,6 +21,7 @@ import {
   type RunEventBody,
   type RunName,
   RunRecord,
+  retireStoredEvent,
   StorageHeader,
 } from "../../schemas/daemon";
 import type { ProviderId } from "../../schemas/provider";
@@ -29,11 +30,13 @@ import { readGitStatus } from "./worktree";
 const decodeStored = Effect.fnUntraced(function* <A>(
   text: string,
   schema: Schema.Codec<A, unknown>,
+  upgrade: (value: unknown) => unknown = (value) => value,
 ) {
   const value = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(text);
   yield* Schema.decodeUnknownEffect(StorageHeader)(value);
-  return yield* Schema.decodeUnknownEffect(schema)(value);
+  return yield* Schema.decodeUnknownEffect(schema)(upgrade(value));
 });
+const decodeEvent = (text: string) => decodeStored(text, RunEvent, retireStoredEvent);
 
 const encodeStored = Effect.fnUntraced(function* <A>(
   schema: Schema.Codec<A, unknown>,
@@ -380,7 +383,7 @@ export const readEvents = Effect.fn("runs.readEvents")(function* (
   let first: number | undefined;
   const events = yield* committedLines(path.join(runDir, "events.jsonl")).pipe(
     Stream.rechunk(1),
-    Stream.mapEffect((line) => decodeStored(line, RunEvent)),
+    Stream.mapEffect(decodeEvent),
     Stream.tap((event) =>
       Effect.sync(() => {
         first ??= event.seq;
@@ -402,7 +405,7 @@ export const hasTransition = Effect.fnUntraced(function* (runDir: string, id: st
   const path = yield* Path.Path;
   const found = yield* committedLines(path.join(runDir, "events.jsonl")).pipe(
     Stream.rechunk(1),
-    Stream.mapEffect((line) => decodeStored(line, RunEvent)),
+    Stream.mapEffect(decodeEvent),
     Stream.filter((entry) => entry.transitionId === id),
     Stream.runHead,
   );
@@ -448,7 +451,7 @@ const readLastEvent = Effect.fnUntraced(function* (file: string) {
       }
       if (reversed.length === 0) return null;
       const text = new TextDecoder().decode(Uint8Array.from(reversed.reverse()));
-      return yield* decodeStored(text, RunEvent);
+      return yield* decodeEvent(text);
     }),
   ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
 });

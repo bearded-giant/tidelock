@@ -77,7 +77,7 @@ async function frame(
     chalk.level = previous;
   }
 }
-const feedKeys = Array.from({ length: 7 }, () => "tab");
+const feedKeys = Array.from({ length: 6 }, () => "tab");
 describe("monitor detail frames", () => {
   it("keeps unfocused titles bold and readable while only the focused border is bright", async () => {
     const result = await frame(detailLive(sample, events), 140, [], true);
@@ -104,7 +104,7 @@ describe("monitor detail frames", () => {
       error: null,
       files: [{ path: "src/client.ts", status: "modified", added: 42, removed: 7, outside: true }],
     });
-    for (let index = 0; index < 6; index++) state = reduce(state, { type: "key", key: "tab" });
+    for (let index = 0; index < 5; index++) state = reduce(state, { type: "key", key: "tab" });
     const output = renderToString(createElement(Screen, { model: view(state), colors: theme(3) }), {
       columns: 140,
     });
@@ -162,7 +162,6 @@ describe("monitor detail frames", () => {
               commands: {
                 total: 2,
                 failed: 1,
-                blockedByHooks: 0,
                 last: { command: "bun run lint", exitCode: 0 },
               },
             },
@@ -178,7 +177,7 @@ describe("monitor detail frames", () => {
     );
     expect(result).toContain("warning: protocol mismatch");
     expect(result).toContain("warning: MCP server docs failed to start");
-    expect(result).toContain("commands  2 total · 1 failed · 0 hooks blocked");
+    expect(result).toContain("commands  2 total · 1 failed");
     expect(result).toContain("last command  bun run lint · exit 0");
     expect(result).toContain("files  1 written · 0 outside May change · 2 new in git status");
     expect(result).toMatchSnapshot();
@@ -187,12 +186,11 @@ describe("monitor detail frames", () => {
     [0, "Task", "# Fix hook handling"],
     [1, "Digest", "750 cached (75% hit)"],
     [2, "Questions", "q1 · question · pending"],
-    [3, "Subagents", "/root/acceptance_tests"],
-    [4, "Hand-off", "Updated the hooks."],
-    [5, "Commands", "foreman answer fix-hooks q1 --file <path>"],
-    [6, "Files", "loading changes…"],
-    [7, "Feed", "following"],
-    [8, "Task", "# Fix hook handling"],
+    [3, "Hand-off", "Updated the hooks."],
+    [4, "Commands", "foreman answer fix-hooks q1 --file <path>"],
+    [5, "Files", "loading changes…"],
+    [6, "Feed", "following"],
+    [7, "Task", "# Fix hook handling"],
   ] as const)("Tab %i focuses %s and shows its content", async (tabs, title, text) => {
     const result = await frame(
       detailLive(sample, events),
@@ -202,7 +200,7 @@ describe("monitor detail frames", () => {
     );
     expect(result).toMatch(new RegExp(`38;2;228;232;224m[^\\n]*╭─ [^\\n]*${title}`));
     expect(strip(result)).toContain(text);
-    if (tabs < 8) expect(paneFrame(result, title)).toMatchSnapshot();
+    if (tabs < 7) expect(paneFrame(result, title)).toMatchSnapshot();
     if (title === "Questions") {
       const last = await frame(detailLive(sample, events), 100, ["tab", "tab", "end"]);
       expect(paneFrame(last, title)).toMatchSnapshot("resolved and cancelled questions");
@@ -282,7 +280,6 @@ describe("monitor detail frames", () => {
           "✓ bun run lint",
           "×2 bun run test",
           "write src/hooks.ts",
-          "hooks blocked",
           "question q1",
           "running → waiting",
           "q2 deferred",
@@ -315,8 +312,6 @@ describe("monitor detail frames", () => {
     expect(result).toMatch(/38;2;228;232;224m[^\n]*Feed/);
     expect(result).toMatch(/38;2;228;232;224mfix-hooks/);
     expect(result).toMatch(/38;2;255;91;20m[^\n]*question q1/);
-    expect(result).toMatch(/38;2;255;122;112m[^\n]*hooks blocked/);
-    expect(result).toMatch(/38;2;228;232;224m \/root\/acceptance_tests/);
   });
   it("shows 30 feed entries and a paused header without losing its place", async () => {
     const feed = detailLive(sample, messageEvents(EVENT_BUFFER_LIMIT));

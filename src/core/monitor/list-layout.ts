@@ -27,13 +27,10 @@ export function listPosition(
     if (Object.values(model.listColumns).some(Boolean)) boundaries.push(++position);
     for (const entry of group.rows) {
       const start = position;
-      position += 2 + (state.columns < 100 ? 0 : entry.subagents.length);
+      position += 2;
       spans.push({ start, end: position, id: entry.name });
       if (!entry.stale && ["running", "starting", "waiting"].includes(entry.state))
         animatedLines.push(start);
-      if (state.columns >= 100)
-        for (const [index, agent] of entry.subagents.entries())
-          if (agent.working) animatedLines.push(start + 2 + index);
       boundaries.push(position);
     }
     if (group.older) {

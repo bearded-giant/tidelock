@@ -6,7 +6,7 @@ const tags: Readonly<Record<FeedFilter, readonly RunEvent["event"]["_tag"][]>> =
   commands: ["Command"],
   files: ["FileChange"],
   messages: ["AgentMessage"],
-  questions: ["QuestionAsked", "QuestionResolved", "HookBlocked"],
+  questions: ["QuestionAsked", "QuestionResolved"],
 };
 
 /** Selects event categories before converting them to feed display lines. */

@@ -35,14 +35,8 @@ export function toRunEvents(event: ProviderEvent, turn: number, kind: TurnKind):
       return completedItem(event.item);
     case "AgentMessage":
       return [{ _tag: "AgentMessage", text: event.text, phase: event.phase }];
-    case "HookBlocked":
-      return [{ _tag: "HookBlocked", event: event.event, feedback: event.feedback }];
     case "TokenUsage":
       return [{ _tag: "TokenUsage", totals: event.totals }];
-    case "Retrying":
-      return [{ _tag: "Retrying", message: event.message }];
-    case "McpStartupFailed":
-      return [{ _tag: "McpStartupFailed", server: event.server, error: event.error }];
     case "Permission":
       return [
         { _tag: "Permission", kind: event.kind, title: event.title, decision: event.decision },

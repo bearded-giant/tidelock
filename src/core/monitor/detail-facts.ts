@@ -2,17 +2,7 @@ import { activeStates, type RunEvent } from "../../schemas/daemon";
 import type { Detail, RunView } from "../../schemas/monitor";
 import { tokenCount } from "../runs/digest";
 import { shellCommand } from "./attention";
-import type { DetailFeed } from "./detail-feed";
-import {
-  age,
-  cleanText,
-  clockTime,
-  oneLine,
-  plural,
-  providerTag,
-  stamp,
-  unsupervised,
-} from "./format";
+import { cleanText, oneLine, providerTag, stamp } from "./format";
 import type { DetailLine, State, Tone } from "./model-types";
 
 /** Formats the run's command, file and token digest. */
@@ -26,7 +16,7 @@ export function digestFacts(data: Detail): string[] {
   ].filter((part) => part !== null);
   const tokens = digest.tokens;
   return [
-    `commands  ${digest.commands.total} total · ${digest.commands.failed} failed · ${digest.commands.blockedByHooks} hooks blocked`,
+    `commands  ${digest.commands.total} total · ${digest.commands.failed} failed`,
     `last command  ${digest.commands.last ? shellCommand(digest.commands.last.command) : "none"}${digest.commands.last?.exitCode === null || !digest.commands.last ? "" : ` · exit ${digest.commands.last.exitCode}`}`,
     `files  ${files.length > 0 ? files.join(" · ") : "counted when the turn ends"}`,
     `tokens  ${tokenCount(tokens?.input ?? 0)} input · ${tokenCount(tokens?.cachedInput ?? 0)} cached (${!tokens?.input ? 0 : Math.round((100 * tokens.cachedInput) / tokens.input)}% hit)`,
@@ -101,26 +91,6 @@ export function detailHeader(state: State, data: Detail, connection: string) {
   ].map(([label, value]) => [label ?? "", cleanText(value ?? "")] as const);
 }
 
-/** Formats each subagent status and interaction timestamp. */
-export function subagentLines(run: RunView, feed: DetailFeed | null, now: number): DetailLine[] {
-  return run.subagents.length
-    ? run.subagents.flatMap((agent) => [
-        {
-          text: `${oneLine(agent.path)} · ${agent.state}${agent.model && agent.model !== run.model ? ` · ${oneLine(agent.model)}` : ""}${agent.effort && agent.effort !== run.effort ? ` · ${oneLine(agent.effort)}` : ""}`,
-          tone: "fg" as const,
-          kind:
-            !unsupervised(feed) && agent.state === "working"
-              ? ("working" as const)
-              : ("subagent-idle" as const),
-        },
-        {
-          text: `started ${clockTime(agent.startedAt)} · ${plural(agent.interactions, "interaction")} · ${age(agent.lastInteractionAt, now)} ago`,
-          tone: "muted" as const,
-        },
-      ])
-    : [{ text: "No subagents recorded.", tone: "muted" }];
-}
-
 /** Formats a command event with its completion glyph and tone. */
 export function commandLine(event: Extract<RunEvent["event"], { _tag: "Command" }>): DetailLine {
   const open =
@@ -134,23 +104,17 @@ export function commandLine(event: Extract<RunEvent["event"], { _tag: "Command" 
   return { text: command, tone: "done", symbol: "✓" };
 }
 
-/** Frames a pending question or blocked hook in the event feed. */
+/** Frames a question in the event feed. */
 export function questionFrame(
-  event: Extract<RunEvent["event"], { _tag: "QuestionAsked" | "HookBlocked" }>,
+  event: Extract<RunEvent["event"], { _tag: "QuestionAsked" }>,
   data: Detail,
   timestamp: string,
 ): DetailLine[] {
-  const pending =
-    event._tag === "QuestionAsked" &&
-    data.questions.some((q) => q.id === event.id && q.status === "pending");
-  let tone: Tone = pending ? "signal" : "muted";
-  if (event._tag === "HookBlocked") tone = "failed";
-  const title = event._tag === "QuestionAsked" ? `■ ${event.kind} ${event.id}` : "■ hooks blocked";
-  const text =
-    event._tag === "QuestionAsked" ? event.question : `${event.event}: ${event.feedback}`;
+  const pending = data.questions.some((q) => q.id === event.id && q.status === "pending");
+  const tone: Tone = pending ? "signal" : "muted";
   return [
-    { text: title, tone, at: timestamp, frame: "top" },
-    { text: oneLine(text), tone: "fg", frame: "body" },
+    { text: `■ ${event.kind} ${event.id}`, tone, at: timestamp, frame: "top" },
+    { text: oneLine(event.question), tone: "fg", frame: "body" },
     { text: "", tone: "line", frame: "bottom" },
   ];
 }

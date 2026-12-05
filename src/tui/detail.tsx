@@ -18,7 +18,7 @@ function fitPane(pane: PaneView, height: number): PaneView {
 
 function inspectionLayout(detail: DetailView, model: ViewModel, height: number) {
   const original = detailLayout(detail, model.columns, model.rows);
-  const timelineHeight = model.timeline ? 5 + Number(model.timeline.subagentCells !== null) : 0;
+  const timelineHeight = model.timeline ? 5 : 0;
   const header = model.columns >= 120 || detail.focus !== "feed";
   const timeline =
     Boolean(model.timeline) &&

@@ -15,12 +15,7 @@ import {
   Stream,
 } from "effect";
 import { archiveWorktree } from "../core/managed-worktree";
-import {
-  handoffLine,
-  type QuestionCacheEntry,
-  updateQuestion,
-  updateTurnAttention,
-} from "../core/monitor/attention";
+import { handoffLine, type QuestionCacheEntry, updateQuestion } from "../core/monitor/attention";
 import { buildDigest } from "../core/runs/digest";
 import { contractTitle } from "../core/runs/normalize";
 import { stateSince } from "../core/runs/state-since";
@@ -45,17 +40,6 @@ import {
 } from "../schemas/daemon";
 import { advancePace, countPace, emptyPace, type PaceWindow } from "./pace";
 
-export interface SubAgentState {
-  readonly threadId: string;
-  readonly path: string;
-  model: string | null;
-  effort: string | null;
-  state: "working" | "idle";
-  readonly startedAt: number;
-  lastInteractionAt: number;
-  interactions: number;
-}
-
 export interface Run {
   version: number;
   changed: Deferred.Deferred<void>;
@@ -69,7 +53,6 @@ export interface Run {
   readonly messages: Queue.Queue<Effect.Effect<void, unknown>, Cause.Done>;
   readonly answers: Queue.Queue<Effect.Effect<void, unknown>, Cause.Done>;
   queuedAnswers: number;
-  subagents: Map<string, SubAgentState>;
   openItem: { kind: string; command: string | null; startedAt: number; id: string } | null;
   lastActivityAt: number | null;
   title: string | null;
@@ -77,8 +60,6 @@ export interface Run {
   stateSince: number;
   readonly questions: Map<QuestionId, QuestionCacheEntry>;
   lastHandoff: { text: string; at: number } | null;
-  retrying: { at: number; message: string } | null;
-  hooksBlocked: number;
   projectHook: boolean;
   hooksRequired: boolean;
   worktree: WorktreeFields | null;
@@ -242,7 +223,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
       messages: yield* Queue.unbounded<Effect.Effect<void, unknown>, Cause.Done>(),
       answers: yield* Queue.unbounded<Effect.Effect<void, unknown>, Cause.Done>(),
       queuedAnswers: 0,
-      subagents: new Map(),
       openItem: null,
       lastActivityAt: null,
       title,
@@ -253,8 +233,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
         handoff === null
           ? null
           : handoffLine(handoff.text, DateTime.toEpochMillis(record.updatedAt)),
-      retrying: null,
-      hooksBlocked: 0,
       projectHook: false,
       hooksRequired: false,
       worktree: null,
@@ -319,13 +297,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
         Effect.gen(function* () {
           run.pace = advancePace(run.pace, DateTime.toEpochMillis(entry.at));
           countEvent(run, entry);
-          updateTurnAttention(
-            run,
-            body._tag === "Retrying"
-              ? { ...body, message: redactDiagnosticText(body.message) }
-              : body,
-            DateTime.toEpochMillis(entry.at),
-          );
           yield* wake(run);
         }),
       ),

@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Path, PlatformError, Schema } from "effect";
-import { RunEvent, StorageHeader } from "../../schemas/daemon";
+import { RunEvent, retireStoredEvent, StorageHeader } from "../../schemas/daemon";
 
 const readBlock = Effect.fnUntraced(function* (
   file: FileSystem.File,
@@ -83,7 +83,7 @@ export const readHistoryEvents = Effect.fnUntraced(function* (dir: string) {
     Effect.gen(function* () {
       const value = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(line);
       yield* Schema.decodeUnknownEffect(StorageHeader)(value);
-      return yield* Schema.decodeUnknownEffect(RunEvent)(value);
+      return yield* Schema.decodeUnknownEffect(RunEvent)(retireStoredEvent(value));
     }),
   );
   return { events, countsAtLeast: tail.countsAtLeast };

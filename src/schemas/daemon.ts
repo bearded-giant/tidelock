@@ -164,7 +164,6 @@ export const RunEventBody = Schema.TaggedUnion({
   },
   FileChange: { paths: Schema.Array(Schema.String) },
   AgentMessage: { text: Schema.String, phase: Schema.NullOr(Schema.String) },
-  HookBlocked: { event: Schema.String, feedback: Schema.String },
   QuestionAsked: { id: QuestionId, kind: QuestionKind, question: Schema.String },
   QuestionResolved: {
     id: QuestionId,
@@ -185,8 +184,6 @@ export const RunEventBody = Schema.TaggedUnion({
   Steered: { message: Schema.String },
   Interrupted: { by: InterruptedBy },
   TokenUsage: { totals: TokenTotals },
-  McpStartupFailed: { server: Schema.String, error: Schema.NullOr(Schema.String) },
-  Retrying: { message: Schema.String },
   StateChanged: { from: RunState, to: RunState },
   Other: { method: Schema.String },
 });
@@ -199,6 +196,24 @@ export const RunEvent = Schema.Struct({
   event: RunEventBody,
 });
 export type RunEvent = typeof RunEvent.Type;
+
+// Kinds older foreman versions journaled and this one no longer writes.
+const RETIRED_EVENTS: ReadonlySet<unknown> = new Set([
+  "HookBlocked",
+  "Retrying",
+  "McpStartupFailed",
+]);
+
+/** Turns a stored journal line's retired event kind into `Other`, so old journals stay readable. */
+export function retireStoredEvent(line: unknown): unknown {
+  if (typeof line !== "object" || line === null || !("event" in line)) return line;
+  const { event } = line;
+  if (typeof event !== "object" || event === null || !("_tag" in event)) return line;
+  const retired =
+    RETIRED_EVENTS.has(event._tag) ||
+    (event._tag === "Interrupted" && "by" in event && event.by === "repo-hooks");
+  return retired ? { ...line, event: { _tag: "Other", method: event._tag } } : line;
+}
 
 // runs/<name>/questions.jsonl: one line when a question is asked, one when it is resolved.
 export const QuestionLine = Schema.TaggedUnion({
@@ -259,7 +274,6 @@ export const Digest = Schema.Struct({
   commands: Schema.Struct({
     total: Schema.Int,
     failed: Schema.Int,
-    blockedByHooks: Schema.Int,
     last: Schema.NullOr(
       Schema.Struct({ command: Schema.String, exitCode: Schema.NullOr(Schema.Number) }),
     ),

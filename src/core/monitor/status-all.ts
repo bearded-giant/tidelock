@@ -26,8 +26,6 @@ function runLines(run: RunView, own: boolean, executable: string, now: number) {
       : [
           `failure${run.failure.hint === null ? "" : ` (${run.failure.hint})`}: ${oneLine(run.failure.message)}`,
         ]),
-    ...(run.retrying === null ? [] : [`retrying: ${oneLine(run.retrying.message)}`]),
-    ...(run.hooksBlocked > 0 ? [`${run.hooksBlocked} blocked by hooks`] : []),
     ...(run.outsideMayChange ? [`${run.outsideMayChange} outside scope`] : []),
     ...(run.quiet
       ? [`quiet ${run.lastActivityAt === null ? "" : elapsed(run.lastActivityAt, now)}`]
@@ -53,10 +51,6 @@ function runLines(run: RunView, own: boolean, executable: string, now: number) {
       : [
           `  ${run.activity.kind}: ${oneLine(run.activity.text)} · ${elapsed(run.activity.since, now)} ago`,
         ]),
-    ...run.subagents.map(
-      (agent) =>
-        `  ${agent.path}  ${agent.state} · ${elapsed(agent.lastInteractionAt, now)} ago${agent.model !== null && agent.model !== run.model ? ` · ${agent.model}` : ""}${agent.effort !== null && agent.effort !== run.effort ? ` · ${agent.effort}` : ""}`,
-    ),
     ...run.warnings.map((warning) => `  warning: ${oneLine(warning)}`),
     ...(own
       ? [

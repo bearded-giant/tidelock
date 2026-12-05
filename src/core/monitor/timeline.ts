@@ -7,7 +7,7 @@ import type { State, TimelineView, Tone } from "./model-types";
 type Cell = TimelineView["cells"][number];
 const cell = (glyph: string, tone: Tone): Cell => ({ glyph, tone });
 
-/** Draws event and subagent activity across the run's lifetime at the current width. */
+/** Draws event activity across the run's lifetime at the current width. */
 export function timelineView(state: State, data: Detail | null): TimelineView | null {
   if (!state.detail || !data || state.columns < 40 || state.detail.review) return null;
   const events = state.detail.events;
@@ -43,7 +43,6 @@ export function timelineView(state: State, data: Detail | null): TimelineView | 
   return {
     label: "Timeline",
     cells,
-    subagentCells: subagents(data, start, step, state.columns, end),
     ticks: ticks(start, end, state.columns),
     legend: "━ working  × failed command  ┄ quiet  ■ question",
   };
@@ -62,27 +61,6 @@ function sliceCell(events: readonly RunEvent[], running: boolean): Cell {
     return cell("×", "failed");
   if (events.length > 0) return cell("━", "running");
   return running ? cell("┄", "muted") : cell(" ", "muted");
-}
-
-function subagents(
-  data: Detail,
-  start: number,
-  step: number,
-  width: number,
-  end: number,
-): TimelineView["subagentCells"] {
-  if (!data.run.subagents.length) return null;
-  return Array.from({ length: width }, (_, index) => {
-    const from = start + index * step;
-    const to = from + step;
-    return data.run.subagents.some(
-      (agent) =>
-        DateTime.toEpochMillis(agent.startedAt) < to &&
-        (agent.state === "working" ? end : DateTime.toEpochMillis(agent.lastInteractionAt)) >= from,
-    )
-      ? cell("━", "running")
-      : cell(" ", "muted");
-  });
 }
 
 function ticks(start: number, end: number, width: number): string {

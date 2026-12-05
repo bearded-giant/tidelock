@@ -112,7 +112,7 @@ function rowContent(row: RowView, model: ListModel, colors: Theme) {
   );
 }
 
-/** Renders a run and its activity and subagent lines. */
+/** Renders a run and its activity line. */
 export const RunRow = memo(
   function RunRow({
     row,
@@ -129,12 +129,7 @@ export const RunRow = memo(
     let activity = colors.paint(`    ${row.activity}`, row.activityTone);
     if (row.activityAge !== null)
       activity = `    ${colors.paint("…", "running")}${colors.paint(row.activity.slice(1), "fg")}${colors.paint(` · ${row.activityAge}`, "muted")}`;
-    if (width < 100) {
-      let suffix = "";
-      if (row.subagents.length)
-        suffix += colors.paint(` · ${row.subagents.length} subagents`, "muted");
-      activity = truncate(activity, Math.max(4, width - stringWidth(suffix))) + suffix;
-    }
+    if (width < 100) activity = truncate(activity, Math.max(4, width));
     const lead = (
       <Glyph
         kind={row.stale ? "lost" : row.state}
@@ -157,27 +152,6 @@ export const RunRow = memo(
         <Line width={width} colors={colors} selected={selected}>
           {activity}
         </Line>
-        {width >= 100 &&
-          row.subagents.map((agent, index) => {
-            const tree = index === row.subagents.length - 1 ? "└─" : "├─";
-            const text =
-              colors.paint(` ${agent.path}`, "fg") + colors.paint(`  ${agent.text}`, "muted");
-            const start = colors.paint(`    ${tree} `, "line");
-            return (
-              <Text key={agent.path} wrap="truncate-end">
-                {selected ? colors.select(start) : colors.fill(start)}
-                <Glyph
-                  kind={agent.working ? "working" : "subagent-idle"}
-                  tone={agent.working ? "running" : "muted"}
-                  colors={colors}
-                  selected={selected}
-                />
-                {selected
-                  ? colors.select(pad(truncate(text, width - 8), width - 8))
-                  : colors.fill(pad(truncate(text, width - 8), width - 8))}
-              </Text>
-            );
-          })}
       </Box>
     );
   },
@@ -218,7 +192,7 @@ export function listGroups(model: ViewModel, colors: Theme) {
     for (const row of group.rows)
       blocks.push({
         key: row.name,
-        height: 2 + (model.columns < 100 ? 0 : row.subagents.length),
+        height: 2,
         content: (
           <RunRow row={row} model={model} colors={colors} selected={model.selected === row.name} />
         ),

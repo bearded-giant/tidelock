@@ -8,17 +8,7 @@ import { initialState, reduce, view } from "../src/core/monitor/model";
 import type { ViewModel } from "../src/core/monitor/model-types";
 import { Screen } from "../src/tui/screen";
 import { theme } from "../src/tui/theme";
-import {
-  at,
-  defaults,
-  detail,
-  inspectStart,
-  live,
-  mixedRuns,
-  now,
-  run,
-  subagents,
-} from "./helpers/monitor";
+import { at, defaults, detail, inspectStart, live, mixedRuns, now, run } from "./helpers/monitor";
 
 const saved: MonitorFeed = {
   _tag: "Saved",
@@ -133,7 +123,6 @@ function attention(columns: number) {
       run("fix-hooks", {
         state: "waiting",
         questions: mixedRuns()[0]?.questions ?? [],
-        subagents: subagents(2),
       }),
       run("lint-sweep", {
         state: "failed",
@@ -165,7 +154,7 @@ it("uses heavy question frames, uppercase attention and only weight and inverse 
   const weightAndInverse = new RegExp(`${String.fromCharCode(27)}\\[(?:1|22|7|27)m`, "g");
   expect(output.replace(weightAndInverse, "")).toBe(text);
 });
-it("compacts notes, pinned rows, flags, subagents and freshness into the 80x24 board", () => {
+it("compacts notes, pinned rows, flags and freshness into the 80x24 board", () => {
   const output = plain(frame(view(attention(80))));
   const lines = output.split("\n");
   expect(lines).toHaveLength(24);
@@ -174,8 +163,6 @@ it("compacts notes, pinned rows, flags, subagents and freshness into the 80x24 b
   expect(lines[heading + 2]).toMatch(/╰ a answer ─+╯/);
   expect(output).not.toContain("foreman answer");
   expect(output).toContain("× lint-sweep failed 8m  ▲ migrate-config 90% budget");
-  expect(output).toContain(" · 2 subagents");
-  expect(output).not.toContain("child-00");
   for (const [name, flag] of [
     ["fix-hooks", "q2"],
     ["rename-flags", "review"],

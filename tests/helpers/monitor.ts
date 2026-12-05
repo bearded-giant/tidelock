@@ -35,12 +35,9 @@ export function run(name = "fix-hooks", overrides: Partial<RunView> = {}): RunVi
       questions: [],
       unansweredCount: 0,
       failure: null,
-      retrying: null,
-      hooksBlocked: 0,
       outsideMayChange: 0,
       quiet: false,
       lastActivityAt: "2026-11-16T11:59:40Z",
-      subagents: [],
       warnings: [],
       commands: null,
       filesWritten: null,
@@ -80,37 +77,13 @@ export function mixedRuns() {
     run("fix-hooks", {
       state: "waiting",
       questions: question.id ? [question.id] : [],
-      subagents: [
-        {
-          threadId: "child",
-          path: "/root/acceptance_tests",
-          model: "gpt-6-sol",
-          effort: "medium",
-          state: "working",
-          startedAt: at(-60000),
-          lastInteractionAt: at(-20000),
-          interactions: 2,
-        },
-        {
-          threadId: "idle",
-          path: "/root/review",
-          model: null,
-          effort: null,
-          state: "idle",
-          startedAt: at(-180000),
-          lastInteractionAt: at(-120000),
-          interactions: 1,
-        },
-      ],
     }),
     run("parser", {
       quiet: true,
       activity: { kind: "message", text: "Checking the parser boundaries", since: at(-360000) },
       lastActivityAt: at(-360000),
-      hooksBlocked: 3,
       outsideMayChange: 2,
       unansweredCount: 2,
-      retrying: { at: at(), message: "usage limit" },
       effort: "medium",
       sandbox: "read-only",
     }),
@@ -127,18 +100,6 @@ export function mixedRuns() {
     }),
   ];
 }
-export const subagents = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({
-    threadId: `child-${index}`,
-    path: `/root/child-${String(index).padStart(2, "0")}`,
-    model: null,
-    effort: null,
-    state: "idle" as const,
-    startedAt: at(-60000),
-    lastInteractionAt: at(-20000),
-    interactions: 1,
-  }));
-
 export function detail(runView = mixedRuns()[0] ?? run()): Detail {
   return {
     _tag: "Detail",
@@ -183,7 +144,6 @@ export function detail(runView = mixedRuns()[0] ?? run()): Detail {
       commands: {
         total: 12,
         failed: 1,
-        blockedByHooks: 2,
         last: { command: "bun run check", exitCode: 0 },
       },
       filesWritten: ["src/hooks.ts"],
@@ -263,20 +223,15 @@ export function detailEvents(): RunEvent[] {
     {
       seq: 7,
       at: sample.record.updatedAt,
-      event: { _tag: "HookBlocked" as const, event: "pre-commit", feedback: "Fix lint first." },
+      event: { _tag: "StateChanged" as const, from: "running" as const, to: "waiting" as const },
     },
     {
       seq: 8,
       at: sample.record.updatedAt,
-      event: { _tag: "StateChanged" as const, from: "running" as const, to: "waiting" as const },
-    },
-    {
-      seq: 9,
-      at: sample.record.updatedAt,
       event: { _tag: "TurnStarted" as const, turn: 2, kind: "followup" as const },
     },
     {
-      seq: 10,
+      seq: 9,
       at: sample.record.updatedAt,
       event: {
         _tag: "QuestionResolved",

@@ -60,17 +60,9 @@ export function projectRun(run: Run, repo: string, now: number): RunView {
       }),
     unansweredCount: [...run.questions.values()].filter((entry) => entry.deferred).length,
     failure: digest.failure,
-    retrying:
-      run.retrying === null ? null : { ...run.retrying, at: DateTime.makeUnsafe(run.retrying.at) },
-    hooksBlocked: run.hooksBlocked,
     outsideMayChange: run.worktree?.outsideMayChange?.length ?? null,
     quiet: quiet(record.state, run.openItem, run.lastActivityAt, now),
     lastActivityAt: run.lastActivityAt === null ? null : DateTime.makeUnsafe(run.lastActivityAt),
-    subagents: [...run.subagents.values()].map((agent) => ({
-      ...agent,
-      startedAt: DateTime.makeUnsafe(agent.startedAt),
-      lastInteractionAt: DateTime.makeUnsafe(agent.lastInteractionAt),
-    })),
     warnings: record.warnings,
     commands: run.commands === null ? null : { ...run.commands },
     filesWritten: run.filesWritten?.size ?? null,

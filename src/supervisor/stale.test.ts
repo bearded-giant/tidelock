@@ -27,7 +27,6 @@ describe("stale-turn filter", () => {
   // null means the wire named no turn, so the event applies to the active one.
   it("never drops an event that names no turn", () => {
     const unnamed = [
-      { _tag: "HookStarted", turn: null, project: true },
       { _tag: "Activity", turn: null },
       { _tag: "ItemStarted", turn: null, id: "i", kind: "command", type: "execute", command: null },
     ] as const;

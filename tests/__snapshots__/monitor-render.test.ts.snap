@@ -187,14 +187,14 @@ exports[`monitor frames > attention at 100 columns 1`] = `
    RUN              MODEL · EFFORT  STATUS        TASK           PROGRESS       BUDGET  FLAGS
  ■ fix-hooks        sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s                                                                           
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium                             
-    └─ · /root/review  idle · 2m ago                                                                
  ⣾ parser           sol · med       running   12m Fix hooks                     ━─────  2 deferred …
     “Checking the parser boundaries”
 ── other ────────────────────────────────────────────────────────────────────────────── 1 waiting ──
    RUN              MODEL · EFFORT  STATUS        TASK           PROGRESS       BUDGET  FLAGS
  ■ other            sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
+
+
 
 
 
@@ -311,6 +311,7 @@ exports[`monitor frames > help at 100 columns 1`] = `
 
 
 
+
     ╭──────────────────────────────────────────────────────────────────────────────────────────╮
     │ Monitor help                                                                             │
     │ ↑↓/jk select   Home/End first/last   PgUp/PgDn page                                      │
@@ -328,7 +329,6 @@ exports[`monitor frames > help at 100 columns 1`] = `
     │ ✓  done       the turn finished; review it, then archive                                 │
     │ ×  failed     the turn ended with an error                                               │
     │ ◐ starting / unknown   ■ interrupted   ◌ lost                                            │
-    │ ⠿ working subagent   · idle subagent                                                     │
     │ ━━━─── budget: time used of the turn's limit, not progress                               │
     │ foreman status --all for scripts and agents                                              │
     ╰──────────────────────────────────────────────────────────────────────────────────────────╯
@@ -354,6 +354,7 @@ exports[`monitor frames > help colors 1`] = `
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
+[48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                        [38;2;45;50;43m╭──────────────────────────────────────────────────────────────────────────────────────────╮[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224mMonitor help                                                                            [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m↑↓/jk select   Home/End first/last   PgUp/PgDn page                                     [38;2;45;50;43m │[39m                        [49m
@@ -371,7 +372,6 @@ exports[`monitor frames > help colors 1`] = `
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m✓  done       the turn finished; review it, then archive                                [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m×  failed     the turn ended with an error                                              [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m◐ starting / unknown   ■ interrupted   ◌ lost                                           [38;2;45;50;43m │[39m                        [49m
-[48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m⠿ working subagent   · idle subagent                                                    [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224m━━━─── budget: time used of the turn's limit, not progress                              [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m│ [38;2;228;232;224mforeman status --all for scripts and agents                                             [38;2;45;50;43m │[39m                        [49m
 [48;2;18;20;18m                        [38;2;45;50;43m╰──────────────────────────────────────────────────────────────────────────────────────────╯[39m                        [49m
@@ -400,8 +400,8 @@ exports[`monitor frames > list at 70 columns 1`] = `
  ✓ finished        idle      12m                                      
     done: All checks passed.                                          
  ■ fix-hooks       WAITING   12m q2
-    … bun run check · 20s · 2 subagents
- ⣾ parser          running   12m 3 hooks
+    … bun run check · 20s
+ ⣾ parser          running   12m 2 deferred
     “Checking the parser boundaries”
 · 1 idle run older than 24h
 ── other ──────────────────────────────────────────────── 1 waiting ──
@@ -447,8 +447,6 @@ exports[`monitor frames > list at 100 columns 1`] = `
     done: All checks passed.                                                                        
  ■ fix-hooks        sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ⣾ parser           sol · med       running   12m Fix hooks                     ━─────  2 deferred …
     “Checking the parser boundaries”
 · 1 idle run older than 24h
@@ -456,6 +454,8 @@ exports[`monitor frames > list at 100 columns 1`] = `
    RUN              MODEL · EFFORT  STATUS        TASK           PROGRESS       BUDGET  FLAGS
  ■ other            sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
+
+
 
 
 
@@ -490,8 +490,6 @@ exports[`monitor frames > list at 140 columns 1`] = `
     done: All checks passed.                                                                                                                
  ■ fix-hooks            sol · high      WAITING    12m Fix hooks                 ·                           ━━────────  12/60m q2 pending …
     … bun run check · 20s
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ⣾ parser               sol · med       running    12m Fix hooks                 ·                           ━━────────  12/60m 2 deferred …
     “Checking the parser boundaries”
 · 1 idle run older than 24h
@@ -499,6 +497,8 @@ exports[`monitor frames > list at 140 columns 1`] = `
    RUN                  MODEL · EFFORT  STATUS         TASK                      PACE         PROGRESS       BUDGET             FLAGS
  ■ other                sol · high      WAITING    12m Fix hooks                 ·                           ━━────────  12/60m q2 pending …
     … bun run check · 20s
+
+
 
 
 
@@ -536,8 +536,6 @@ exports[`monitor frames > outdated active at 100 columns 1`] = `
     done: All checks passed.                                                                        
  ■ fix-hooks        sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ⣾ parser           sol · med       running   12m Fix hooks                     ━─────  2 deferred …
     “Checking the parser boundaries”
 · 1 idle run older than 24h
@@ -545,6 +543,8 @@ exports[`monitor frames > outdated active at 100 columns 1`] = `
    RUN              MODEL · EFFORT  STATUS        TASK           PROGRESS       BUDGET  FLAGS
  ■ other            sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
+
+
 
 
 
@@ -579,8 +579,6 @@ exports[`monitor frames > outdated active colors 1`] = `
 [48;2;27;30;26m[38;2;154;162;148m    done: All checks passed.[39m                                                                                                                [49m
 [48;2;18;20;18m [38;2;255;91;20m■[39m [1m[38;2;228;232;224mfix-hooks            [22m[38;2;154;162;148msol · high      [38;2;255;91;20mwaiting    12m [38;2;228;232;224mFix hooks                 [38;2;255;91;20m·            [39m               [38;2;111;168;255m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;255;91;20mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;111;168;255m…[38;2;228;232;224m bun run check[38;2;154;162;148m · 20s[39m                                                                                                                   [49m
-[48;2;18;20;18m[38;2;45;50;43m    ├─ [38;2;111;168;255m⠿[38;2;228;232;224m /root/acceptance_tests[38;2;154;162;148m  working · 20s ago · gpt-6-sol · medium[39m                                                                     [49m
-[48;2;18;20;18m[38;2;45;50;43m    └─ [38;2;154;162;148m·[38;2;228;232;224m /root/review[38;2;154;162;148m  idle · 2m ago[39m                                                                                                        [49m
 [48;2;18;20;18m [38;2;111;168;255m⣾[39m [1m[38;2;228;232;224mparser               [22m[38;2;154;162;148msol · med       [38;2;111;168;255mrunning    12m [38;2;228;232;224mFix hooks                 [38;2;111;168;255m·            [39m               [38;2;111;168;255m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;226;192;79m2 deferred[38;2;154;162;148m …[39m[49m
 [48;2;18;20;18m[38;2;154;162;148m    “Checking the parser boundaries”[39m                                                                                                        [49m
 [48;2;18;20;18m[38;2;154;162;148m· 1 idle run older than 24h[39m                                                                                                                 [49m
@@ -588,6 +586,8 @@ exports[`monitor frames > outdated active colors 1`] = `
 [48;2;18;20;18m[38;2;154;162;148m   RUN                  MODEL · EFFORT  STATUS         TASK                      PACE         PROGRESS       BUDGET             FLAGS[39m       [49m
 [48;2;18;20;18m [38;2;255;91;20m■[39m [1m[38;2;228;232;224mother                [22m[38;2;154;162;148msol · high      [38;2;255;91;20mwaiting    12m [38;2;228;232;224mFix hooks                 [38;2;255;91;20m·            [39m               [38;2;111;168;255m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;255;91;20mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;111;168;255m…[38;2;228;232;224m bun run check[38;2;154;162;148m · 20s[39m                                                                                                                   [49m
+[48;2;18;20;18m                                                                                                                                            [49m
+[48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -751,8 +751,6 @@ exports[`monitor frames > reconnecting at 100 columns 1`] = `
     done: All checks passed.                                                                        
  ■ fix-hooks        sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
-    ├─ ⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ⣾ parser           sol · med       running   12m Fix hooks                     ━─────  2 deferred …
     “Checking the parser boundaries”
 · 1 idle run older than 24h
@@ -760,6 +758,8 @@ exports[`monitor frames > reconnecting at 100 columns 1`] = `
    RUN              MODEL · EFFORT  STATUS        TASK           PROGRESS       BUDGET  FLAGS
  ■ other            sol · high      WAITING   12m Fix hooks                     ━─────  q2 pending …
     … bun run check · 20s
+
+
 
 
 
@@ -794,8 +794,6 @@ exports[`monitor frames > reconnecting colors 1`] = `
 [48;2;27;30;26m[38;2;154;162;148m    done: All checks passed.[39m                                                                                                                [49m
 [48;2;18;20;18m [38;2;154;162;148m■[39m [1m[38;2;154;162;148mfix-hooks            [22msol · high      waiting    12m Fix hooks                 ·            [39m               [38;2;154;162;148m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;154;162;148mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;154;162;148m… bun run check · 20s[39m                                                                                                                   [49m
-[48;2;18;20;18m[38;2;45;50;43m    ├─ [38;2;154;162;148m⠿ /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium[39m                                                                     [49m
-[48;2;18;20;18m[38;2;45;50;43m    └─ [38;2;154;162;148m· /root/review  idle · 2m ago[39m                                                                                                        [49m
 [48;2;18;20;18m [38;2;154;162;148m⣾[39m [1m[38;2;154;162;148mparser               [22msol · med       running    12m Fix hooks                 ·            [39m               [38;2;154;162;148m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;154;162;148m2 deferred …[39m[49m
 [48;2;18;20;18m[38;2;154;162;148m    “Checking the parser boundaries”[39m                                                                                                        [49m
 [48;2;18;20;18m[38;2;154;162;148m· 1 idle run older than 24h[39m                                                                                                                 [49m
@@ -803,6 +801,8 @@ exports[`monitor frames > reconnecting colors 1`] = `
 [48;2;18;20;18m[38;2;154;162;148m   RUN                  MODEL · EFFORT  STATUS         TASK                      PACE         PROGRESS       BUDGET             FLAGS[39m       [49m
 [48;2;18;20;18m [38;2;154;162;148m■[39m [1m[38;2;154;162;148mother                [22msol · high      waiting    12m Fix hooks                 ·            [39m               [38;2;154;162;148m━━[38;2;45;50;43m────────[38;2;154;162;148m  12/60m[39m [38;2;154;162;148mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;154;162;148m… bun run check · 20s[39m                                                                                                                   [49m
+[48;2;18;20;18m                                                                                                                                            [49m
+[48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
@@ -879,8 +879,6 @@ exports[`monitor frames > saved at 100 columns 1`] = `
     done: All checks passed.                                                                        
  ◌ fix-hooks        sol · high      WAITING · not supervised   12m Fix h…                       q2 …
     … bun run check · 20s
-    ├─ · /root/acceptance_tests  working · 20s ago · gpt-6-sol · medium
-    └─ · /root/review  idle · 2m ago
  ◌ parser           sol · med       running · not supervised   12m Fix h…                       2 d…
     “Checking the parser boundaries”
 · 1 idle run older than 24h
@@ -888,6 +886,8 @@ exports[`monitor frames > saved at 100 columns 1`] = `
    RUN              MODEL · EFFORT  STATUS                         TASK   PROGRESS       BUDGET FLA…
  ◌ other            sol · high      WAITING · not supervised   12m Fix h…                       q2 …
     … bun run check · 20s
+
+
 
 
 
@@ -922,8 +922,6 @@ exports[`monitor frames > saved colors 1`] = `
 [48;2;27;30;26m[38;2;154;162;148m    done: All checks passed.[39m                                                                                                                [49m
 [48;2;18;20;18m [38;2;154;162;148m◌[39m [1m[38;2;228;232;224mfix-hooks            [22m[38;2;154;162;148msol · high      waiting · not supervised   12m [38;2;228;232;224mFix hooks [38;2;154;162;148m·            [39m                                  [38;2;255;91;20mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;111;168;255m…[38;2;228;232;224m bun run check[38;2;154;162;148m · 20s[39m                                                                                                                   [49m
-[48;2;18;20;18m[38;2;45;50;43m    ├─ [38;2;154;162;148m·[38;2;228;232;224m /root/acceptance_tests[38;2;154;162;148m  working · 20s ago · gpt-6-sol · medium[39m                                                                     [49m
-[48;2;18;20;18m[38;2;45;50;43m    └─ [38;2;154;162;148m·[38;2;228;232;224m /root/review[38;2;154;162;148m  idle · 2m ago[39m                                                                                                        [49m
 [48;2;18;20;18m [38;2;154;162;148m◌[39m [1m[38;2;228;232;224mparser               [22m[38;2;154;162;148msol · med       running · not supervised   12m [38;2;228;232;224mFix hooks [38;2;154;162;148m·            [39m                                  [38;2;226;192;79m2 deferred[38;2;154;162;148m …[39m[49m
 [48;2;18;20;18m[38;2;154;162;148m    “Checking the parser boundaries”[39m                                                                                                        [49m
 [48;2;18;20;18m[38;2;154;162;148m· 1 idle run older than 24h[39m                                                                                                                 [49m
@@ -931,6 +929,8 @@ exports[`monitor frames > saved colors 1`] = `
 [48;2;18;20;18m[38;2;154;162;148m   RUN                  MODEL · EFFORT  STATUS                         TASK      PACE         PROGRESS       BUDGET             FLAGS[39m       [49m
 [48;2;18;20;18m [38;2;154;162;148m◌[39m [1m[38;2;228;232;224mother                [22m[38;2;154;162;148msol · high      waiting · not supervised   12m [38;2;228;232;224mFix hooks [38;2;154;162;148m·            [39m                                  [38;2;255;91;20mq2 pending …[39m[49m
 [48;2;18;20;18m    [38;2;111;168;255m…[38;2;228;232;224m bun run check[38;2;154;162;148m · 20s[39m                                                                                                                   [49m
+[48;2;18;20;18m                                                                                                                                            [49m
+[48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m
 [48;2;18;20;18m                                                                                                                                            [49m

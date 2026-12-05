@@ -104,21 +104,11 @@ it.effect("reads saved runs, questions, titles and failures without changing any
       assert.deepStrictEqual(run.stateSince, at);
       assert.deepStrictEqual(
         {
-          subagents: run.subagents,
           quiet: run.quiet,
           lastActivityAt: run.lastActivityAt,
-          retrying: run.retrying,
-          hooksBlocked: run.hooksBlocked,
           outsideMayChange: run.outsideMayChange,
         },
-        {
-          subagents: [],
-          quiet: false,
-          lastActivityAt: null,
-          retrying: null,
-          hooksBlocked: 0,
-          outsideMayChange: null,
-        },
+        { quiet: false, lastActivityAt: null, outsideMayChange: null },
       );
       assert.strictEqual(run.tokensTotal, 15);
     }

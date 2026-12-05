@@ -19,7 +19,6 @@ export function openDetail(
       task: 0,
       digest: 0,
       questions: 0,
-      subagents: 0,
       handoff: 0,
       commands: 0,
       files: 0,

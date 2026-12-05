@@ -63,7 +63,6 @@ export function buildDigest(
         (command) =>
           command.status === "failed" || (command.exitCode !== null && command.exitCode !== 0),
       ).length,
-      blockedByHooks: events.filter((entry) => entry.event._tag === "HookBlocked").length,
       last: last === undefined ? null : { command: last.command, exitCode: last.exitCode },
     },
     filesWritten: worktree?.filesWritten ?? null,
@@ -174,9 +173,7 @@ export function renderDigest(digest: Digest): string {
     lines.push(
       `question:  ${question.id} deferred, unanswered (${question.kind}): ${question.question}`,
     );
-  lines.push(
-    `commands:  ${digest.commands.total} (${digest.commands.failed} failed, ${digest.commands.blockedByHooks} blocked by repo hooks)`,
-  );
+  lines.push(`commands:  ${digest.commands.total} (${digest.commands.failed} failed)`);
   lines.push(
     digest.commands.last === null
       ? "  last:    (none)"

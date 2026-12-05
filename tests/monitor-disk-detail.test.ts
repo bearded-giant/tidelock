@@ -163,7 +163,6 @@ it.effect(
       assert.deepStrictEqual(detail?.digest.commands, {
         total: 1,
         failed: 1,
-        blockedByHooks: 0,
         last: { command: "false", exitCode: 1 },
       });
       assert.strictEqual(detail?.digest.filesWritten, null);

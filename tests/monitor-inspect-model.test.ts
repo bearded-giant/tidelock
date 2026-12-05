@@ -303,11 +303,11 @@ describe("monitor inspection", () => {
     });
   });
   it.each([
-    ["1", "all", 14],
+    ["1", "all", 11],
     ["2", "commands", 3],
     ["3", "files", 1],
     ["4", "messages", 1],
-    ["5", "questions", 7],
+    ["5", "questions", 4],
   ])("filters %s to %s", (shortcut, filter, count) => {
     const state = key(inspectStart(), shortcut);
     expect(view(state).feedTabs).toEqual({ filter, search: "", editing: false });
@@ -318,10 +318,7 @@ describe("monitor inspection", () => {
     let state = key(inspectStart(), "/");
     expect(view(state).feedTabs?.editing).toBe(true);
     state = reduce(state, { type: "feed-search-text", text: "LINT" });
-    expect(feed(state)?.lines.map((l) => l.text)).toEqual([
-      "bun run lint",
-      "pre-commit: Fix lint first.",
-    ]);
+    expect(feed(state)?.lines.map((l) => l.text)).toEqual(["bun run lint"]);
     expect(key(state, "5").detail?.feedFilter).toBe("all");
     state = key(state, "enter");
     expect(view(state).feedTabs).toEqual({ filter: "all", search: "LINT", editing: false });
@@ -340,7 +337,7 @@ describe("monitor inspection", () => {
     expect(key(overlay, "D").pager).toBeNull();
   });
   it("draws timeline slices with working, quiet, failed and question marks", () => {
-    const data = detail(run("timeline", { state: "running", subagents: detail().run.subagents }));
+    const data = detail(run("timeline", { state: "running" }));
     const events = detailEvents().map((event, index) => ({
       ...event,
       at: at(-3500000 + index * 300000),
@@ -351,13 +348,11 @@ describe("monitor inspection", () => {
     expect(model.timeline?.cells).toContainEqual({ glyph: "┄", tone: "muted" });
     expect(model.timeline?.cells).toContainEqual({ glyph: "×", tone: "failed" });
     expect(model.timeline?.cells).toContainEqual({ glyph: "■", tone: "signal" });
-    expect(model.timeline?.subagentCells).toHaveLength(100);
     expect(model.timeline?.ticks).toMatch(/\d\d:\d\d/);
     expect(model.timeline?.legend).toBe("━ working  × failed command  ┄ quiet  ■ question");
   });
-  it("hides timeline below 40 columns and outside detail, with no phantom subagents", () => {
+  it("hides timeline below 40 columns and outside detail", () => {
     const state = inspectStart(detail(run()));
-    expect(view(state).timeline?.subagentCells).toBeNull();
     expect(view(reduce(state, { type: "resize", columns: 39, rows: 40 })).timeline).toBeNull();
     expect(view(key(state, "escape")).timeline).toBeNull();
   });

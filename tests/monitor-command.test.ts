@@ -21,7 +21,7 @@ import { makeSupervisor } from "../src/supervisor";
 import { questionTurn } from "./fixtures/fake-acp-agent/scenarios";
 import { listeningSockets, runCli, tempDir } from "./helpers/cli";
 import { eventsFixture, eventsPlatform, readTurn } from "./helpers/events";
-import { live, overview, question, run, subagents } from "./helpers/monitor";
+import { live, overview, question, run } from "./helpers/monitor";
 import { monitorTerminal } from "./helpers/monitor-terminal";
 import { testTempRoot } from "./helpers/platform";
 
@@ -460,23 +460,24 @@ describe("monitor command", () => {
       );
     },
   );
-  it("forwards Page Down and Page Up to reach a long subagent list", async () => {
+  it("forwards Page Down and Page Up to reach a long run list", async () => {
     const terminal = monitorTerminal(100, 24);
     const controller = new AbortController();
+    const runs = Array.from({ length: 14 }, (_, index) =>
+      run(`child-${String(index).padStart(2, "0")}`),
+    );
     const pending = runCli(["monitor"], {
       signal: controller.signal,
-      program: parsed(["monitor"], terminal, () =>
-        Stream.make(live([run("many", { subagents: subagents(24) })])),
-      ),
+      program: parsed(["monitor"], terminal, () => Stream.make(live(runs))),
     });
     try {
       await terminal.waitFor("child-00");
-      expect(terminal.output()).not.toContain("child-23");
+      expect(terminal.output()).not.toContain("child-13");
       terminal.stdin.push("\u001b[6~");
-      await terminal.waitFor("child-23");
+      await terminal.waitFor("child-13");
       const before = terminal.output().length;
       terminal.stdin.push("\u001b[5~");
-      await terminal.waitFor("many", before);
+      await terminal.waitFor("child-00", before);
       terminal.stdin.push("q");
       expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
     } finally {

@@ -89,7 +89,6 @@ function model(columns = 140): ViewModel {
         { glyph: "━", tone: "running" },
         { glyph: "■", tone: "signal" },
       ],
-      subagentCells: [{ glyph: "·", tone: "muted" }],
       ticks: "11:52     12:04",
       legend: "working · waiting",
     },
@@ -126,7 +125,7 @@ it("keeps the selected file visible when the timeline shrinks its pane", () => {
       detail: {
         ...value.detail,
         header: Array.from(
-          { length: 14 },
+          { length: 16 },
           (_, index) => [`field ${index}`, `value ${index}`] as const,
         ),
         panes: [

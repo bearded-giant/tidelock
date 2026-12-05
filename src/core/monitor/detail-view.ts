@@ -9,7 +9,6 @@ import {
   detailHeader,
   digestFacts,
   questionFrame,
-  subagentLines,
 } from "./detail-facts";
 import { filteredEvents } from "./detail-filter";
 import { detailPanes } from "./detail-panes";
@@ -47,22 +46,8 @@ export function detailAnimating(state: State, detail: DetailView | null): boolea
   if (!detail || detail.status === "archived") return false;
   if (unsupervised(state.detail?.feed)) return false;
   if (detail.status === "loading" || detail.status === "reconnecting") return true;
-  const { offset, headerHeight, height } = detailLayout(detail, state.columns, state.rows);
-  const visible = (position: number) => position >= offset && position < offset + height;
-  if (detail.state && ["running", "starting", "waiting"].includes(detail.state) && visible(0))
-    return true;
-  let position = headerHeight;
-  for (const pane of detail.panes) {
-    if (state.columns >= 120 && pane.id === "feed") continue;
-    if (
-      pane.lines
-        .slice(pane.offset, pane.offset + pane.height - 2)
-        .some((line, index) => line.kind === "working" && visible(position + 1 + index))
-    )
-      return true;
-    position += pane.height;
-  }
-  return false;
+  const { offset } = detailLayout(detail, state.columns, state.rows);
+  return offset === 0 && ["running", "starting", "waiting"].includes(detail.state ?? "");
 }
 /** Splits multiline detail text into safe terminal lines. */
 export const textLines = (text: string, tone: Tone = "fg"): DetailLine[] =>
@@ -84,7 +69,6 @@ export function feedLines(events: readonly RunEvent[], data: Detail): DetailLine
       case "AgentMessage":
         return line(firstProseLine(event.text), "fg");
       case "QuestionAsked":
-      case "HookBlocked":
         return questionFrame(event, data, timestamp);
       default: {
         const text = eventText(event);
@@ -136,15 +120,11 @@ function detailEntries(
   data: Detail,
   detail: NonNullable<State["detail"]>,
 ): Record<PaneId, readonly DetailLine[]> {
-  const run = data.run;
+  const _run = data.run;
   const entries: Record<PaneId, readonly DetailLine[]> = {
     task: textLines(data.contract || "No contract recorded."),
     digest: digestFacts(data).map((text) => ({ text: oneLine(text), tone: "fg" })),
     questions: questionLines(state, data, detail),
-    subagents:
-      state.columns < 80
-        ? textLines(`${run.subagents.length} subagents`, "muted")
-        : subagentLines(run, detail.feed, state.now),
     handoff: textLines(data.handoff?.text ?? "No hand-off available."),
     commands: detailCommands(state, data).map((text) => ({ text, tone: "fg" })),
     files: changedLines(detail.changes),
@@ -200,10 +180,6 @@ function eventText(event: RunEvent["event"]): string | null {
       return `resumed ${event.model} · ${event.sandbox}`;
     case "Interrupted":
       return event.by === "monitor" ? "interrupted from monitor" : `interrupted by ${event.by}`;
-    case "Retrying":
-      return `retrying: ${event.message}`;
-    case "McpStartupFailed":
-      return `MCP ${event.server}: ${event.error ?? "startup failed"}`;
     case "Steered":
       return `steer: ${event.message}`;
     case "TokenUsage":

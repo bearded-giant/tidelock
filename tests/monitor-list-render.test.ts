@@ -25,7 +25,6 @@ const row: RowView = {
   activityAge: "20s",
   flags: [{ text: "read-only", tone: "muted" }],
   budget: { filled: 4, label: "24/60m", tone: "running" },
-  subagents: [],
   task: "Retry failed daemon connects with backoff and preserve the wire protocol",
   modelLabel: "sol · high",
   progress: { text: "t2 · 31 cmds", failed: 3 },

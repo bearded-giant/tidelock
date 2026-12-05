@@ -58,12 +58,7 @@ const commands = Array.from({ length: 84 }, (_, index) =>
     index,
   ),
 );
-const events = [
-  ...commands,
-  event({ _tag: "HookBlocked", event: "preToolUse", feedback: "denied" }, 84),
-  event({ _tag: "McpStartupFailed", server: "private-server", error: "no login" }, 85),
-  event({ _tag: "Retrying", message: "reconnecting silently" }, 86),
-];
+const events = commands;
 const tokens = {
   input: 4_100_000,
   cachedInput: 3_936_000,
@@ -203,12 +198,11 @@ describe("digest data", () => {
     ).toBe(DateTime.toEpochMillis(run.updatedAt) - DateTime.toEpochMillis(run.createdAt));
   });
 
-  it("counts commands, failed status or nonzero exits and hook blocks, selecting the last command", () => {
+  it("counts commands, failed status or nonzero exits, selecting the last command", () => {
     const digest = fullDigest();
     expect(digest.commands).toEqual({
       total: 84,
       failed: 3,
-      blockedByHooks: 1,
       last: { command: "bun run test:unit tests/cli.test.ts", exitCode: 1 },
     });
     expect(digest.elapsedMs).toBe(724_000);
@@ -223,7 +217,6 @@ describe("digest data", () => {
     expect(digest.tokens).toEqual(tokens);
     expect(digest.failure).toBeNull();
     expect(Schema.decodeUnknownSync(Digest)(Schema.encodeSync(Digest)(digest))).toEqual(digest);
-    expect(renderDigest(digest)).not.toMatch(/private-server|reconnecting silently|no login/);
   });
 
   it("counts a failed command once, handles a missing exit code, and ignores file-change items for counts", () => {
@@ -254,7 +247,6 @@ describe("digest data", () => {
     expect(digest.commands).toEqual({
       total: 2,
       failed: 1,
-      blockedByHooks: 0,
       last: { command: "declined", exitCode: null },
     });
     expect(digest.filesWritten).toBeNull();
@@ -301,7 +293,7 @@ describe("human digest", () => {
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      2 (followup)",
         "question:  q2 (blocked) pending 1m10s: lint rejects the CLI-help test's runtime imports under src/",
-        "commands:  84 (3 failed, 1 blocked by repo hooks)",
+        "commands:  84 (3 failed)",
         "  last:    bun run test:unit tests/cli.test.ts  exit=1",
         "files written:",
         "  src/cli.ts",
@@ -378,7 +370,7 @@ describe("human digest", () => {
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      0",
         "question:  (none)",
-        "commands:  0 (0 failed, 0 blocked by repo hooks)",
+        "commands:  0 (0 failed)",
         "  last:    (none)",
         "files written:  (none)",
         "outside May change:  (no May change entry)",

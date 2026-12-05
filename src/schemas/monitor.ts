@@ -3,18 +3,6 @@ import { ProviderId } from "./provider";
 
 const Timestamp = Schema.DateTimeUtcFromString;
 
-export const SubAgentView = Schema.Struct({
-  threadId: Schema.String,
-  path: Schema.String,
-  model: Schema.NullOr(Schema.String),
-  effort: Schema.NullOr(Schema.String),
-  state: Schema.Literals(["working", "idle"]),
-  startedAt: Timestamp,
-  lastInteractionAt: Timestamp,
-  interactions: Schema.Int,
-}).annotate({ title: "SubAgentView", description: "A supervised run's child agent" });
-export type SubAgentView = typeof SubAgentView.Type;
-
 export const InterruptedBy = Schema.Literals(["orchestrator", "budget", "repo-hooks", "monitor"]);
 export type InterruptedBy = typeof InterruptedBy.Type;
 
@@ -71,12 +59,9 @@ export const RunView = Schema.Struct({
   failure: Schema.NullOr(
     Schema.Struct({ message: Schema.String, hint: Schema.NullOr(Schema.String) }),
   ),
-  retrying: Schema.NullOr(Schema.Struct({ at: Timestamp, message: Schema.String })),
-  hooksBlocked: Schema.Int,
   outsideMayChange: Schema.NullOr(Schema.Number),
   quiet: Schema.Boolean,
   lastActivityAt: Schema.NullOr(Timestamp),
-  subagents: Schema.Array(SubAgentView),
   warnings: Schema.Array(Schema.String),
   // Commands finished in this run so far, and how many exited non-zero; null when unknown.
   commands: Schema.NullOr(Schema.Struct({ total: Schema.Int, failed: Schema.Int })),
