@@ -5482,7 +5482,7 @@ else {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live("reports a failed turn with its failure hint and cancels its questions", () =>
+  it.live("reports a failed turn with its failure and cancels its questions", () =>
     Effect.gen(function* () {
       const f = yield* agy({ rules: [] });
       const failGate = yield* fifoGate(f.root, "fail");
@@ -5495,13 +5495,12 @@ else {
       expect(asked.runs).toMatchObject([{ kind: "question" }]);
       yield* f.fs.writeFileString(failGate.release, "go");
       const ended = yield* f.wait({ after: asked.cursor });
-      // agy reports no error kind, so no failure gets a hint.
       expect(ended.runs).toMatchObject([
         {
           kind: "failed",
           digest: {
             state: "failed",
-            failure: { message: "agy refused the turn: rate limited", hint: null },
+            failure: { message: "agy refused the turn: rate limited" },
             questions: [],
           },
         },

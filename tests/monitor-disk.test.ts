@@ -112,10 +112,7 @@ it.effect("reads saved runs, questions, titles and failures without changing any
       );
       assert.strictEqual(run.tokensTotal, 15);
     }
-    assert.deepStrictEqual(view.runs[0]?.failure, {
-      message: "Usage limit reached",
-      hint: null,
-    });
+    assert.deepStrictEqual(view.runs[0]?.failure, { message: "Usage limit reached" });
     assert.deepStrictEqual(view.runs[0]?.activity, {
       kind: "failure",
       text: "Usage limit reached",

@@ -66,7 +66,7 @@ export function buildDigest(
     outsideMayChange: worktree?.outsideMayChange ?? null,
     newInGitStatus: worktree?.newInGitStatus ?? null,
     tokens: run.tokens,
-    failure: run.failure === null ? null : { message: run.failure.message, hint: null },
+    failure: run.failure,
     ...(interruption?._tag === "Interrupted" ? { interruptedBy: interruption.by } : {}),
     warnings: [...new Set(run.warnings)],
   };
@@ -186,13 +186,7 @@ export function renderDigest(digest: Digest): string {
     const cached = input === 0 ? 0 : Math.round((100 * cachedInput) / input);
     lines.push(`tokens:    ${tokenCount(input)} in (${cached}% cached), ${tokenCount(output)} out`);
   }
-  if (digest.failure !== null) {
-    lines.push(`failure:   ${digest.failure.message}`);
-    if (digest.failure.hint === "transient")
-      lines.push("transient: send a short followup like 'continue'");
-    if (digest.failure.hint === "usage-limit")
-      lines.push("usage-limit: the plan's usage limit was reached");
-  }
+  if (digest.failure !== null) lines.push(`failure:   ${digest.failure.message}`);
   for (const warning of digest.warnings) lines.push(`warning:   ${warning}`);
   return lines.join("\n");
 }

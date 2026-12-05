@@ -283,12 +283,7 @@ export const Digest = Schema.Struct({
   outsideMayChange: Schema.NullOr(Schema.Array(Schema.String)),
   newInGitStatus: Schema.NullOr(Schema.Array(Schema.String)),
   tokens: Schema.NullOr(TokenTotals),
-  failure: Schema.NullOr(
-    Schema.Struct({
-      message: Schema.String,
-      hint: Schema.NullOr(Schema.Literals(["transient", "usage-limit"])),
-    }),
-  ),
+  failure: Schema.NullOr(RunFailure),
   // Set while the run is interrupted: the cause of its latest interruption.
   interruptedBy: Schema.optionalKey(InterruptedBy),
   warnings: Schema.Array(Schema.String),

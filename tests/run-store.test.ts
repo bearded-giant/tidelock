@@ -448,6 +448,20 @@ it.effect("does not discover unpublished staging directories", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("reads a stored failure that still carries a hint key", () =>
+  Effect.gen(function* () {
+    const { fs, dir, run } = yield* setup();
+    const stored = {
+      ...Schema.encodeSync(RunRecord)(run),
+      state: "failed",
+      failure: { message: "exit 1", hint: "transient" },
+      formatVersion: 3,
+    };
+    yield* fs.writeFileString(`${dir}/run.json`, JSON.stringify(stored));
+    expect((yield* Store.readRun(dir)).failure).toEqual({ message: "exit 1" });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect("writes versioned records and reads the legacy unversioned format", () =>
   Effect.gen(function* () {
     const { fs, dir, run } = yield* setup();

@@ -21,11 +21,7 @@ function runLines(run: RunView, own: boolean, executable: string, now: number) {
         `${question.id} (${question.kind}) pending ${elapsed(question.askedAt, now)}${question.defersAt === null ? "" : `, auto-defer in ${age(DateTime.toEpochMillis(question.defersAt) - now)}`}: ${oneLine(question.text)}`,
     ),
     ...(run.unansweredCount > 0 ? [`${run.unansweredCount} deferred, unanswered`] : []),
-    ...(run.failure === null
-      ? []
-      : [
-          `failure${run.failure.hint === null ? "" : ` (${run.failure.hint})`}: ${oneLine(run.failure.message)}`,
-        ]),
+    ...(run.failure === null ? [] : [`failure: ${oneLine(run.failure.message)}`]),
     ...(run.outsideMayChange ? [`${run.outsideMayChange} outside scope`] : []),
     ...(run.quiet
       ? [`quiet ${run.lastActivityAt === null ? "" : elapsed(run.lastActivityAt, now)}`]

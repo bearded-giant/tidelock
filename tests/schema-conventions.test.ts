@@ -12,7 +12,7 @@ import {
 } from "../src/schemas/daemon";
 import { Overview } from "../src/schemas/monitor";
 import { AskOrchestratorArguments, askOrchestratorDefinition } from "../src/schemas/questions";
-import { detail } from "./helpers/monitor";
+import { detail, run } from "./helpers/monitor";
 
 const OrderId = Schema.String.check(Schema.isMinLength(1)).pipe(Schema.brand("OrderId"));
 
@@ -52,12 +52,26 @@ describe("Schema conventions", () => {
   });
 
   it("decodes a Detail from a daemon that still sends removed run and digest fields", () => {
-    const wire = Schema.encodeSync(DaemonResult)(detail());
+    const failed = detail(run("failed", { state: "failed", failure: { message: "exit 1" } }));
+    const wire = Schema.encodeSync(DaemonResult)({
+      ...failed,
+      digest: { ...failed.digest, failure: { message: "exit 1" } },
+    });
     if (wire._tag !== "Detail") throw new Error("expected a Detail");
     const stale = {
       ...wire,
-      run: { ...wire.run, subagents: [], retrying: null, hooksBlocked: 0 },
-      digest: { ...wire.digest, commands: { ...wire.digest.commands, blockedByHooks: 0 } },
+      run: {
+        ...wire.run,
+        subagents: [],
+        retrying: null,
+        hooksBlocked: 0,
+        failure: { message: "exit 1", hint: null },
+      },
+      digest: {
+        ...wire.digest,
+        commands: { ...wire.digest.commands, blockedByHooks: 0 },
+        failure: { message: "exit 1", hint: "transient" },
+      },
     };
     expect(Schema.encodeSync(DaemonResult)(Schema.decodeUnknownSync(DaemonResult)(stale))).toEqual(
       wire,

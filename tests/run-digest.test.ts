@@ -237,7 +237,7 @@ describe("digest data", () => {
     expect(renderDigest(digest)).toContain("  last:    declined  exit=(none)");
   });
 
-  it("gives a failure no hint", () => {
+  it("reports a failure as its message alone", () => {
     const digest = buildDigest(
       { ...run, state: "failed", failure: { message: "agy refused the turn: quota exceeded" } },
       [],
@@ -246,9 +246,8 @@ describe("digest data", () => {
       now,
       null,
     );
-    expect(digest.failure).toEqual({ message: "agy refused the turn: quota exceeded", hint: null });
+    expect(digest.failure).toEqual({ message: "agy refused the turn: quota exceeded" });
     expect(renderDigest(digest)).toContain("failure:   agy refused the turn: quota exceeded");
-    expect(renderDigest(digest)).not.toMatch(/transient:|usage-limit:/);
   });
 
   it("passes through warnings and clamps negative question ages and elapsed time", () => {

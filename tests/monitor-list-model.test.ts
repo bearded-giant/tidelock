@@ -152,7 +152,7 @@ describe("monitor pinned attention", () => {
         run("failed", {
           state: "failed",
           stateSince: at(-480000),
-          failure: { message: "lint\u001b failed\nstack trace", hint: null },
+          failure: { message: "lint\u001b failed\nstack trace" },
         }),
       ]),
     );

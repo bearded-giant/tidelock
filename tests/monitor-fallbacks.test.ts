@@ -127,7 +127,7 @@ function attention(columns: number) {
       run("lint-sweep", {
         state: "failed",
         stateSince: at(-480000),
-        failure: { message: "bun run check exited 1", hint: null },
+        failure: { message: "bun run check exited 1" },
       }),
       run("migrate-config", { turnStartedAt: at(-3240000) }),
       run("rename-flags", { state: "idle", filesWritten: 2 }),

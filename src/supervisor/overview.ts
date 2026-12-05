@@ -11,7 +11,7 @@ export const OVERVIEW_COALESCE_MS = 250;
 
 export function projectRun(run: Run, repo: string, now: number): RunView {
   const record = run.record;
-  // Reuse the digest's failure classification without reading its journals or refreshing git.
+  // Reuse the digest's sandbox rule without reading its journals or refreshing git.
   const digest = buildDigest(record, [], [], run.dir, now, run.worktree);
   const current = activity({
     state: record.state,

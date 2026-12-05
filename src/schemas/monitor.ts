@@ -56,9 +56,7 @@ export const RunView = Schema.Struct({
     }),
   ),
   unansweredCount: Schema.Int,
-  failure: Schema.NullOr(
-    Schema.Struct({ message: Schema.String, hint: Schema.NullOr(Schema.String) }),
-  ),
+  failure: Schema.NullOr(Schema.Struct({ message: Schema.String })),
   outsideMayChange: Schema.NullOr(Schema.Number),
   quiet: Schema.Boolean,
   lastActivityAt: Schema.NullOr(Timestamp),
