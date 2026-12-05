@@ -1,17 +1,17 @@
-import { fileURLToPath } from "node:url";
 import { NodeRuntime, NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { daemon } from "../../../src/daemon/server";
 import { DaemonSockets } from "../../../src/daemon/sockets";
 import { DaemonUnavailable, RunConflict } from "../../../src/errors";
-import { openConnection } from "../../../src/providers/codex/client";
+import { connectAgy } from "../../../src/providers/agy/connection";
 import { Host } from "../../../src/services/host";
 
 const dataDir = process.argv[2];
 if (dataDir === undefined) throw new Error("data directory required");
 const build = process.argv[3] === "daemon" ? "test" : (process.argv[3] ?? "test");
 const mode = process.argv[4];
+const agyBin = process.argv[5];
 const parent = process.ppid;
 const parentIsAlive = () => process.ppid === parent;
 if (mode === "legacy") {
@@ -25,7 +25,9 @@ if (mode === "legacy") {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const path = yield* Path.Path;
       const busy = Effect.gen(function* () {
-        return (mode === "busy" || mode === "codex-busy") && !(yield* fs.exists(`${dataDir}/idle`));
+        return (
+          (mode === "busy" || mode === "settings-busy") && !(yield* fs.exists(`${dataDir}/idle`))
+        );
       }).pipe(Effect.orDie);
       const ready = yield* Deferred.make<void>();
       const running = yield* Effect.forkScoped(
@@ -35,20 +37,23 @@ if (mode === "legacy") {
           handler: (body) =>
             Effect.gen(function* () {
               if (body._tag === "Shutdown" && (yield* busy)) return yield* new RunConflict();
-              if (body._tag === "Status" && mode === "app-server") {
-                const fake = fileURLToPath(new URL("../fake-app-server/main.mjs", import.meta.url));
+              if (body._tag === "Status" && mode === "provider") {
+                if (agyBin === undefined)
+                  return yield* Effect.die("provider mode needs an agy path");
                 yield* Effect.scoped(
-                  openConnection({
-                    codexBin: fake,
+                  connectAgy({
+                    agyBin,
+                    home: dataDir,
                     env: {
                       PATH: process.env.PATH ?? "",
-                      FAKE_APP_SERVER_SCENARIO: `${dataDir}/scenario.json`,
+                      FAKE_ACP_SCENARIO: `${dataDir}/scenario.json`,
                     },
                     version: "fixture",
+                    executable: [process.execPath, import.meta.filename],
                     stderr: () => Effect.void,
                   }),
                 );
-                yield* fs.writeFileString(`${dataDir}/app-server-cwd`, process.cwd());
+                yield* fs.writeFileString(`${dataDir}/provider-cwd`, process.cwd());
               }
               return { _tag: "Ok" } as const;
             }).pipe(
@@ -62,8 +67,9 @@ if (mode === "legacy") {
               ),
             ),
           busy,
-          codexBin: mode === "environment" ? process.env.CODEX_BIN : process.argv[5],
-          codexHome: mode === "environment" ? process.env.CODEX_HOME : process.argv[6],
+          agyBin: mode === "environment" ? process.env.AGY_BIN : agyBin,
+          codexBin: mode === "environment" ? process.env.CODEX_BIN : process.argv[6],
+          codexHome: mode === "environment" ? process.env.CODEX_HOME : process.argv[7],
           idleLimitMs: 30_000,
         }).pipe(
           Effect.provide(

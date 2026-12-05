@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Layer, Schema, Stream } from "effect";
@@ -15,7 +14,8 @@ import { main } from "../src/main";
 import { AppLayer } from "../src/runtime";
 import { RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
-import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import { message, prompt } from "./fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "./helpers/agy";
 import { claimFixtureEndpoint, daemonEndpoint, testTempRoot } from "./helpers/platform";
 
 const platform = Layer.mergeAll(
@@ -194,7 +194,10 @@ describe("daemon ownership regressions", () => {
         "initial",
       ]);
       yield* git(["worktree", "add", "-qb", "unit", join(repo, "work")]);
-      yield* fs.writeFileString(join(root, "scenario.json"), JSON.stringify(successfulTurn()));
+      yield* fs.writeFileString(
+        join(root, "scenario.json"),
+        JSON.stringify({ rules: [prompt([message("Done.")])] }),
+      );
       const entered = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const children: ChildProcessSpawner.ChildProcessHandle[] = [];
@@ -203,13 +206,7 @@ describe("daemon ownership regressions", () => {
         spawn: (command) =>
           spawner.spawn(command).pipe(
             Effect.tap((child) => {
-              if (
-                !ChildProcess.isStandardCommand(command) ||
-                !(
-                  command.args.includes("--listen") ||
-                  (command.options.shell && command.command.includes("--listen"))
-                )
-              )
+              if (!ChildProcess.isStandardCommand(command) || command.args[0] !== "acp")
                 return Effect.void;
               children.push(child);
               return Effect.addFinalizer(() =>
@@ -222,8 +219,7 @@ describe("daemon ownership regressions", () => {
         HOME: root,
         FOREMAN_HOME: dataDir,
         PATH: process.env.PATH ?? "",
-        CODEX_BIN: fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url)),
-        FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
+        ...acpEnvironment(root, join(root, "scenario.json")),
       };
       const running = yield* Effect.forkScoped(
         main(["daemon"]).pipe(
@@ -247,6 +243,8 @@ describe("daemon ownership regressions", () => {
           worktree: join(repo, "work"),
           contract: "Do the work.",
           write: false,
+          provider: "agy",
+          model: "gemini-4-neon",
           skipDepsCheck: true,
         },
         { dataDir, connectOnly: true },

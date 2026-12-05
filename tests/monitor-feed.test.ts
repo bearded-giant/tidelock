@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { assert, it } from "@effect/vitest";
 import {
@@ -32,12 +31,12 @@ import { lines, requestJson } from "../src/daemon/protocol";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { DaemonUnavailable } from "../src/errors";
-import { Method } from "../src/schemas/codex";
 import { type DaemonRequest, RunName, RunRecord } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
-import { Scenario } from "./fixtures/fake-app-server/scenario";
-import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
+import { AcpScenario } from "./fixtures/fake-acp-agent/scenario";
+import { command, held, message, prompt } from "./fixtures/fake-acp-agent/scenarios";
+import { acpEnvironment } from "./helpers/agy";
 import { claimFixtureEndpoint, daemonEndpoint, testTempRoot } from "./helpers/platform";
 
 const host = {
@@ -57,7 +56,9 @@ const platform = Layer.mergeAll(
     listen: (path) => NodeSocketServer.make({ path }),
   }),
 );
-const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
+const successfulTurn = (): AcpScenario => ({
+  rules: [prompt([...command("ls", "a.txt\n"), message("Created result.txt.")])],
+});
 const name = Schema.decodeUnknownSync(RunName)("unit");
 const savedRecord = (group: string) =>
   Schema.decodeUnknownSync(RunRecord)({
@@ -149,15 +150,13 @@ const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
   const scenarioFile = join(root, "scenario.json");
   yield* fs.writeFileString(
     scenarioFile,
-    Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario),
+    Schema.encodeSync(Schema.fromJsonString(AcpScenario))(scenario),
   );
   const env = {
     HOME: root,
     PATH: process.env.PATH ?? "",
     FOREMAN_HOME: home,
-    CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: fake,
-    FAKE_APP_SERVER_SCENARIO: scenarioFile,
+    ...acpEnvironment(root, scenarioFile),
   };
   const polling = yield* Queue.unbounded<number>();
   const detailPolling = yield* Queue.unbounded<number | undefined>();
@@ -207,6 +206,8 @@ const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
       worktree,
       contract: "# Feed task\nDo the work.",
       write: false,
+      provider: "agy",
+      model: "gemini-4-neon",
       skipDepsCheck: false,
     },
     { dataDir: home, connectOnly: true },
@@ -260,15 +261,7 @@ it.effect(
   "delivers real supervisor detail and steered events, then falls back after daemon shutdown",
   () =>
     Effect.gen(function* () {
-      const scenario = successfulTurn();
-      const f = yield* fixture({
-        rules: [
-          ...scenario.rules.map((rule) =>
-            rule.method === Method.turnStart ? { ...rule, steps: [] } : rule,
-          ),
-          { method: Method.turnSteer, respond: { result: { turnId: "{{turn}}" } } },
-        ],
-      });
+      const f = yield* fixture({ rules: [held([]), held([])] });
       const server = yield* f.launch();
       yield* f.start;
       const feed = yield* collectFeed(detailFeed(f.home, name));

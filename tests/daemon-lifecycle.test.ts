@@ -31,6 +31,7 @@ import { entry } from "../src/logging";
 import { posix } from "../src/platform/posix";
 import { type DaemonResult, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
+import { acpEnvironment } from "./helpers/agy";
 import { runCli } from "./helpers/cli";
 import {
   bunExecutable,
@@ -328,7 +329,7 @@ describe("daemon lifecycle and protocol", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  it.live.each(["codexBin", "codexHome"] as const)(
+  it.live.each(["agyBin", "codexBin", "codexHome"] as const)(
     "replaces an idle daemon with different %s settings and warns while busy",
     (setting) =>
       Effect.gen(function* () {
@@ -337,22 +338,25 @@ describe("daemon lifecycle and protocol", () => {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const bun = bunExecutable();
         const fixture = fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url));
+        const old = { agyBin: "old-agy", codexBin: "old-bin", codexHome: "old-home" };
         const child = yield* spawner.spawn(
-          ChildProcess.make(bun, [fixture, dataDir, "test", "codex-busy", "old-bin", "old-home"], {
-            stderr: "inherit",
-            forceKillAfter: "2 seconds",
-          }),
+          ChildProcess.make(
+            bun,
+            [fixture, dataDir, "test", "settings-busy", old.agyBin, old.codexBin, old.codexHome],
+            { stderr: "inherit", forceKillAfter: "2 seconds" },
+          ),
         );
         yield* ready(dataDir).pipe(Effect.timeout("3 seconds"));
-        const codex = { codexBin: "old-bin", codexHome: "old-home", [setting]: "new-value" };
+        const settings = { ...old, [setting]: "new-value" };
         const replacement = host([
           bun,
           fixture,
           dataDir,
           "test",
           "same",
-          codex.codexBin,
-          codex.codexHome,
+          settings.agyBin,
+          settings.codexBin,
+          settings.codexHome,
         ]);
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
@@ -369,7 +373,7 @@ describe("daemon lifecycle and protocol", () => {
           { _tag: "Ping" },
           {
             dataDir,
-            ...codex,
+            ...settings,
             onOutdated: Effect.sync(() => {
               notices += 1;
             }),
@@ -385,14 +389,15 @@ describe("daemon lifecycle and protocol", () => {
         assert.strictEqual(idle._tag, "Pong");
         if (idle._tag !== "Pong") return;
         assert.notStrictEqual(idle.pid, busy.pid);
-        assert.strictEqual(idle.codexBin, codex.codexBin);
-        assert.strictEqual(idle.codexHome, codex.codexHome);
+        assert.strictEqual(idle.agyBin, settings.agyBin);
+        assert.strictEqual(idle.codexBin, settings.codexBin);
+        assert.strictEqual(idle.codexHome, settings.codexHome);
         assert.strictEqual(notices, 1);
         yield* waitForExit(busy.pid);
       }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
   );
 
-  it.live("opens an app server after the daemon launch directory has been removed", () =>
+  it.live("opens a provider connection after the daemon launch directory has been removed", () =>
     Effect.gen(function* () {
       const root = yield* temp();
       const fs = yield* FileSystem.FileSystem;
@@ -400,14 +405,16 @@ describe("daemon lifecycle and protocol", () => {
       const origin = join(root, "worktree");
       yield* fs.makeDirectory(dataDir);
       yield* fs.makeDirectory(origin);
-      yield* fs.writeFileString(join(dataDir, "scenario.json"), '{"rules":[]}');
+      const scenario = join(dataDir, "scenario.json");
+      yield* fs.writeFileString(scenario, '{"rules":[]}');
       const bun = bunExecutable();
       const executable = host([
         bun,
         fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url)),
         dataDir,
         "test",
-        "app-server",
+        "provider",
+        acpEnvironment(root, scenario).AGY_BIN,
       ]);
       yield* Effect.addFinalizer(() => shutdown(dataDir).pipe(Effect.asVoid, Effect.orDie));
       const previous = process.cwd();
@@ -426,10 +433,35 @@ describe("daemon lifecycle and protocol", () => {
         { _tag: "Ok" },
       );
       assert.strictEqual(
-        yield* fs.readFileString(join(dataDir, "app-server-cwd")),
+        yield* fs.readFileString(join(dataDir, "provider-cwd")),
         yield* fs.realPath(dataDir),
       );
     }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
+  );
+
+  it.live("forwards resolved agy settings to a daemon launched in the data directory", () =>
+    Effect.gen(function* () {
+      const dataDir = yield* temp();
+      const bun = bunExecutable();
+      const executable = host([
+        bun,
+        fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url)),
+        dataDir,
+        "test",
+        "environment",
+      ]);
+      const agy = { agyBin: join(dataDir, "agy") };
+      const logFile = join(dataDir, "caller-logs/shared.jsonl");
+      yield* Effect.addFinalizer(() => shutdown(dataDir).pipe(Effect.asVoid, Effect.orDie));
+      const result = yield* call({ _tag: "Ping" }, { dataDir, ...agy, logFile }).pipe(
+        Effect.provide(executable),
+      );
+      assert.deepInclude(result, agy);
+      assert.strictEqual(
+        yield* (yield* FileSystem.FileSystem).readFileString(join(dataDir, "log-file")),
+        logFile,
+      );
+    }).pipe(Effect.timeout("5 seconds"), Effect.provide(platform)),
   );
 
   it.live("forwards resolved Codex settings to a daemon launched in the data directory", () =>
