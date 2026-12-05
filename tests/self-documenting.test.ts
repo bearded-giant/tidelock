@@ -123,7 +123,7 @@ describe("installed guidance", () => {
     expect(body).toContain("Before the first foreman command in a session, run `foreman guide`");
   });
 
-  it.each(["contract", "contract agy", "contract tests", "contract tests agy"] as const)(
+  it.each(["contract", "contract tests"] as const)(
     "keeps the %s template free of one user's plugins and of files the delegate already loads",
     (topic) => {
       const text = guideTopics[topic];
@@ -133,49 +133,23 @@ describe("installed guidance", () => {
     },
   );
 
-  it.each([
-    {
-      topic: "contract",
-      loads: "Codex loads AGENTS.md",
-      review: 'codex exec --ephemeral --sandbox read-only -m "{REVIEW MODEL}"',
-      config: "`~/.codex`",
-      other: /\bagy\b|GEMINI\.md|~\/\.gemini|REVIEW EFFORT/,
-    },
-    {
-      topic: "contract tests",
-      loads: "Codex loads AGENTS.md",
-      review: 'codex exec --ephemeral --sandbox read-only -m "{REVIEW MODEL}"',
-      config: "`~/.codex`",
-      other: /\bagy\b|GEMINI\.md|~\/\.gemini|REVIEW EFFORT/,
-    },
-    {
-      topic: "contract agy",
-      loads: "agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/",
-      review: 'agy -p "Follow the instructions in {REVIEW DIR}/prompt.md."',
-      config: "`~/.gemini`",
-      other: /codex exec|~\/\.codex|Codex/,
-    },
-    {
-      topic: "contract tests agy",
-      loads: "agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/",
-      review: 'agy -p "Follow the instructions in {REVIEW DIR}/prompt.md."',
-      config: "`~/.gemini`",
-      other: /codex exec|~\/\.codex|Codex/,
-    },
-  ] as const)(
-    "gives the $topic template its provider's instructions and review command only",
-    async ({ topic, loads, review, config, other }) => {
+  it.each(["contract", "contract tests"] as const)(
+    "gives the %s template agy's instructions and review command",
+    async (topic) => {
       const result = await runCli(["guide", ...topic.split(" ")]);
       expect(result.status).toBe(0);
-      expect(result.stdout).toContain(loads);
-      expect(result.stdout).toContain(review);
-      expect(result.stdout).toContain(config);
-      expect(result.stdout).not.toMatch(other);
+      expect(result.stdout).toContain(
+        "agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/",
+      );
+      expect(result.stdout).toContain(
+        'agy -p "Follow the instructions in {REVIEW DIR}/prompt.md."',
+      );
+      expect(result.stdout).toContain("`~/.gemini`");
       expect(result.stdout).not.toMatch(/\$\{|undefined/);
     },
   );
 
-  it.each(["contract", "contract agy", "contract tests", "contract tests agy"] as const)(
+  it.each(["contract", "contract tests"] as const)(
     "has the %s template name entry points, invalid inputs and orchestrator-chosen mutations",
     (topic) => {
       const text = guideTopics[topic].replace(/\s+/g, " ");
@@ -187,7 +161,7 @@ describe("installed guidance", () => {
     },
   );
 
-  it.each(["contract", "contract agy", "contract tests", "contract tests agy"] as const)(
+  it.each(["contract", "contract tests"] as const)(
     "has the %s template run only the delegate's filtered tests, once, and leave the full suite to the orchestrator",
     (topic) => {
       const text = guideTopics[topic].replace(/\s+/g, " ");
@@ -210,14 +184,13 @@ describe("installed guidance", () => {
     expect(text).not.toContain("ask the orchestrator\nbefore expanding scope");
   });
 
-  it("names the agy contract topics in guide help", () => {
+  it("names every guide topic in guide help", () => {
     const help = helps.get("guide") ?? "";
-    expect(help).toContain("contract tests agy");
-    expect(help).toContain("foreman guide contract agy");
+    for (const topic of Object.keys(guideTopics)) expect(help).toContain(topic);
   });
 
   it("has the agy review run without shell commands and report an empty review", () => {
-    for (const topic of ["contract agy", "contract tests agy"] as const) {
+    for (const topic of ["contract", "contract tests"] as const) {
       const text = guideTopics[topic];
       expect(text).toContain('git diff HEAD --output="{REVIEW DIR}/changes.diff"');
       expect(text).toContain("Make no edits and run no shell commands");
@@ -231,14 +204,11 @@ describe("installed guidance", () => {
   });
 
   it("has the agy reviewer read a copy of the contract inside the directory it may read", () => {
-    for (const topic of ["contract agy", "contract tests agy"] as const) {
+    for (const topic of ["contract", "contract tests"] as const) {
       const text = guideTopics[topic];
       expect(text).toContain('cp "{ABSOLUTE CONTRACT PATH}" "{REVIEW DIR}/contract.md"');
       expect(text).toContain("Read the contract at <review-directory>/contract.md first.");
       expect(text).not.toContain("Read the contract at {ABSOLUTE CONTRACT PATH} first.");
-    }
-    for (const topic of ["contract", "contract tests"] as const) {
-      expect(guideTopics[topic]).toContain("Read the contract at {ABSOLUTE CONTRACT PATH} first.");
     }
   });
 
@@ -305,7 +275,7 @@ describe("installed guidance", () => {
   it("pins the first-use start to the contract review model and checks status while waiting", () => {
     const example =
       guideTopics.core.split("\n").find((line) => line.includes("foreman start doctor-help")) ?? "";
-    expect(example).toMatch(/--model gpt-[\w.-]+/);
+    expect(example).toMatch(/--model gemini-[\w.-]+/);
     expect(guideTopics.core).toContain("foreman models");
     expect(guideTopics.core).not.toContain("models_cache.json");
     expect(guideTopics.core).toContain("foreman status doctor-help");

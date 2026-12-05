@@ -1,20 +1,18 @@
-/**
- * The fillable implementation contract Claude copies, fills and passes to foreman start. The
- * provider decides what the delegate already loads and how it runs the independent review.
- */
-import { contractAgents } from "./contract-agents";
-
-/** The implementation contract for a run on the given provider. */
-export const contractText = (provider: keyof typeof contractAgents): string => {
-  const agent = contractAgents[provider];
-  return `# Contract: {TITLE}
+/** The fillable implementation contract Claude copies, fills and passes to foreman start. */
+// agy's print mode takes the prompt as the -p argument (stdin is not read) and can't show a
+// permission prompt: it refuses the tool, prints nothing and exits 0. Checked against agy 1.5.14.
+export const contractText = `# Contract: {TITLE}
 
 <!-- Claude: copy to a scratch file outside the worktree, fill task placeholders and remove
 this comment and inapplicable sections. Leave REVIEW DIR for the delegate's mktemp output.
-Choose a model from foreman models and pass it to foreman start --model. ${agent.reviewFill}
+Choose a model from foreman models and pass it to foreman start --model. Fill REVIEW MODEL and REVIEW EFFORT
+with the model and effort the digest's run: header shows ("<model> on agy, <effort>": the family,
+without any agy: prefix or effort suffix), and check them there. When the effort is none (a
+model with a fixed effort), delete --effort "{REVIEW EFFORT}" from the review command.
 Start with foreman start <name> --worktree <path> --contract <this-file> --write --model <model>.
 Run the printed next: wait command in the background and follow each subsequent next: command.
-${agent.loadsItself}
+agy loads GEMINI.md, AGENTS.md, .agents/rules/ and .agents/skills/ itself, walking from the
+worktree to the repo root, so don't ask it to read those.
 Every file listed below is read before the first edit and resent on every later model call:
 list only what this task needs. Fill Entry points, Invalid inputs and Mutations from the code
 (search for every function that creates, updates or tears down the changed state), and check
@@ -44,7 +42,8 @@ intent and report the mismatch under Look closer at.
 ## Read first
 
 - {Design sections and existing files whose patterns to follow, with line ranges where useful.}
-- {Instructions ${agent.name} does not load itself, such as ${agent.unloadedRules},
+- {Instructions agy does not load itself, such as CLAUDE.md sections or \`.claude/rules/\`
+  files with no copy in \`.agents/rules/\`,
   only where they apply to this task.}
 
 Read anything else when the work reaches it, not up front.
@@ -52,7 +51,7 @@ Read anything else when the work reaches it, not up front.
 ## Skills to apply
 
 {Optional; delete this section if not needed. Name installed skills that must apply, and when,
-for example "the testing skill for every test". ${agent.name} finds them by name.} If a named skill
+for example "the testing skill for every test". agy finds them by name.} If a named skill
 is not installed, say so in the hand-off and continue with the repo's rules. Say in the
 hand-off where skills changed your approach. The repo's own rules win where they differ.
 
@@ -145,14 +144,16 @@ with nothing new to run, explain that and QA what can be exercised.
 - Commit or push; leave changes for review.
 - Disable lint, weaken a test, add a cast or suppress a type error to get green.
 - Add features, options, abstractions or mechanisms the goal and acceptance do not need.
-${agent.ownConfig}
+- Edit \`~/.gemini\` config, hooks or sign-in. agy's own conversation and log writes there are
+  fine, including during the independent review.
 - Mention any repository outside this one in a tracked file. External references in the
   contract are for reading only.
 
 ## Review before hand-off
 
-Once acceptance checks pass, get one independent review in a fresh ${agent.name} process and resolve
-its findings. ${agent.reviewWhere}
+Once acceptance checks pass, get one independent review in a fresh agy process and resolve
+its findings. Run it from the worktree root, where agy
+loads GEMINI.md, AGENTS.md and \`.agents/\` itself.
 
 Use separate simple commands and the file-writing tool, not a shell function, grouped command,
 heredoc or generated shell script. Run from the worktree root:
@@ -162,20 +163,39 @@ mktemp -d
 \`\`\`
 
 Keep the printed absolute directory as the review directory, outside the worktree.
-${agent.reviewInputs}With the file-writing tool, write \`<review-directory>/prompt.md\` containing, in this order:
+
+The reviewer can't run shell commands, so save the changes and the contract for it with three more plain
+commands, replacing \`{REVIEW DIR}\` with that printed absolute path:
+
+\`\`\`sh
+git diff HEAD --output="{REVIEW DIR}/changes.diff"
+git status --short --untracked-files=all > "{REVIEW DIR}/status.txt"
+cp "{ABSOLUTE CONTRACT PATH}" "{REVIEW DIR}/contract.md"
+\`\`\`
+
+The copy matters: print mode reads only the worktree and the review directory, and a read
+outside them waits for a permission prompt that never shows.
+
+With the file-writing tool, write \`<review-directory>/prompt.md\` containing, in this order:
 
 1. The body of \`{REPO REVIEWER PATH OR NONE}\` without YAML frontmatter, if present.
 2. These task instructions:
 
    "Review uncommitted changes and new files in {ABSOLUTE WORKTREE PATH} against base
-   {BASE BRANCH}. Read the contract at ${agent.reviewContract} first. ${agent.reviewLimits}
+   {BASE BRANCH}. Read the contract at <review-directory>/contract.md first. The diff is in <review-directory>/changes.diff and new files are the ?? lines in <review-directory>/status.txt. Make no edits and run no shell commands, not even git: read files with your file tools. A refused edit or command ends this review.
    The author already ran the checks. Check the
    contract and repo rules, including path-scoped rules (such as \`.claude/rules/\`) covering
    the changed files, and report every real defect with a file:line reference."
 
 Then run one plain command, replacing \`{REVIEW DIR}\` with that printed absolute path:
 
-${agent.reviewCommand}
+\`\`\`sh
+agy -p "Follow the instructions in {REVIEW DIR}/prompt.md." --add-dir "{REVIEW DIR}" --model "{REVIEW MODEL}" --effort "{REVIEW EFFORT}" --output-format text > "{REVIEW DIR}/review.md" 2> "{REVIEW DIR}/review-errors.txt"
+\`\`\`
+
+agy's print mode can't ask for permission. It refuses any edit or shell command the reviewer
+tries, writes the reason to \`review-errors.txt\` and exits 0 with an empty \`review.md\`. If
+\`review.md\` is empty, read that file and ask the orchestrator; the review did not pass.
 
 \`{REVIEW MODEL}\` is the literal model name Claude filled in and verified against the run's
 digest header, not an environment variable. Read the resulting \`review.md\`. Fix every finding
@@ -203,4 +223,3 @@ uncommitted and end with this report, naming files and symbols:
    should examine.
 7. Open: unfinished work, blockers and questions.
 `;
-};

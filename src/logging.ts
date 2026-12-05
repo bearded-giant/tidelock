@@ -18,7 +18,7 @@ import { Output } from "./services/output";
 
 export { redactDiagnosticText } from "./diagnostic-redaction";
 
-// Shared by the daemon logger and app-server stderr; serialized independently per file.
+// Shared by the daemon logger and agy's stderr log; serialized independently per file.
 export const makeLogAppender = Effect.fnUntraced(function* (file: string, formatVersion?: 1) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
