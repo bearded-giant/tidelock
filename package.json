@@ -22,18 +22,18 @@
     "prepare": "bun scripts/prepare.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.5",
-    "@effect/platform-bun": "^4.1.2",
-    "@effect/platform-node": "^4.1.2",
-    "@effect/vitest": "^4.1.2",
-    "@types/bun": "^1.4.4",
-    "@types/node": "^26.6.6",
+    "@biomejs/biome": "^2.6.9",
+    "@effect/platform-bun": "^4.1.7",
+    "@effect/platform-node": "^4.1.7",
+    "@effect/vitest": "^4.1.7",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
     "@types/react": "19.3",
-    "@vitest/coverage-v8": "^5.1.0",
-    "effect": "^4.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "effect": "^4.1.7",
     "ink-testing-library": "4.0.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=26"
@@ -41,10 +41,10 @@
   "packageManager": "bun@1.4.2",
   "dependencies": {
     "chalk": "6.0.1",
-    "cli-truncate": "6.0.0",
+    "cli-truncate": "6.2.0",
     "ink": "8.0.0",
     "ink-text-input": "6.0.0",
     "react": "19.3.1",
-    "string-width": "8.3.0"
+    "string-width": "9.0.0"
   }
 }
