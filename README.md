@@ -1,257 +1,229 @@
 # foreman
 
-foreman lets Claude Code delegate coding tasks to agy, Google's Antigravity CLI serving Gemini models, in git worktrees. Claude writes a contract, starts a run, answers the delegate's questions and sends corrections, then reviews the diff before committing. A local daemon keeps runs alive between CLI calls, and `foreman monitor` gives you a live terminal view of every run on your machine.
+foreman lets Claude Code hand coding tasks to Gemini models and keep a hand on them while they work. It drives agy, Google's Antigravity CLI, over the Agent Client Protocol (`agy acp`), gives every delegated task its own git worktree, and runs a local daemon that owns each turn, so a delegate keeps working after the command that started it exits. It uses your agy sign-in, so there's no API key to manage.
 
-foreman drives `agy acp` (the Agent Client Protocol) using your agy sign-in, so you don't need an API key. foreman strips Gemini, Google and Antigravity key variables from agy's environment, so a run never bills to a key by accident. foreman is a CLI; there's no MCP server wrapper.
+Claude Code stays the orchestrator. It writes the contract, answers or defers the delegate's questions, reviews the diff, runs the repo's checks and lands the work. foreman never commits or merges anything.
 
-The full guide lives in [docs/guide](docs/guide/README.md).
+The full guide lives in [docs/guide](docs/guide/README.md); this page is the short version.
 
-## How it works
+## The loop
 
-Claude Code is the orchestrator and agy is the delegate. You ask Claude to hand a task to Gemini; Claude does the rest through foreman commands, and you can watch.
+1. **Contract.** Claude writes a Markdown contract: the goal, what to read first, a `- May change:` scope line, the checks to run and the hand-off it expects. `foreman guide contract` prints a fillable template.
+2. **Start.** `foreman start <name> --new-worktree --contract <file>` creates `.claude/worktrees/<name>` on branch `foreman/<name>`, runs an optional `--setup` command, validates the worktree and hands the contract to agy. `--worktree <path>` uses a worktree you prepared instead.
+3. **Questions.** The delegate asks through an `ask_orchestrator` tool and the run goes `waiting` with an id like `q1`. Claude answers with `foreman answer`, or uses `foreman defer` when a person has to decide, which lets the delegate carry on with independent work. An unanswered question defers itself after the question timeout: 100 seconds by default, which is also the cap, since agy only holds a question for about 180 seconds. A late answer still lands: it steers a running turn or starts a follow-up.
+4. **Steer and follow up.** `foreman steer` changes a running turn. `foreman followup` starts another turn on a finished run, in the same agy session and worktree. `foreman interrupt` stops the active turn.
+5. **Budgets.** Every working turn gets a budget, 60 minutes unless you pass `--budget`. When it runs out, foreman interrupts the turn and asks for a read-only hand-off with its own 10-minute budget. The run ends `interrupted`; a follow-up restores its normal access.
+6. **Wait, status, events.** `foreman wait` blocks until a run needs attention (a question, or a turn that ended done, failed, interrupted or lost) and prints a `next:` command carrying a cursor. `foreman status` prints digests and `foreman events` reads the stored event log.
+7. **Result.** `foreman result` prints the digest and the latest hand-off. Claude then reviews `git diff` in the worktree, runs the repo's gate and commits or merges.
+8. **Archive.** `foreman archive` keeps the run's records, frees the name, and removes the managed worktree and branch once they're clean and merged.
 
-| Term | Meaning |
+Runs that are `starting`, `running`, `waiting` or `unknown` own their worktree. Runs that are `idle`, `failed`, `interrupted` or `lost` can be followed up, inspected or archived. [Delegating a task](docs/guide/delegating.md) walks the whole loop.
+
+## How this fork differs from upstream
+
+This is a personal fork of [steamfield/foreman](https://github.com/steamfield/foreman), cut down to a single provider. Upstream fixes get cherry-picked on demand.
+
+1. agy is the only provider. Models come from agy's own catalog (`foreman models`), and a start without `--model` uses `defaultModel` from config, else `gemini-4-neon`.
+2. It works in bare-repo layouts with sibling worktrees. When the main entry is a bare repository, `--worktree` accepts any of its linked worktrees, including ones beside it, and `--new-worktree` puts managed worktrees under the bare repo's `.claude/worktrees/`.
+3. It runs on macOS and Linux and is built from source. There's no npm package and no `update` command.
+4. The agy version check is a floor. foreman records the agy release it was verified against; that release or anything later passes, and an older agy still starts runs with a warning on each one.
+
+foreman is MIT licensed, and [LICENSE](LICENSE) keeps the upstream copyright.
+
+## Requirements
+
+| Need | Why |
 | --- | --- |
-| Run | One delegated task with a short unique name, such as `fix-hooks`. It has its own git worktree and branch, so it never touches your checkout. |
-| Contract | The written task: the goal, the files the run may change and the files it must not. Scope is a review aid, not a sandbox. |
-| Turn | One round of work in a run. Turn 1 is the start; later turns come from follow-ups or the automatic hand-off. |
-| Question | The delegate pausing to ask. It waits for an answer, and after a timeout (100 seconds by default) is deferred so the delegate continues on its best guess. A late answer is still accepted. |
-| Budget | A time limit per working turn (60 minutes by default). At expiry foreman interrupts and asks for a read-only hand-off. |
-| Hand-off | The summary the delegate writes when a turn ends. |
-| Daemon | A local process that owns run state and the agy sessions, so a turn outlives the command that started it. |
-
-A run is in one of these states: `starting`, `running`, `waiting` (a question needs a person), `idle` (turn finished), `failed`, `interrupted`, `lost` (supervision was lost) or `unknown`.
-
-## Models
-
-`start --model` looks the model up in agy's catalog, so a model agy adds works without a foreman release. `foreman models` lists every model with its efforts and defaults, or says why agy is unavailable.
-
-| Models | Sign-in | With no `--model` |
-| --- | --- | --- |
-| Gemini models, plus the other models agy lists for your account | Run `agy` once and sign in | `defaultModel` from config, else `gemini-4-neon`; `high` effort |
-
-An id with an effort suffix, such as `gemini-4-neon-high`, means the family plus that effort, so `--model gemini-4-neon --effort high` is the same run. An `agy:` prefix is dropped; any other prefix is refused. An unknown model fails before a worktree or the daemon is touched, with exit 2, a near-miss suggestion when there is one, and with `--json` a `candidates` list.
-
-A few agy behaviors shape how runs work. Read-only isn't a sandbox: a read-only run refuses agy's edit tools but allows shell commands, carries a warning, and fails if a shell command changed files. agy ends its turn when foreman refuses a permission, so a refused edit in a read-only run fails the run rather than letting agy carry on. agy holds a question's tool call for 180 seconds, so the question timeout tops out at 100 seconds; an explicit `--question-timeout` above that is cut to 100 seconds and recorded as a warning.
-
-## Watch your runs
-
-`foreman monitor` opens a live terminal view of every run across repositories, grouped by repo and updated as work happens. Each run shows its state, task, model, activity and budget as space allows. Pending questions and attention rows sit above the groups; a preview of the selected run appears when there is room. Press Enter, or run `foreman monitor <name>`, for its contract, digest, questions, hand-off, changed files, timeline and live event feed.
-
-```sh
-foreman monitor              # every run on this machine
-foreman monitor fix-hooks    # one run's detail and live feed
-```
-
-The live view opens watching, with a passive connection that does not keep the daemon alive. The first action asks you to switch to acting, which lets you answer, defer, steer, follow up, interrupt, archive and mark reviewed. Its acting connection keeps the running daemon alive while open. Press `w` to return to watching; the next action asks again. The live monitor never starts or replaces a daemon. Without a compatible running daemon it shows saved state and cannot act.
-
-| Screen | Main keys |
-| --- | --- |
-| List | `↑↓` or `j`/`k` select, Enter opens or expands older idle runs, `/` filters, `!` toggles `needs:me`, `:` opens the palette, `g` cycles grouping, `h` opens history. |
-| List and detail | `a` answers, `d` defers (except in Files, where it opens a diff), `s` steers, `F` follows up, `i` interrupts, `x` archives. Actions apply when the run's state allows them. |
-| Answer or compose box | Enter or Ctrl-S sends, Ctrl-E opens `$EDITOR`, Esc cancels and keeps the draft. Ctrl-D defers a pending answer. Interrupt and archive have separate confirms. |
-| Detail and review | Tab changes pane, `j`/`k` moves, `D` opens the tracked diff in `$PAGER`, `R` refreshes files. Use `d` on an untracked file to read its diff. In detail, `f` toggles feed follow, `1`–`5` filters the feed and `/` searches it. `r` opens review for a finished run; `r` there marks it reviewed. Esc goes back. |
-
-`?` shows help and the legend; `q` quits when no action overlay or text input is open. For a one-row pane use `foreman monitor --line`; for a status bar use `foreman monitor --line --once` to print one update and exit. Line mode stays passive, works with redirected streams and cannot take a run name or `--json`.
-
-Without interactive stdin and stdout, with `--json`, or inside an agy delegate (`AGY_DELEGATE` set), the ordinary monitor prints a snapshot: `status <name>` for a named run, otherwise `status --all`. That path may start the daemon. Agents use `status --all`, `wait` and `events`. [The design contract](docs/design/monitor.md) describes the screens and keys in full.
+| Bun 1.4.2 (the `packageManager` pin in `package.json`) | Installs dependencies and compiles the binary |
+| agy, signed in with a Google account | The delegate. Run `agy` once and sign in |
+| git | Worktrees, branches and the review diff; the repo needs at least one commit |
+| Node 26 or newer | Only for running the test suite, which uses Vitest on Node |
 
 ## Install
 
-You need git, a repo with a commit, Bun 1.4 or newer and the Antigravity CLI. foreman is verified against agy **1.5.25**; an older agy still starts runs, but each new run carries a version warning. Build foreman from this checkout, put it on `PATH`, run `agy` once to sign in with your Google account, then check the setup:
-
 ```sh
-bun install && bun run build
-mkdir -p "$HOME/.local/bin"
-cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/foreman.new" "$HOME/.local/bin/foreman"
-foreman skill install
-agy
+git clone <repo-url> <your-checkout>
+cd <your-checkout>
+bun install --frozen-lockfile
+bun run build
+mkdir -p ~/.local/bin
+cp dist/foreman ~/.local/bin/foreman.tmp
+mv -f ~/.local/bin/foreman.tmp ~/.local/bin/foreman
+agy            # once, to sign in
 foreman doctor
-foreman models
 ```
 
-Copy to a new name and rename it into place, never overwrite the installed binary: on macOS that can get it killed (exit 137). Keep the directory on `PATH` in your shell's startup file.
+Always copy to a temp name and `mv -f` it into place. On macOS, overwriting a binary in place can get it killed (exit 137) because the kernel caches its code signature by inode. Keep `~/.local/bin` (or wherever you put it) on `PATH`.
 
-Read doctor's probes even when it exits 0. It checks config, agy (the executable and version, whether `agy models` succeeds, which means you're signed in, protocol compatibility, hook trust for the current repo and the catalog size), home permissions and daemon state, without starting a turn or starting or replacing the daemon. Without agy it prints `agy: not installed` and still exits 0. Set `AGY_BIN` when `agy` isn't on `PATH`. foreman starts one `agy acp` process for all runs, and agy keeps each run's conversation in its own history.
-
-### Use the Claude Code skill
-
-The binary installs its matching entry point for Claude Code:
-
-```sh
-foreman skill install
-```
-
-An identical installed file is unchanged; inspect a different copy before replacing it with `foreman skill install --force`. Other agents can read `foreman skill install --print`. Open Claude Code in the repo and ask: "Use the foreman skill to delegate this task to Gemini, then review its work".
-
-The [skill](skills/foreman/SKILL.md) requires `foreman guide` before the first command in a session. The guide ships the workflow and contract templates with the installed binary; `foreman <command> --help` owns arguments, flags, defaults, accepted states, exit codes and examples.
+To upgrade, pull, rebuild and repeat the copy and rename, then run `foreman skill install`. The next run command replaces an idle daemon from an older build; a busy one keeps serving its runs until they finish. Stop any polling loops still using the old binary, since they can swap the daemon back.
 
 ## One-time repo setup
 
-agy has no trust step: it runs `hooks.json` from `.agents/` (or `.agent/`, `_agents/`, `_agent/`) in the worktree it works in, so the copy that matters is the committed one. foreman refuses a start (exit 10) when that file doesn't match agy's hook schema. To guard agy with your repo's scripts, add an `.agents/hooks.json` whose PreToolUse hooks match agy's tool names (`run_command`, `write_file`, `edit_file`), as this repo's [`.agents/hooks.json`](.agents/hooks.json) does through [`guard-adapter.sh`](.agents/hooks/guard-adapter.sh). agy reports no hook runs over ACP, so foreman can't confirm a hook ran during a turn; a command a hook denied shows up as an ordinary failed tool call. foreman never edits hooks.
+agy has no trust step: it runs the committed `hooks.json` under `.agents/` (or `.agent/`, `_agents/`, `_agent/`) in the worktree it works in. `foreman start` refuses with exit 10 when agy can't load that file, and `foreman doctor`, run from the repo's main checkout, shows `Repo hooks: accepted`, `refused` with the reason, or `not applicable` outside a git repo. foreman never edits hooks for you.
 
-Check the repo from its main checkout:
+agy loads `GEMINI.md`, `AGENTS.md`, `.agents/rules/` and `.agents/skills/` on its own, so contracts don't need to repeat them. It doesn't read `.claude/rules/`; copy the rules a delegate needs into `.agents/rules/`. [Repo setup](docs/guide/repo-setup.md) covers guarding agy's tools with your repo's hook scripts.
 
-```sh
-foreman doctor
-```
+## Quick start
 
-`Repo hooks: accepted` means start will accept runs here, and `not applicable` means doctor ran outside a git repo. `refused` comes with the reason agy can't load the file. Start also validates the worktree and dependencies.
-
-agy loads `GEMINI.md`, `AGENTS.md`, `.agents/rules/` and `.agents/skills/` itself, walking from the worktree to the repo root, so contracts don't need to repeat them. It doesn't read `.claude/rules/`; copy the rules a delegate needs into `.agents/rules/`.
-
-## Delegate and supervise
-
-Run `foreman guide` before the first delegation in a session. It walks through writing a contract, starting a background wait, handling questions, reviewing the diff and archiving. Fill a template from `foreman guide contract`, or `foreman guide contract tests` for a test author; both ask the delegate for a self-review with `agy -p`.
-
-Read `foreman guide supervise` when a question or correction arrives, `foreman guide review` before landing work, and `foreman guide recover` before retrying a failed run or upgrading. Use the printed `next:` command after each result. Run waits in the background so the orchestrator remains available.
-
-A question that needs a person gets `foreman defer`; send `foreman answer` on the same id when the decision arrives. Timeout does the same after 100 seconds by default. Never bypass hook or trust refusals; ask the user. Review the diff and run the repo's gate yourself before committing. Honor instructions to leave work uncommitted.
-
-`--budget` defaults to 60 minutes per working turn. On expiry, foreman interrupts, then requests a read-only hand-off with a separate 10-minute budget. The run ends interrupted; a later follow-up restores its configured access.
-
-## Command reference
-
-All commands accept `--json` and `--help`. Commands below follow `foreman`; angle brackets mark values to supply. Answer, steer and followup require one message argument or `--file`.
-
-| Command | Purpose |
-| --- | --- |
-| `guide [<topic>]` | Print the agent workflow, or contract, contract tests, supervise, review or recover; `--json` includes text, topics and mentioned commands |
-| `models` | List agy's models, efforts and defaults, or why agy is unavailable |
-| `skill install [--force] [--print]` | Install the bundled skill under `$HOME/.claude/skills/foreman/`, leave an identical copy unchanged, or print it for another agent |
-| `start <name> --new-worktree --contract <file>` | Create a worktree and start; accepts `--from`, `--setup`, `--write`, `--model`, `--effort`, `--budget`, `--question-timeout`, `--skip-deps-check` |
-| `start <name> --worktree <path> --contract <file>` | Use a prepared linked worktree inside the main checkout (or beside a bare one); foreman never removes it or its branch |
-| `status [<name>] [--all]` | Full digest for one run, or a line per run in the group (`Digests` in JSON). Use `--all` without a name for cached live activity across every repo (`Overview` in JSON); keep using `wait` for outcomes rather than polling |
-| `monitor [name]` | Live terminal list or run detail; `--line [--once]` prints compact status. See [Watch your runs](#watch-your-runs). |
-| `events <name> [--after <n>] [--limit <n>] [--verbose] [--follow]` | Read up to 100 stored events per page by default. Text hides protocol chatter and token usage unless `--verbose` is set. JSON includes every event in the selected page. `--follow` streams text until the run becomes inactive and all events are printed, or Ctrl-C (exit 130); it cannot be combined with `--json`. Follow connects passively and never starts, replaces or keeps a daemon alive. Without a compatible daemon it prints saved events and one stderr note explaining why follow stopped, then exits 0; `foreman status <name>` starts supervision. |
-| `answer <name> <question-id> [<text>] [--file <path>]` | Answer now, send a late answer or correct a previous answer |
-| `defer <name> <question-id> [<note>]` | Release a pending question early |
-| `steer <name> [<message>] [--file <path>]` | Change the running turn |
-| `followup <name> [<message>] [--file <path>]` | Start another turn; accepts `--budget` and persistent `--effort` |
-| `interrupt <name>` | Request interruption, including cancellation during start preflight |
-| `result <name>` | Digest and latest available hand-off, naming its turn |
-| `archive <name> [--keep-worktree] [--merged-into <ref>]` | Archive an inactive run and clean up its managed worktree, or retain it explicitly; `--merged-into` checks the tip against a landing branch instead of the source ref |
-| `wait <name>...` or `wait --all` | Wait for attention; accepts `--after <cursor>` and `--timeout <duration>` |
-| `doctor` | Inspect config, agy, hook trust, home permissions and daemon state |
-| `daemon` / `daemon stop` | Run in the foreground / stop when no runs or accepted answers need the daemon |
-
-`--worktree` and `--new-worktree` are mutually exclusive; `--from` and `--setup` require `--new-worktree`. A prepared worktree must be its git root, distinct from and inside the main checkout; when the main entry is a bare repository, any of its linked worktrees qualifies. With `package.json`, it needs `node_modules/` or `.pnp.cjs` unless you pass `--skip-deps-check`.
-
-Contracts declare scope with a line beginning `- May change:` and backticked paths. Entries ending in `/` cover directory prefixes; `*` matches within a path segment and `**` across directories. Literal paths also match suffixes. The digest reports dirty paths outside that scope; this is a review aid, not a write restriction. Follow-ups keep the original contract's scope.
-
-For example, this small contract limits a help edit to one file:
+A contract is plain Markdown. This one targets this repo; swap the goal, scope and checks for yours:
 
 ```sh
-contract=$(mktemp /tmp/foreman-contract.XXXXXX)
-cat > "$contract" <<'CONTRACT'
-Clarify the doctor help description for a new user.
+cat > /tmp/doctor-help.md <<'CONTRACT'
+Make the doctor help description clearer for a first-time user.
 - May change: `src/commands/doctor.ts`
-Change description text only. Read AGENTS.md and the rules it names.
-Run bun run lint and bun run typecheck; inspect doctor --help.
-Leave changes uncommitted. Report the change, checks and open questions.
+Change description text only; keep flags and behavior as they are.
+Run bun run lint and bun run typecheck, then read foreman doctor --help.
+Leave changes uncommitted. Report what changed, the checks you ran and any open questions.
 CONTRACT
 ```
 
-### Wait outcomes
+Then run one delegation:
 
-Wait defaults to 60 minutes. Use a shorter foreground wait, such as `--timeout 9m`. This bounds attention waiting only; setup and mutation delivery happen before it. Durations are nonnegative whole numbers with `ms`, `s`, `m` or `h`, such as `90s` or `45m`.
+```sh
+foreman start doctor-help --new-worktree --contract /tmp/doctor-help.md \
+  --write --setup "bun install --frozen-lockfile"
+foreman wait doctor-help
+foreman answer doctor-help q1 "Keep the existing flag names"   # if it asked
+foreman result doctor-help
+foreman archive doctor-help
+```
 
-| Outcome | Meaning |
+Between `result` and `archive`, review the diff in `.claude/worktrees/doctor-help`, run the repo's gate and commit or merge. `archive` refuses (exit 8) while the worktree is dirty or holds commits not merged into its source ref; pass `--merged-into <branch>` when it landed on a different branch, or `--keep-worktree` to keep unfinished work.
+
+A worktree with a `package.json` needs `node_modules/` or `.pnp.cjs` before the delegate starts, and a fresh managed worktree has neither. Pass `--setup` with your install command (it runs through `/bin/sh` in the worktree, limited to 10 minutes or the explicit `--budget`), or `--skip-deps-check` when the task doesn't need dependencies.
+
+Runs are read-only unless you pass `--write`. Read-only blocks agy's edit tools but not shell commands, and the run fails if a shell command changed files, so treat it as a guard rail, not a sandbox. `--write` gives the delegate full host access with no approval prompts.
+
+## Using it from Claude Code
+
+Install the skill:
+
+```sh
+foreman skill install
+```
+
+It writes `$HOME/.claude/skills/foreman/SKILL.md`, a short entry point that tells Claude to run `foreman guide` before its first foreman command in a session. An identical file is left alone; a different one needs `--force` after you've looked at it. `foreman skill install --print` prints the same text for other agents without writing anything. Rerun it after each rebuild so the skill matches the binary.
+
+Then ask Claude something like "use the foreman skill to delegate this to Gemini, then review its work". `foreman guide` prints the workflow that ships with the installed build, and `foreman guide contract` (or `foreman guide contract tests` for a test author) prints a contract to fill. The other topics are `supervise`, `review` and `recover`.
+
+Claude should run every `--wait` command and `foreman wait` as a background task, so it stays available while the delegate works, and follow each printed `next:` command. Don't pipe wait output through `head` or `grep`: the outcome and `next:` line come last, and a pipe hides the exit status.
+
+## Command reference
+
+Every command takes `--json` (one JSON value on stdout) and `--help`, which is the final word on its flags, accepted states and exit codes. [Command reference](docs/guide/cli.md) has the long form.
+
+| Command | What it does |
 | --- | --- |
-| `events` | Attention: `question`, `done`, `failed`, `interrupted` or `lost`, with a digest for each reported run |
-| `timeout` | No new attention before the deadline; continue with the printed command |
-| `none` | `--all` has no active runs or unseen attention in the group |
+| `start <name>` | Start an agy run in a managed (`--new-worktree`) or prepared (`--worktree`) worktree |
+| `status [<name>]` | Show a run digest, or one line per run in the current group; `--all` covers every repo |
+| `monitor [<name>]` | Watch a live list or run detail; otherwise print a snapshot |
+| `events <name>` | Read run events; text omits protocol chatter unless `--verbose`; `--follow` streams |
+| `steer <name> [<message>]` | Send a change to the active turn |
+| `followup <name> [<message>]` | Start a turn on an inactive run; refuses while answers are queued |
+| `interrupt <name>` | Interrupt the active turn or cancel start preflight |
+| `answer <name> <question-id> [<text>]` | Answer a question or correct an earlier answer with text or a file |
+| `defer <name> <question-id> [<note>]` | Release a pending question and leave the decision unanswered |
+| `result <name>` | Read the digest and latest available hand-off |
+| `archive <name>` | Archive an inactive run and print its archive path |
+| `wait [<name>...]` | Wait for attention (`--all` for the repo group); default timeout is 60 minutes |
+| `doctor` | Inspect config, agy, repo hook trust and daemon state |
+| `models` | List the models agy offers |
+| `guide [<topic>]` | Print the agent workflow or a contract template |
+| `skill install` | Install or `--print` the bundled agent skill |
+| `daemon`, `daemon stop` | Run the supervisor in the foreground; stop an idle daemon without starting one |
+| `mcp-question` | Internal: agy's `ask_orchestrator` MCP server |
 
-All wait outcomes exit 0 and include a cursor. Completed, failed and interrupted turns include their hand-off if available. Deferred decisions appear in digests and completion summaries, including `blocked on qN` for a deferred blocker. A cursor tracks run identity as well as event position, so reusing a name does not hide a new run. Group cursors retain the repo identity across directories.
+`steer`, `followup` and `answer` take one message argument or `--file`, never both. Mutations accept `--wait` and `--timeout`, and wait on that run only. Durations are whole numbers with `ms`, `s`, `m` or `h`, such as `90s` or `45m`.
 
-On `failed` or `lost`, read status, result, events and the worktree before continuing. `lost` means supervision was lost. Check processes and logs before resuming to avoid two writers. `unknown` reserves the worktree while execution is unconfirmed; do not retry start there.
+## Configuration
 
-### Exit codes
+foreman runs with no configuration. Environment variables win over `$FOREMAN_HOME/config.json`, which wins over the defaults. Blank variables count as unset, relative paths resolve from the directory you run in, and the CLI never reads `.env`.
 
-| Code | Meaning |
-| --- | --- |
-| 0 | Success, including wait outcomes and doctor with unavailable probes |
-| 1 | Internal error |
-| 2 | Invalid command, arguments or input file, including a model agy doesn't list |
-| 3 | Invalid configuration |
-| 4 | Daemon unavailable |
-| 5 | agy unavailable (`AgyUnavailable`) |
-| 6 | Permission denied, including input files, run data, repo hooks, or daemon sockets |
-| 7 | Run or question not found |
-| 8 | Run conflict, including unreadable or unsupported run data |
-| 9 | Invalid worktree or missing dependencies |
-| 10 | agy can't load the repo's hooks |
-| 130 | Interrupted CLI invocation |
+| Setting | Environment | `config.json` key | Default |
+| --- | --- | --- | --- |
+| Home directory | `FOREMAN_HOME` | | `~/.foreman` |
+| agy executable | `AGY_BIN` | `agyBin` | `agy`, found on `PATH` |
+| Default model | | `defaultModel` | `gemini-4-neon` |
+| Log level | `LOG_LEVEL` | `logLevel` | `warn` (`trace`, `debug`, `info`, `warn`, `error`, `fatal`, `none`) |
+| Log format | `FOREMAN_LOG_FORMAT` | | Pretty stderr; `json` for JSON lines |
+| Extra log file | `FOREMAN_LOG_FILE` | | None; when set, the CLI also writes JSON records there and the daemon uses it in place of `logs/daemon.jsonl` |
+| Delegate marker | `AGY_DELEGATE` | | Unset; foreman sets it for agy children, and any nonblank value makes `monitor` print a snapshot |
 
-Failures leave stdout empty and report on stderr. With `--json`, the last stderr line is an error envelope.
+`config.json` accepts only those three keys. An unknown key, a blank value or bad JSON makes it invalid: commands that need config exit 3, and `foreman doctor` reports the problem. Per-run defaults that have no setting are `high` effort, a 60-minute budget, a 100-second question timeout and a 60-minute wait.
 
-## Configuration, state and logs
+`FOREMAN_HOME` (mode `0700`) holds `config.json`, the daemon socket `foreman.sock`, the ownership files `daemon.guard.sqlite` and `daemon.lock`, one directory per run under `runs/<name>/`, archived runs under `runs/.archive/`, agy's cached model catalog at `providers/agy/models.json`, and `logs/`. Keep it on a local filesystem with working advisory locks, with a path short enough that the socket path fits in 104 bytes. [Configuration](docs/guide/configuration.md) has the details.
 
-Environment settings take precedence over `$FOREMAN_HOME/config.json`, then defaults. The file accepts only `agyBin`, `defaultModel` and `logLevel`; unknown keys make it invalid. The CLI never reads `.env`. See [.env.example](.env.example).
+## Watching runs
 
-| Variable | Config key | Default |
+`foreman monitor` opens a live terminal view of every run on the machine, grouped by repo; `foreman monitor <name>` opens one run's contract, digest, questions, hand-off, changed files and live feed. It opens watching, with a passive connection that never starts or keeps a daemon alive. The first action (answer, defer, steer, follow up, interrupt, archive or mark reviewed) asks you to switch to acting; `w` goes back to watching. Press `?` for keys.
+
+For a tmux pane, `foreman monitor --line` streams one compact passive line. For the status bar, `foreman monitor --line --once` prints one update and exits:
+
+```tmux
+set -g status-right '#(foreman monitor --line --once)'
+```
+
+Without an interactive terminal, with `--json`, or inside a delegate, `monitor` prints a `status` snapshot instead. Agents use `status --all`, `wait` and `events`. See [Watching runs](docs/guide/monitor.md).
+
+## Exit codes
+
+| Code | Error | Meaning |
 | --- | --- | --- |
-| `FOREMAN_HOME` | | `~/.foreman`, where `~` is `HOME` |
-| `AGY_BIN` | `agyBin` | `agy`, resolved through `PATH` |
-| `AGY_DELEGATE` | | Unset; any nonblank value marks the process as delegated |
-| | `defaultModel` | Unset; a nonempty model name |
-| `LOG_LEVEL` | `logLevel` | `warn`; accepts `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `none` |
-| `FOREMAN_LOG_FORMAT` | | Pretty stderr; `json` selects JSON lines |
-| `FOREMAN_LOG_FILE` | | No additional CLI file; overrides the daemon JSON log path when set |
+| 0 | | Success, including every wait outcome, doctor with failing probes, and a closed output pipe |
+| 1 | `Defect` | Internal error |
+| 2 | `Usage`, `InputError`, `ModelUnresolved` | Invalid command or arguments, an unreadable input file, or a model agy doesn't list |
+| 3 | `InvalidConfig` | Invalid `config.json` or environment settings |
+| 4 | `DaemonUnavailable` | The daemon request couldn't be completed (retryable) |
+| 5 | `AgyUnavailable` | agy is missing, not signed in, or an incompatible version (retryable) |
+| 6 | `PermissionDenied` | Permission denied: input files, run data, repo hooks, daemon socket or output |
+| 7 | `RunNotFound` | No such run or question |
+| 8 | `RunConflict` | State conflict: a refused steer, unsafe archive cleanup, queued answers, or unreadable run data |
+| 9 | `WorktreeInvalid` | The checkout or worktree can't be used, or dependencies are missing |
+| 10 | `RepoHooksUntrusted` | agy can't load the repo's hooks |
+| 130 | `Interrupted` | The CLI was interrupted |
 
-Relative paths resolve from the caller's directory. Start defaults to `defaultModel`, else `gemini-4-neon`, with `high` effort. foreman caches agy's catalog in `$FOREMAN_HOME/providers/agy/models.json` and refreshes it when it is missing, older than a day or from another agy version, or once when agy doesn't list a model and the cache is over an hour old.
+On failure stdout stays empty and the error prints once on stderr. With `--json`, the last stderr line is an error envelope with `tag`, `message`, `detail` and `retryable`; an unknown model adds a `candidates` list.
 
-`FOREMAN_HOME` holds the socket, ownership files, logs and `runs/<name>/` records, with home mode `0700`. Use a local filesystem with advisory locking; the socket path must fit within 104 bytes. Question and event lines use storage format **2**, and `run.json` uses **3**; older binaries refuse those runs.
+## Troubleshooting
 
-Daemon diagnostics are in `logs/daemon.jsonl` and agy's stderr in `logs/agy-stderr.log`; these rotate past 5 MB. agy writes its own log to `logs/agy-acp.log`. CLI logs use stderr and optionally `FOREMAN_LOG_FILE`. Command records use debug on success, error on failure, filtered by `LOG_LEVEL`. The [architecture doc](docs/architecture.md) details storage and the child environment, which removes API key/base overrides and adds delegate markers.
+Start with `foreman doctor`. It checks config, which `foreman` is on `PATH`, agy's version, sign-in, protocol, repo hooks and model count, home permissions, orphan worktrees and the daemon build, without starting a turn or a daemon. It exits 0 even when a probe fails, so read every line.
 
-## Upgrade
+| Doctor says | Fix |
+| --- | --- |
+| `agy: not installed` | Install agy, or point `AGY_BIN` (or `agyBin`) at it |
+| `Signed in: false` | Run `agy` once and sign in, then rerun doctor |
+| `Protocol matches: false` | Install the verified agy release or a later one |
+| `Repo hooks: refused` | Fix the repo's `.agents/hooks.json`; see [One-time repo setup](#one-time-repo-setup) |
+| `Config:` followed by an error | Fix the named key or JSON syntax in `config.json` |
+| `Home permissions: unsafe` | Run the `chmod 700` command it prints, or fix the home's ownership |
+| `foreman on PATH is this binary: false` | Another build is earlier on `PATH`; reinstall with the copy and rename |
+| `Daemon build matches this CLI: false` | The next run command replaces an idle daemon; `foreman daemon stop` stops one by hand |
+| `orphan:` lines | Worktrees left behind by a crash or `--keep-worktree`; inspect them before removing anything |
 
-Rebuild and replace the installed binary by copying to a new file in the same directory, then renaming it:
+`Daemon: not running` is normal before the first run command starts it.
 
-```sh
-bun install
-bun run build
-cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/foreman.new" "$HOME/.local/bin/foreman"
-```
+When a run fails or goes `lost`, read `foreman status`, `foreman result` and `foreman events <name> --verbose` before retrying, and check its worktree. `lost` means supervision ended, so make sure nothing is still writing before you follow up. `unknown` keeps the worktree reserved; don't start another run there. `foreman guide recover` has the full procedure.
 
-On macOS, copying over an existing binary can get it killed (exit 137) because the kernel caches its code signature by inode.
+Logs live under `$FOREMAN_HOME/logs/`: `daemon.jsonl` for daemon diagnostics, `agy-stderr.log` for agy's stderr, and `agy-acp.log` for agy's own log. Each run's directory has `events.jsonl`, `questions.jsonl`, redacted agy messages in `agy.jsonl` and hand-offs in `turns/<n>.md`. Set `LOG_LEVEL=debug` for more detail.
 
-With one CLI build in use, the next run command replaces an idle outdated daemon with that build. An outdated busy daemon keeps serving its runs; the CLI prints a notice and retries replacement on a later call after they finish. Stop polling loops that still use an older executable: they can replace an idle new daemon with the old build again.
+## Development
 
-While an outdated daemon is busy, managed starts and `defer` are refused. Answers are allowed only for questions the old daemon still reports as pending; late answers and corrections are refused. Finish its runs before using those features. `foreman daemon stop` explicitly stops an idle daemon without starting a replacement, and succeeds if none is running. It refuses while runs, preflight or queued answers need the daemon. Doctor only reports the build comparison; it does not trigger replacement.
+[AGENTS.md](AGENTS.md) is the contributor guide and [architecture](docs/architecture.md) covers supervision and storage. The commands, run from the repo root:
 
-## Build and contribute
+| Command | What it does |
+| --- | --- |
+| `bun install` | Install dependencies and the lefthook git hooks |
+| `bun run dev <args>` | Run the CLI from source, with state in `.dev/home` and logs in `logs/` |
+| `bun run test` | Vitest unit suite on Node; `bun run test:unit <file>` runs one file |
+| `bun run e2e` | Build, then test the compiled binary |
+| `bun run lint`, `bun run format` | Biome checks, and Biome formatting with safe fixes |
+| `bun run typecheck` | `tsc --noEmit` |
+| `bun run build` | Compile `dist/foreman` for this host |
+| `bun run check` | Lint, typecheck, unit tests and e2e: the gate before a commit |
+| `bun scripts/generate-skill.ts` | Regenerate `skills/foreman/SKILL.md` from `src/guide/skill.ts` |
 
-With Bun 1.4 or newer, build from this checkout:
-
-```sh
-bun install
-bun run build
-./dist/foreman --version
-./dist/foreman doctor
-```
-
-Install the binary on `PATH` using a new file and rename, including when replacing an earlier build:
-
-```sh
-mkdir -p "$HOME/.local/bin"
-cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/foreman.new" "$HOME/.local/bin/foreman"
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-Keep PATH in your shell's startup file. The rename avoids the macOS issue under [Upgrade](#upgrade). `bun run dev` uses `.dev/home` for state and `logs/` for logs. `bun install` adds git hooks when lefthook is available.
-
-Then run `foreman skill install`. To update the generated repository copy after editing `src/guide/skill.ts`, run `bun scripts/generate-skill.ts`; the test suite checks it for drift. Guide topics and contract templates also live under `src/guide/` and compile into the binary.
-
-`bun run check` runs lint, typecheck, unit and compiled-binary e2e tests, with a fake ACP agent standing in for agy. Contributor commands live in [AGENTS.md](AGENTS.md), design in [architecture](docs/architecture.md), agent guards in [harness](docs/harness.md) and releases in the [changelog](CHANGELOG.md).
-
-### Smoke tests
-
-After building, `FOREMAN_SMOKE=1 bun run smoke` runs real agy turns with your agy sign-in in temporary repos, plus harness regressions that run no model, with daemon cleanup. The agy turns need `agy` on `PATH`; `FOREMAN_SMOKE_AGY_MODEL` picks the model (`gemini-4-neon` by default). Without the flag it skips. Smoke is excluded from check, hooks and CI.
-
-Its separate Bun config keeps the root test preload from replacing your environment. Typecheck with `bunx tsc --noEmit --project smoke/tsconfig.json`.
+The test suite never runs real inference. A fake ACP agent in `tests/fixtures/fake-acp-agent/` stands in for agy. `FOREMAN_SMOKE=1 bun run smoke`, after a build, runs real agy turns with your sign-in in temporary repos; `FOREMAN_SMOKE_AGY_MODEL` picks the model (`gemini-4-neon` by default). Smoke is a development tool and stays out of `check`, git hooks and CI.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, inherited from [steamfield/foreman](https://github.com/steamfield/foreman). See [LICENSE](LICENSE).
