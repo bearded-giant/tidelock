@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { symlink } from "node:fs/promises";
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess } from "effect/process";
 import { validateWorktree } from "../src/core/preflight/worktree";
 import { commandResult } from "../src/core/process";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import { groupFor } from "../src/supervisor/wait";
 
 const setup = Effect.fnUntraced(function* () {
@@ -40,32 +39,29 @@ it.effect(
       const expected = { worktree, mainCheckout: main, baseCommit: git("rev-parse", "HEAD") };
       expect(yield* validateWorktree(worktree)).toEqual(expected);
       const alias = path.join(root, "alias");
-      yield* Effect.promise(() => symlink(worktree, alias, "junction"));
+      yield* Effect.promise(() => symlink(worktree, alias));
       expect(yield* validateWorktree(alias)).toEqual(expected);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Uses a directory name ending in a space, which Windows forbids.
-it.effect.skipIf(process.platform === "win32")(
-  "preserves meaningful trailing whitespace in a linked worktree path",
-  () =>
-    Effect.gen(function* () {
-      const { path, main, git } = yield* setup();
-      const worktree = path.join(main, "trailing-space ");
-      git("worktree", "add", "-qb", "trailing", worktree);
-      expect(yield* validateWorktree(worktree)).toEqual({
-        worktree,
-        mainCheckout: main,
-        baseCommit: git("rev-parse", "HEAD"),
-      });
-    }).pipe(Effect.provide(NodeServices.layer)),
+it.effect("preserves meaningful trailing whitespace in a linked worktree path", () =>
+  Effect.gen(function* () {
+    const { path, main, git } = yield* setup();
+    const worktree = path.join(main, "trailing-space ");
+    git("worktree", "add", "-qb", "trailing", worktree);
+    expect(yield* validateWorktree(worktree)).toEqual({
+      worktree,
+      mainCheckout: main,
+      baseCommit: git("rev-parse", "HEAD"),
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("groups alias and linked worktree paths by the canonical main checkout", () =>
   Effect.gen(function* () {
     const { fs, path, root, main, worktree } = yield* setup();
     const alias = path.join(root, "main-alias");
-    yield* Effect.promise(() => symlink(main, alias, "junction"));
+    yield* Effect.promise(() => symlink(main, alias));
     const expected = yield* fs.realPath(main);
     expect(yield* groupFor(alias)).toBe(expected);
     expect(yield* groupFor(worktree)).toBe(expected);
@@ -95,20 +91,6 @@ it.effect("names rule 1 and the path for a subdirectory, a non-repository and an
       expect(error.detail).toContain("Rule 1:");
       expect(error.detail).toContain(input);
     }
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("prints the Git worktree root with Windows separators", () =>
-  Effect.gen(function* () {
-    const { fs, path, worktree } = yield* setup();
-    const subdir = path.join(worktree, "subdir");
-    yield* fs.makeDirectory(subdir);
-    const error = yield* validateWorktree(subdir).pipe(
-      Effect.flip,
-      Effect.provide(NodePath.layerWin32),
-      Effect.provideService(CurrentPlatform, platformFor("win32")),
-    );
-    expect(error.detail).toContain(`not the git worktree root (${worktree.replaceAll("/", "\\")})`);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

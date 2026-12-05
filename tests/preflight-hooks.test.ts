@@ -15,7 +15,6 @@ import {
   repoHooks,
   untrustedHooks,
 } from "./fixtures/fake-app-server/scenarios";
-import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 const setup = Effect.fnUntraced(function* () {
@@ -37,12 +36,11 @@ const setup = Effect.fnUntraced(function* () {
       Schema.encodeSync(Schema.fromJsonString(Scenario))(scenario),
     );
     const connection = yield* openConnection({
-      codexBin: fixtureExecutable(main, fake),
+      codexBin: fake,
       version: "test",
       stderr: () => Effect.void,
       env: {
-        ...systemEnvironment(),
-        PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
         FAKE_APP_SERVER_SCENARIO: join(main, "scenario.json"),
         FAKE_APP_SERVER_LOG: log,
       },
@@ -142,20 +140,17 @@ it.live("refuses hooks/list errors even with trusted project hooks", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Creates a dangling file symlink, which requires Windows privileges.
-it.live.skipIf(process.platform === "win32")(
-  "fails closed on a dangling hooks symlink and on an unavailable hooks/list",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* setup();
-      yield* f.fs.remove(f.file);
-      yield* f.fs.symlink(join(f.main, "missing"), f.file);
-      const { connection } = yield* f.connect({ rules: [] });
-      expect(yield* Effect.flip(checkHookTrust(connection, f.main, f.main))).toMatchObject({
-        _tag: "CodexRpcError",
-        code: -32601,
-      });
-    }).pipe(Effect.provide(NodeServices.layer)),
+it.live("fails closed on a dangling hooks symlink and on an unavailable hooks/list", () =>
+  Effect.gen(function* () {
+    const f = yield* setup();
+    yield* f.fs.remove(f.file);
+    yield* f.fs.symlink(join(f.main, "missing"), f.file);
+    const { connection } = yield* f.connect({ rules: [] });
+    expect(yield* Effect.flip(checkHookTrust(connection, f.main, f.main))).toMatchObject({
+      _tag: "CodexRpcError",
+      code: -32601,
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.live(

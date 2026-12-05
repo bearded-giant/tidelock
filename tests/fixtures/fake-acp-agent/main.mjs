@@ -142,18 +142,7 @@ async function steps(script) {
     else if ("gate" in step) {
       writeFileSync(step.gate.ready, "ready");
       // Async, so the fake keeps reading foreman and its MCP children while the gate is shut.
-      if (process.platform === "win32") {
-        // A release is signalled by creating a file on Windows, where there is no mkfifo.
-        while (true) {
-          try {
-            await readFile(step.gate.release);
-            break;
-          } catch (error) {
-            if (error.code !== "ENOENT") throw error;
-            await delay(10);
-          }
-        }
-      } else await readFile(step.gate.release);
+      await readFile(step.gate.release);
     }
     else if ("exit" in step) process.exit(step.exit);
     else if ("mcpCall" in step) startMcpCall(step.mcpCall);

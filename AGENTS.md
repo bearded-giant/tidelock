@@ -132,7 +132,7 @@ lefthook runs Biome on staged files at pre-commit (fixes are re-staged), `bun ru
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. A `check` matrix runs frozen install, lint, typecheck, tests (coverage on Linux), then e2e on Linux, macOS and Windows under bash, uploading logs per OS on failure; the `ci-ok` job passes only when every leg did, and is the required check. Actions are pinned by commit SHA with the tag in a comment; Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for actions and bun dependencies, or resolve a new SHA with `git ls-remote --tags`.
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. A `check` matrix runs frozen install, lint, typecheck, tests (coverage on Linux), then e2e on Linux and macOS under bash, uploading logs per OS on failure; the `ci-ok` job passes only when every leg did, and is the required check. Actions are pinned by commit SHA with the tag in a comment; Dependabot (`.github/dependabot.yml`) proposes weekly grouped updates for actions and bun dependencies, or resolve a new SHA with `git ls-remote --tags`.
 
 ## Build workarounds
 

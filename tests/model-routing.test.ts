@@ -12,7 +12,6 @@ import type { CodexCatalog } from "../src/providers/codex/catalog";
 import { type ModelCatalogs, type ModelRequest, resolveModel } from "../src/providers/routing";
 import { type NearMissOption, nearMisses } from "../src/providers/routing-errors";
 import { runCli, tempDir } from "./helpers/cli";
-import { fixtureExecutable } from "./helpers/platform";
 
 const FETCHED_AT = "2026-11-22T00:00:00.000Z";
 const HOUR = 60 * 60 * 1000;
@@ -534,7 +533,6 @@ else if (process.argv[2] === "models") {
 `,
         { mode: 0o755 },
       );
-      fixtureExecutable(bin, script);
     }
     const env = {
       FOREMAN_HOME: join(home, "foreman"),

@@ -53,8 +53,7 @@ describe("daemon fixture", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  // Removes a directory while its daemon still has the SQLite owner file open.
-  it.live.skipIf(process.platform === "win32")("exits when its data directory is removed", () =>
+  it.live("exits when its data directory is removed", () =>
     Effect.gen(function* () {
       const root = yield* temp();
       const fs = yield* FileSystem.FileSystem;

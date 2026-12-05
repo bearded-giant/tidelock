@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices, NodeSocket, NodeSocketServer } from "@effect/platform-node";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import {
   Clock,
   DateTime,
@@ -38,15 +38,7 @@ import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
 import { Scenario } from "./fixtures/fake-app-server/scenario";
 import { successfulTurn } from "./fixtures/fake-app-server/scenarios";
-import {
-  claimFixtureEndpoint,
-  daemonEndpoint,
-  fixtureExecutable,
-  systemEnvironment,
-  testPath,
-  testPlatform,
-  testTempRoot,
-} from "./helpers/platform";
+import { claimFixtureEndpoint, daemonEndpoint, testTempRoot } from "./helpers/platform";
 
 const host = {
   name: "foreman",
@@ -161,11 +153,10 @@ const fixture = Effect.fnUntraced(function* (scenario = successfulTurn()) {
   );
   const env = {
     HOME: root,
-    ...systemEnvironment(),
-    PATH: testPath(process.env.PATH ?? ""),
+    PATH: process.env.PATH ?? "",
     FOREMAN_HOME: home,
     CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: fixtureExecutable(root, fake),
+    CODEX_BIN: fake,
     FAKE_APP_SERVER_SCENARIO: scenarioFile,
   };
   const polling = yield* Queue.unbounded<number>();
@@ -642,13 +633,7 @@ it.effect.each(["other-build", "refused"] as const)(
       if (saved._tag !== "Saved") return;
       assert.strictEqual(saved.reason, "outdated");
       assert.deepStrictEqual(saved.overview.runs, []);
-      if (testPlatform.endpointIsFile)
-        assert.isTrue(yield* f.fs.exists(yield* daemonEndpoint(f.home)));
-      else
-        assert.strictEqual(
-          (yield* call({ _tag: "Ping" }, { dataDir: f.home, connectOnly: true }))._tag,
-          "Pong",
-        );
+      assert.isTrue(yield* f.fs.exists(yield* daemonEndpoint(f.home)));
       yield* feed.waiting(SAVED_PROBE_MS);
       const dir = join(f.home, "runs/saved");
       yield* f.fs.makeDirectory(dir, { recursive: true });
@@ -677,23 +662,20 @@ it.effect.each(["other-build", "refused"] as const)(
     }).pipe(Effect.provide(platform)),
 );
 
-// Renames a bound Unix socket file away and back.
-describe.skipIf(process.platform === "win32")("POSIX", () => {
-  it.effect.each(["missing", "corrupt", "unreadable"] as const)(
-    "probes a stale outdated socket when daemon.lock is %s",
-    (kind) =>
-      Effect.gen(function* () {
-        const f = yield* fixture();
-        const server = yield* f.launch("old");
-        const watch = connection(f.home, host.build);
-        assert.strictEqual(yield* watch.check, "outdated");
-        // Move the socket before shutdown so closing the listener leaves its inode behind.
-        yield* f.fs.rename(join(f.home, "foreman.sock"), join(f.home, "abandoned.sock"));
-        yield* server.stop;
-        yield* f.fs.rename(join(f.home, "abandoned.sock"), join(f.home, "foreman.sock"));
-        if (kind === "corrupt") yield* f.fs.writeFileString(join(f.home, "daemon.lock"), "invalid");
-        if (kind === "unreadable") yield* f.fs.makeDirectory(join(f.home, "daemon.lock"));
-        assert.strictEqual(yield* watch.check, "no-daemon");
-      }).pipe(Effect.provide(platform)),
-  );
-});
+it.effect.each(["missing", "corrupt", "unreadable"] as const)(
+  "probes a stale outdated socket when daemon.lock is %s",
+  (kind) =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      const server = yield* f.launch("old");
+      const watch = connection(f.home, host.build);
+      assert.strictEqual(yield* watch.check, "outdated");
+      // Move the socket before shutdown so closing the listener leaves its inode behind.
+      yield* f.fs.rename(join(f.home, "foreman.sock"), join(f.home, "abandoned.sock"));
+      yield* server.stop;
+      yield* f.fs.rename(join(f.home, "abandoned.sock"), join(f.home, "foreman.sock"));
+      if (kind === "corrupt") yield* f.fs.writeFileString(join(f.home, "daemon.lock"), "invalid");
+      if (kind === "unreadable") yield* f.fs.makeDirectory(join(f.home, "daemon.lock"));
+      assert.strictEqual(yield* watch.check, "no-daemon");
+    }).pipe(Effect.provide(platform)),
+);

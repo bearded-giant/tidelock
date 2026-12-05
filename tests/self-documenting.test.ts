@@ -372,9 +372,7 @@ describe("bundled skill installation", () => {
     const refused = await runCli(["skill", "install"], options);
     expect(refused.status).toBe(6);
     expect(refused.stdout).toBe("");
-    expect(refused.stderr).toContain(
-      `${process.platform === "win32" ? "USERPROFILE" : "HOME"} is unset`,
-    );
+    expect(refused.stderr).toContain("HOME is unset");
     expect(await readdir(home)).toEqual([]);
   });
 
@@ -388,46 +386,38 @@ describe("bundled skill installation", () => {
     expect(result.stderr).toContain("regular file");
   });
 
-  // Needs a file symlink as well as a directory alias, which requires Windows privileges.
-  it.skipIf(process.platform === "win32")(
-    "refuses linked install directories and files without writing through them",
-    async () => {
-      const home = await tempDir();
-      const elsewhere = await tempDir();
-      await symlink(elsewhere, join(home, ".claude"), "junction");
-      const result = await runCli(["skill", "install", "--force"], { home });
+  it("refuses linked install directories and files without writing through them", async () => {
+    const home = await tempDir();
+    const elsewhere = await tempDir();
+    await symlink(elsewhere, join(home, ".claude"));
+    const result = await runCli(["skill", "install", "--force"], { home });
+    expect(result.status).toBe(6);
+    expect(result.stdout).toBe("");
+    expect(await readdir(elsewhere)).toEqual([]);
+    const otherHome = await tempDir();
+    const dir = join(otherHome, ".claude", "skills", "foreman");
+    await mkdir(dir, { recursive: true });
+    const external = join(elsewhere, "SKILL.md");
+    await writeFile(external, "personal skill");
+    await symlink(external, join(dir, "SKILL.md"));
+    const linked = await runCli(["skill", "install", "--force"], { home: otherHome });
+    expect(linked.status).toBe(6);
+    expect(linked.stdout).toBe("");
+    expect(await readFile(external, "utf8")).toBe("personal skill");
+  });
+
+  it("reports an unwritable directory as permission denied", async () => {
+    const home = await tempDir();
+    const dir = join(home, ".claude");
+    await mkdir(dir);
+    await chmod(dir, 0o500);
+    try {
+      const result = await runCli(["skill", "install"], { home });
       expect(result.status).toBe(6);
       expect(result.stdout).toBe("");
-      expect(await readdir(elsewhere)).toEqual([]);
-      const otherHome = await tempDir();
-      const dir = join(otherHome, ".claude", "skills", "foreman");
-      await mkdir(dir, { recursive: true });
-      const external = join(elsewhere, "SKILL.md");
-      await writeFile(external, "personal skill");
-      await symlink(external, join(dir, "SKILL.md"));
-      const linked = await runCli(["skill", "install", "--force"], { home: otherHome });
-      expect(linked.status).toBe(6);
-      expect(linked.stdout).toBe("");
-      expect(await readFile(external, "utf8")).toBe("personal skill");
-    },
-  );
-
-  // Uses chmod to deny directory writes.
-  it.skipIf(process.platform === "win32")(
-    "reports an unwritable directory as permission denied",
-    async () => {
-      const home = await tempDir();
-      const dir = join(home, ".claude");
-      await mkdir(dir);
-      await chmod(dir, 0o500);
-      try {
-        const result = await runCli(["skill", "install"], { home });
-        expect(result.status).toBe(6);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain("permissions");
-      } finally {
-        await chmod(dir, 0o700);
-      }
-    },
-  );
+      expect(result.stderr).toContain("permissions");
+    } finally {
+      await chmod(dir, 0o700);
+    }
+  });
 });

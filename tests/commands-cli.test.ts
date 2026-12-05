@@ -27,7 +27,7 @@ import {
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
-import { fixtureExecutable, foremanAlias, nextPrefix, testTempRoot } from "./helpers/platform";
+import { foremanAlias, nextPrefix, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 const cursor = Schema.decodeUnknownSync(Cursor)("opaque:42");
@@ -163,7 +163,7 @@ describe("command requests through the real parser and daemon", () => {
   );
   it.each([false, true])("omits the home prefix for the default home, json=%s", async (json) => {
     const f = await fixture({ _tag: "Accepted", cursor });
-    await symlink(f.dataDir, join(f.dataDir, ".foreman"), "junction");
+    await symlink(f.dataDir, join(f.dataDir, ".foreman"));
     const result = await f.run(["interrupt", name, ...(json ? ["--json"] : [])], {
       FOREMAN_HOME: join(f.dataDir, ".foreman"),
     });
@@ -501,7 +501,7 @@ describe("command requests through the real parser and daemon", () => {
   it("sends start overrides, real worktree paths and contract text", async () => {
     const f = await fixture();
     await writeFile(join(f.dataDir, "contract.md"), "Implement this.\n");
-    await symlink(f.dataDir, join(f.dataDir, "linked"), "junction");
+    await symlink(f.dataDir, join(f.dataDir, "linked"));
     const result = await f.run([
       "start",
       "unit-a",
@@ -613,8 +613,7 @@ describe("command requests through the real parser and daemon", () => {
     expect(f.requests).toEqual([{ ...body, ...cwd }]);
   });
 
-  // Uses a file symlink, which requires Windows privileges.
-  it.skipIf(process.platform === "win32").each(["steer", "followup", "answer"])(
+  it.each(["steer", "followup", "answer"])(
     "reads %s text from a relative symlinked file",
     async (command) => {
       const f = await fixture();
@@ -742,65 +741,57 @@ describe("command requests through the real parser and daemon", () => {
     },
   );
 
-  // Uses chmod to deny directory traversal.
-  it.skipIf(process.platform === "win32")(
-    "names the inaccessible worktree path and the permission remedy",
-    async () => {
-      const f = await fixture();
-      const parent = join(f.dataDir, "private-dir");
-      const worktree = join(parent, "worktree");
-      await mkdir(worktree, { recursive: true });
-      await chmod(parent, 0);
-      onTestFinished(() => chmod(parent, 0o700));
-      for (const json of [false, true]) {
-        const result = await f.run(
-          [
-            "start",
-            "unit-a",
-            "--worktree",
-            worktree,
-            "--contract",
-            "absent",
-            ...(json ? ["--json"] : []),
-          ],
-          { LOG_LEVEL: "none" },
-        );
-        expect(result.status).toBe(6);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(worktree);
-        expect(result.stderr).toContain("permissions");
-      }
-      expect(f.requests).toEqual([]);
-    },
-  );
-
-  // Uses chmod to deny file reads.
-  it.skipIf(process.platform === "win32")(
-    "maps an unreadable contract to PermissionDenied without a daemon request",
-    async () => {
-      const f = await fixture();
-      const contract = join(f.dataDir, "private.md");
-      await writeFile(contract, "private");
-      await chmod(contract, 0);
-      onTestFinished(() => chmod(contract, 0o600));
+  it("names the inaccessible worktree path and the permission remedy", async () => {
+    const f = await fixture();
+    const parent = join(f.dataDir, "private-dir");
+    const worktree = join(parent, "worktree");
+    await mkdir(worktree, { recursive: true });
+    await chmod(parent, 0);
+    onTestFinished(() => chmod(parent, 0o700));
+    for (const json of [false, true]) {
       const result = await f.run(
-        ["start", "unit-a", "--worktree", f.dataDir, "--contract", contract, "--json"],
+        [
+          "start",
+          "unit-a",
+          "--worktree",
+          worktree,
+          "--contract",
+          "absent",
+          ...(json ? ["--json"] : []),
+        ],
         { LOG_LEVEL: "none" },
       );
-      expect(result).toEqual({
-        status: 6,
-        stdout: "",
-        stderr: `${JSON.stringify(
-          errorEnvelope(
-            new PermissionDenied({
-              detail: `Cannot read input file ${JSON.stringify(contract)}. Grant read access or choose another file.`,
-            }),
-          ),
-        )}\n`,
-      });
-      expect(f.requests).toEqual([]);
-    },
-  );
+      expect(result.status).toBe(6);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(worktree);
+      expect(result.stderr).toContain("permissions");
+    }
+    expect(f.requests).toEqual([]);
+  });
+
+  it("maps an unreadable contract to PermissionDenied without a daemon request", async () => {
+    const f = await fixture();
+    const contract = join(f.dataDir, "private.md");
+    await writeFile(contract, "private");
+    await chmod(contract, 0);
+    onTestFinished(() => chmod(contract, 0o600));
+    const result = await f.run(
+      ["start", "unit-a", "--worktree", f.dataDir, "--contract", contract, "--json"],
+      { LOG_LEVEL: "none" },
+    );
+    expect(result).toEqual({
+      status: 6,
+      stdout: "",
+      stderr: `${JSON.stringify(
+        errorEnvelope(
+          new PermissionDenied({
+            detail: `Cannot read input file ${JSON.stringify(contract)}. Grant read access or choose another file.`,
+          }),
+        ),
+      )}\n`,
+    });
+    expect(f.requests).toEqual([]);
+  });
 
   it("renders daemon AppErrors with their detail", async () => {
     const error = new RunConflict({ detail: "answer q2 first" });
@@ -986,7 +977,6 @@ describe("daemon result rendering", () => {
       if (target === "different") {
         const script = join(bin, "foreman");
         await writeFile(script, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o755 });
-        fixtureExecutable(bin, script);
       }
       const executable = target === "same" ? "foreman" : launcher;
       for (const json of [false, true]) {
@@ -1130,7 +1120,7 @@ if (process.argv[2] === "login") {
         { mode: 0o755 },
       );
       const result = await f.run(["doctor", "--json"], {
-        CODEX_BIN: fixtureExecutable(f.dataDir, bin),
+        CODEX_BIN: bin,
       });
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");

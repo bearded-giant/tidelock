@@ -12,13 +12,7 @@ import { makeSupervisor } from "../../src/supervisor";
 import { AcpScenario } from "../fixtures/fake-acp-agent/scenario";
 import type { Gate } from "../fixtures/fake-acp-agent/scenarios";
 import { ndjson } from "./cli";
-import {
-  bunExecutable,
-  fixtureExecutable,
-  systemEnvironment,
-  testPath,
-  testTempRoot,
-} from "./platform";
+import { bunExecutable, testTempRoot } from "./platform";
 
 export { eventsPlatform as agyPlatform } from "./events";
 
@@ -72,17 +66,10 @@ export const agyFixture = Effect.fnUntraced(function* (
   const env: Record<string, string> = {
     HOME: root,
     FOREMAN_HOME: dataDir,
-    ...systemEnvironment(),
-    PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
-    CODEX_BIN: fixtureExecutable(
-      root,
-      fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    ),
+    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
     CODEX_HOME: join(root, "codex"),
-    AGY_BIN: fixtureExecutable(
-      root,
-      fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url)),
-    ),
+    AGY_BIN: fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url)),
     FAKE_ACP_SCENARIO: scenarioFile,
     FAKE_ACP_LOG: join(root, "acp.jsonl"),
     FAKE_ACP_ARGS: join(root, "args.jsonl"),
@@ -176,10 +163,8 @@ export const agyFixture = Effect.fnUntraced(function* (
       ready: join(root, `${label}-ready`),
       release: join(root, `${label}-release`),
     };
-    if (process.platform !== "win32") {
-      const fifo = yield* commandResult(ChildProcess.make("mkfifo", [made.release]));
-      if (fifo.code !== 0) return yield* Effect.die(`mkfifo failed: ${fifo.stderr}`);
-    }
+    const fifo = yield* commandResult(ChildProcess.make("mkfifo", [made.release]));
+    if (fifo.code !== 0) return yield* Effect.die(`mkfifo failed: ${fifo.stderr}`);
     return made;
   });
   /** Opens a gate: the write completes once the fake blocked on it has read it. */

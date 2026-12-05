@@ -32,12 +32,7 @@ import {
   type RunRecord,
 } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
-import {
-  claimFixtureEndpoint,
-  daemonEndpoint,
-  testPlatform,
-  testTempRoot,
-} from "./helpers/platform";
+import { claimFixtureEndpoint, daemonEndpoint, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("saved");
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
@@ -223,11 +218,9 @@ const fixture = Effect.fnUntraced(function* () {
       stop: Scope.close(scope, Exit.void).pipe(
         Effect.andThen(Fiber.await(serving)),
         Effect.andThen(
-          testPlatform.endpointIsFile
-            ? daemonEndpoint(home).pipe(
-                Effect.flatMap((address) => fs.remove(address, { force: true })),
-              )
-            : Effect.void,
+          daemonEndpoint(home).pipe(
+            Effect.flatMap((address) => fs.remove(address, { force: true })),
+          ),
         ),
       ),
     };

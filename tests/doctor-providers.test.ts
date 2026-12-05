@@ -14,10 +14,8 @@ import { AppConfig } from "../src/config";
 import { doctor } from "../src/core/doctor";
 import { commandResult } from "../src/core/process";
 import { DaemonSockets } from "../src/daemon/sockets";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import { Host } from "../src/services/host";
 import { runCli, tempDir } from "./helpers/cli";
-import { fixtureExecutable, systemEnvironment, testPath } from "./helpers/platform";
 
 const FAKE_AGENT = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const MODELS = ["gemini-4-neon-low", "gemini-4-neon-high", "claude-opus-5-5"];
@@ -77,11 +75,10 @@ else if (process.argv[2] === "models") {
     FOREMAN_HOME: join(root, "foreman"),
     CODEX_HOME: join(root, "codex"),
     CODEX_BIN: join(root, "missing-codex"),
-    AGY_BIN: fixtureExecutable(root, agy),
+    AGY_BIN: agy,
     FAKE_ACP_SCENARIO: scenario,
     FAKE_ACP_LOG: log,
-    ...systemEnvironment(),
-    PATH: testPath("/usr/bin:/bin"),
+    PATH: "/usr/bin:/bin",
     ...(options.protocol === undefined ? {} : { FAKE_ACP_PROTOCOL: String(options.protocol) }),
   };
   const received = () => readFile(log, "utf8").catch(() => "");
@@ -206,7 +203,7 @@ describe("doctor: agy", () => {
         trust: "accepted",
         findings: [],
       });
-    }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
+    }),
   );
 
   it.live("does not call agy signed out when `agy models` fails for another reason", () =>

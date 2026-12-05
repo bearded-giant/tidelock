@@ -45,7 +45,7 @@ import {
 } from "./fixtures/fake-acp-agent/scenario";
 import { prompt } from "./fixtures/fake-acp-agent/scenarios";
 import { agyFixture, agyPlatform } from "./helpers/agy";
-import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./helpers/platform";
+import { testTempRoot } from "./helpers/platform";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const EXECUTABLE = ["/opt/foreman/bin/foreman", "--quiet"];
@@ -74,11 +74,10 @@ const fakeAgy = Effect.fnUntraced(function* (
   );
   const log = join(root, "received.jsonl");
   const { connection } = yield* connectAgy({
-    agyBin: fixtureExecutable(root, fake),
+    agyBin: fake,
     home: join(root, "home"),
     env: {
-      ...systemEnvironment(),
-      PATH: testPath(dirname(process.execPath)),
+      PATH: dirname(process.execPath),
       FAKE_ACP_SCENARIO: scenarioFile,
       FAKE_ACP_LOG: log,
     },

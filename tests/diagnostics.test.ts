@@ -89,8 +89,7 @@ describe("actionable CLI diagnostics", () => {
     },
   );
 
-  // Uses chmod to deny file reads.
-  it.skipIf(process.platform === "win32").each(["contract", "steer", "followup", "answer"])(
+  it.each(["contract", "steer", "followup", "answer"])(
     "names an unreadable %s file without exposing its contents",
     async (kind) => {
       const home = await tempDir();

@@ -26,19 +26,12 @@ jobs:
           - name: macos
             os: macos-latest
             tests: test
-          - name: windows
-            os: windows-latest
-            tests: test
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
-        # Git Bash on Windows, so every step reads the same on each OS.
         shell: bash
     steps:
-      # Keep LF line endings on Windows so Biome and text fixtures see the committed bytes.
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -148,8 +148,7 @@ it.live(
   30_000,
 );
 
-// Windows forbids newline, tab, backslash and double quote in file names.
-it.live.skipIf(process.platform === "win32")(
+it.live(
   "snapshots handle file names with a newline, a backslash and a leading double quote",
   () =>
     Effect.gen(function* () {

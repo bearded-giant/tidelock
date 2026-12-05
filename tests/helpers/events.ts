@@ -12,7 +12,7 @@ import * as D from "../../src/schemas/daemon";
 import { Host } from "../../src/services/host";
 import { makeSupervisor } from "../../src/supervisor";
 import { Scenario } from "../fixtures/fake-app-server/scenario";
-import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "./platform";
+import { testTempRoot } from "./platform";
 
 const name = Schema.decodeUnknownSync(D.RunName)("unit");
 export const eventsPlatform = Layer.mergeAll(
@@ -71,12 +71,8 @@ export const eventsFixture = Effect.fnUntraced(function* (
   const env = {
     HOME: root,
     FOREMAN_HOME: dataDir,
-    ...systemEnvironment(),
-    PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
-    CODEX_BIN: fixtureExecutable(
-      root,
-      fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
-    ),
+    PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+    CODEX_BIN: fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url)),
     CODEX_HOME: join(root, "codex"),
     FAKE_APP_SERVER_SCENARIO: scenarioFile,
     FAKE_APP_SERVER_LOG: join(root, "received.jsonl"),

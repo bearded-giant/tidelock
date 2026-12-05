@@ -15,7 +15,6 @@ import type { MonitorFeed } from "../src/core/monitor/feed";
 import { requestJson } from "../src/daemon/protocol";
 import { daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
-import { platformFor } from "../src/platform";
 import { Overview } from "../src/schemas/monitor";
 import { Terminal } from "../src/services/terminal";
 import { makeSupervisor } from "../src/supervisor";
@@ -61,32 +60,28 @@ describe("monitor command", () => {
     });
   });
 
-  it.each([...new Set([process.platform, "win32"])])(
-    "reads saved state without creating a daemon home on %s",
-    async (os) => {
-      const home = await tempDir();
-      expect(
-        await runCli(["monitor", "--line", "--once"], {
-          home,
-          env: { FOREMAN_HOME: join(home, "d") },
-          os: platformFor(os),
-        }),
-      ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
-      expect(
-        await Effect.runPromise(
-          FileSystem.FileSystem.pipe(
-            Effect.flatMap((fs) =>
-              Effect.forEach(["foreman.sock", "daemon.lock", "daemon.guard.sqlite"], (file) =>
-                fs.exists(join(home, "d", file)),
-              ),
+  it("reads saved state without creating a daemon home", async () => {
+    const home = await tempDir();
+    expect(
+      await runCli(["monitor", "--line", "--once"], {
+        home,
+        env: { FOREMAN_HOME: join(home, "d") },
+      }),
+    ).toEqual({ status: 0, stdout: "›››  no daemon · 0 runs saved\n", stderr: "" });
+    expect(
+      await Effect.runPromise(
+        FileSystem.FileSystem.pipe(
+          Effect.flatMap((fs) =>
+            Effect.forEach(["foreman.sock", "daemon.lock", "daemon.guard.sqlite"], (file) =>
+              fs.exists(join(home, "d", file)),
             ),
-            Effect.provide(eventsPlatform),
           ),
+          Effect.provide(eventsPlatform),
         ),
-      ).toEqual([false, false, false]);
-      await expect(stat(join(home, "d"))).rejects.toMatchObject({ code: "ENOENT" });
-    },
-  );
+      ),
+    ).toEqual([false, false, false]);
+    await expect(stat(join(home, "d"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
 
   it("reads the real passive overview without an interactive stdin inside a delegate", async () => {
     await withRun(async (fixture) => {
@@ -107,45 +102,40 @@ describe("monitor command", () => {
   });
 
   it.each([
-    { tty: true, noColor: false, env: {}, os: "darwin" },
-    { tty: true, noColor: true, env: { NO_COLOR: "" }, os: "darwin" },
-    { tty: true, noColor: false, env: { No_Color: "" }, os: "darwin" },
-    { tty: true, noColor: true, env: { No_Color: "" }, os: "win32" },
-    { tty: false, noColor: false, env: {}, os: "darwin" },
-  ])(
-    "paints the question signal on $os (TTY=$tty, env=$env)",
-    async ({ tty, noColor, env, os }) => {
-      const terminal = monitorTerminal(80, 1, tty);
-      const args = ["monitor", "--line", "--once"];
-      const result = await runCli(args, {
-        env,
-        os: platformFor(os),
-        program: parsed(args, terminal, () =>
-          Stream.make(
-            live([
-              run("fix-hooks", { state: "waiting", questions: question.id ? [question.id] : [] }),
-            ]),
-          ),
+    { tty: true, noColor: false, env: {} },
+    { tty: true, noColor: true, env: { NO_COLOR: "" } },
+    { tty: true, noColor: false, env: { No_Color: "" } },
+    { tty: false, noColor: false, env: {} },
+  ])("paints the question signal (TTY=$tty, env=$env)", async ({ tty, noColor, env }) => {
+    const terminal = monitorTerminal(80, 1, tty);
+    const args = ["monitor", "--line", "--once"];
+    const result = await runCli(args, {
+      env,
+      program: parsed(args, terminal, () =>
+        Stream.make(
+          live([
+            run("fix-hooks", { state: "waiting", questions: question.id ? [question.id] : [] }),
+          ]),
         ),
-      });
-      expect(result.status).toBe(0);
-      expect(result.stderr).toBe("");
-      expect(terminal.output()).toBe("");
-      if (tty && !noColor) {
-        const esc = String.fromCharCode(27);
-        expect(result.stdout).toMatch(
-          new RegExp(`${esc}\\[38;2;255;91;20m■ fix-hooks q2 \\S+${esc}\\[39m`),
-        );
-        expect(result.stdout).toContain("\u001b[38;2;111;168;255m⣾ 1 working");
-        expect(result.stdout).toContain(
-          "\u001b[38;2;228;232;224m››\u001b[39m\u001b[38;2;255;91;20m›",
-        );
-      } else {
-        expect(result.stdout).not.toContain("\u001b");
-        expect(result.stdout).toMatch(/^››› {2}■ fix-hooks q2 \S+ {2}· {2}⣾ 1 working\n$/);
-      }
-    },
-  );
+      ),
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(terminal.output()).toBe("");
+    if (tty && !noColor) {
+      const esc = String.fromCharCode(27);
+      expect(result.stdout).toMatch(
+        new RegExp(`${esc}\\[38;2;255;91;20m■ fix-hooks q2 \\S+${esc}\\[39m`),
+      );
+      expect(result.stdout).toContain("\u001b[38;2;111;168;255m⣾ 1 working");
+      expect(result.stdout).toContain(
+        "\u001b[38;2;228;232;224m››\u001b[39m\u001b[38;2;255;91;20m›",
+      );
+    } else {
+      expect(result.stdout).not.toContain("\u001b");
+      expect(result.stdout).toMatch(/^››› {2}■ fix-hooks q2 \S+ {2}· {2}⣾ 1 working\n$/);
+    }
+  });
 
   it("prints non-TTY streaming lines only when their rendered text changes", async () => {
     const args = ["monitor", "--line"];
@@ -539,31 +529,6 @@ describe("monitor command", () => {
         expect(terminal.output()).toContain("\u001b[7m");
       });
     } finally {
-      chalk.level = previous;
-    }
-  });
-  it("honors mixed-case No_Color for an interactive Windows frame", async () => {
-    const previous = chalk.level;
-    chalk.level = 3;
-    const terminal = monitorTerminal();
-    const controller = new AbortController();
-    const args = ["monitor"];
-    const pending = runCli(args, {
-      env: { No_Color: "" },
-      program: parsed(args, terminal, () => Stream.make(live([run()]))),
-      os: platformFor("win32"),
-      signal: controller.signal,
-    });
-    try {
-      await terminal.waitFor("fix-hooks");
-      terminal.stdin.push("q");
-      expect(await pending).toEqual({ status: 0, stdout: "", stderr: "" });
-      expect(terminal.output()).not.toMatch(
-        new RegExp(`${String.fromCharCode(27)}\\[(?:3[0-9]|4[0-9]|9[0-7]|10[0-7])(?:;|m)`),
-      );
-    } finally {
-      controller.abort();
-      await pending;
       chalk.level = previous;
     }
   });

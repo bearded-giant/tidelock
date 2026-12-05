@@ -6,7 +6,7 @@ The short version: the CLI resolves your inputs and talks to a local daemon over
 
 ## The daemon
 
-The daemon listens on `$FOREMAN_HOME/foreman.sock` on macOS and Linux. On Windows it names its pipe using a random token in `FOREMAN_HOME\daemon.pipe`, which it writes after acquiring the ownership lock. Run commands start the daemon on demand: if the daemon's endpoint is missing or refuses connections, the CLI launches a detached copy of itself and waits up to 10 seconds for it. You can also run it in the foreground with `foreman daemon` for diagnostics.
+The daemon listens on `$FOREMAN_HOME/foreman.sock`. Run commands start the daemon on demand: if the daemon's endpoint is missing or refuses connections, the CLI launches a detached copy of itself and waits up to 10 seconds for it. You can also run it in the foreground with `foreman daemon` for diagnostics.
 
 One daemon owns a home at a time, enforced with an OS advisory lock on `daemon.guard.sqlite`, so `FOREMAN_HOME` must be on a local filesystem with working locks. The socket path must fit within 104 bytes. The daemon works from the home directory, so deleting the worktree you launched it from doesn't break it.
 

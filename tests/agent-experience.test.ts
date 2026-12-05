@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { errorTable } from "../src/errors";
 import { ndjson, runCli, tempDir } from "./helpers/cli";
-import { fixtureExecutable, testPath } from "./helpers/platform";
 
 const AGY_VERSION = "1.5.25";
 
@@ -91,8 +90,8 @@ else process.exit(2);
   const env = {
     FOREMAN_HOME: foremanHome,
     CODEX_HOME: codexHome,
-    AGY_BIN: options.agy === false ? "agy" : fixtureExecutable(bin, agy),
-    PATH: testPath(`${bin}:/usr/bin:/bin`),
+    AGY_BIN: options.agy === false ? "agy" : agy,
+    PATH: `${bin}:/usr/bin:/bin`,
   };
   const run = (args: readonly string[]) => runCli(args, { home, env });
   const start = (model: readonly string[], json = true) =>

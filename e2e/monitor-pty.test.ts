@@ -1,12 +1,9 @@
-import { test as bunTest, expect } from "bun:test";
+import { expect, test } from "bun:test";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { binaryPath } from "./binary-path";
-
-// Bun.spawn({ terminal }) only supports POSIX.
-const test = bunTest.skipIf(process.platform === "win32");
 
 async function savedRun(home: string, name: string, state: "waiting" | "idle") {
   const dir = join(home, "runs", name);

@@ -21,13 +21,14 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
-import { call, shutdown } from "../src/daemon/client";
+import { call, outdated, shutdown } from "../src/daemon/client";
 import { recordOwner, takeLock } from "../src/daemon/lock";
 import { lines, requestJson, respond, responseJson } from "../src/daemon/protocol";
 import { type DaemonOptions, daemon } from "../src/daemon/server";
 import { DaemonSockets } from "../src/daemon/sockets";
 import { DaemonUnavailable, Defect, detailFor, errorClasses } from "../src/errors";
 import { entry } from "../src/logging";
+import { posix } from "../src/platform/posix";
 import { type DaemonResult, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { runCli } from "./helpers/cli";
@@ -35,7 +36,6 @@ import {
   bunExecutable,
   claimFixtureEndpoint,
   daemonEndpoint,
-  testPlatform,
   testTempRoot,
 } from "./helpers/platform";
 
@@ -119,29 +119,26 @@ const observeClosures = Effect.fnUntraced(function* () {
 });
 
 describe("daemon lifecycle and protocol", () => {
-  // Replaces an open file and asserts POSIX mode bits.
-  it.effect.skipIf(process.platform === "win32")(
-    "publishes a complete owner record without rewriting a reader's open lock file",
-    () =>
-      Effect.gen(function* () {
-        const dataDir = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        const lock = join(dataDir, "daemon.lock");
-        const previous = JSON.stringify({ pid: process.pid + 1 });
-        assert.isTrue(yield* takeLock(dataDir));
-        yield* fs.writeFileString(lock, previous, { mode: 0o600 });
-        const reader = yield* fs.open(lock);
-        yield* recordOwner(dataDir);
-        const buffer = new Uint8Array(100);
-        const read = yield* reader.read(buffer);
-        assert.strictEqual(new TextDecoder().decode(buffer.subarray(0, read)), previous);
-        assert.strictEqual(yield* fs.readFileString(lock), JSON.stringify({ pid: process.pid }));
-        assert.strictEqual((yield* fs.stat(lock)).mode & 0o777, 0o600);
-        assert.deepStrictEqual((yield* fs.readDirectory(dataDir)).sort(), [
-          "daemon.guard.sqlite",
-          "daemon.lock",
-        ]);
-      }).pipe(Effect.provide(platform)),
+  it.effect("publishes a complete owner record without rewriting a reader's open lock file", () =>
+    Effect.gen(function* () {
+      const dataDir = yield* temp();
+      const fs = yield* FileSystem.FileSystem;
+      const lock = join(dataDir, "daemon.lock");
+      const previous = JSON.stringify({ pid: process.pid + 1 });
+      assert.isTrue(yield* takeLock(dataDir));
+      yield* fs.writeFileString(lock, previous, { mode: 0o600 });
+      const reader = yield* fs.open(lock);
+      yield* recordOwner(dataDir);
+      const buffer = new Uint8Array(100);
+      const read = yield* reader.read(buffer);
+      assert.strictEqual(new TextDecoder().decode(buffer.subarray(0, read)), previous);
+      assert.strictEqual(yield* fs.readFileString(lock), JSON.stringify({ pid: process.pid }));
+      assert.strictEqual((yield* fs.stat(lock)).mode & 0o777, 0o600);
+      assert.deepStrictEqual((yield* fs.readDirectory(dataDir)).sort(), [
+        "daemon.guard.sqlite",
+        "daemon.lock",
+      ]);
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live("removes the temporary owner record when publication fails", () =>
@@ -156,8 +153,7 @@ describe("daemon lifecycle and protocol", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  // Unlinks a bound Unix socket before delivering SIGKILL.
-  it.live.skipIf(process.platform === "win32")(
+  it.live(
     "a killed Bun owner releases its lock even when its PID record names a live Node process",
     () =>
       Effect.gen(function* () {
@@ -220,19 +216,16 @@ describe("daemon lifecycle and protocol", () => {
       yield* Fiber.interrupt(pending);
     }).pipe(Effect.provide(platform)),
   );
-  // Asserts POSIX directory mode bits.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["new", "existing"] as const)("keeps a %s data directory private", (kind) =>
-      Effect.gen(function* () {
-        const root = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        const dataDir = join(root, "data");
-        if (kind === "existing") yield* fs.makeDirectory(dataDir, { mode: 0o755 });
-        yield* start(options(dataDir));
-        assert.strictEqual((yield* fs.stat(dataDir)).mode & 0o777, 0o700);
-      }).pipe(Effect.provide(platform)),
-    );
-  });
+  it.live.each(["new", "existing"] as const)("keeps a %s data directory private", (kind) =>
+    Effect.gen(function* () {
+      const root = yield* temp();
+      const fs = yield* FileSystem.FileSystem;
+      const dataDir = join(root, "data");
+      if (kind === "existing") yield* fs.makeDirectory(dataDir, { mode: 0o755 });
+      yield* start(options(dataDir));
+      assert.strictEqual((yield* fs.stat(dataDir)).mode & 0o777, 0o700);
+    }).pipe(Effect.provide(platform)),
+  );
 
   it.live("logs a platform failure once with request, run, method and path annotations", () =>
     Effect.gen(function* () {
@@ -399,47 +392,44 @@ describe("daemon lifecycle and protocol", () => {
       }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
   );
 
-  // Unlinks a directory while it is a process working directory.
-  it.live.skipIf(process.platform === "win32")(
-    "opens an app server after the daemon launch directory has been removed",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        const dataDir = join(root, "data");
-        const origin = join(root, "worktree");
-        yield* fs.makeDirectory(dataDir);
-        yield* fs.makeDirectory(origin);
-        yield* fs.writeFileString(join(dataDir, "scenario.json"), '{"rules":[]}');
-        const bun = bunExecutable();
-        const executable = host([
-          bun,
-          fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url)),
-          dataDir,
-          "test",
-          "app-server",
-        ]);
-        yield* Effect.addFinalizer(() => shutdown(dataDir).pipe(Effect.asVoid, Effect.orDie));
-        const previous = process.cwd();
-        try {
-          process.chdir(origin);
-          assert.strictEqual(
-            (yield* call({ _tag: "Ping" }, { dataDir }).pipe(Effect.provide(executable)))._tag,
-            "Pong",
-          );
-        } finally {
-          process.chdir(previous);
-        }
-        yield* fs.remove(origin, { recursive: true });
-        assert.deepStrictEqual(
-          yield* call({ _tag: "Status", cwd: root }, { dataDir, connectOnly: true }),
-          { _tag: "Ok" },
-        );
+  it.live("opens an app server after the daemon launch directory has been removed", () =>
+    Effect.gen(function* () {
+      const root = yield* temp();
+      const fs = yield* FileSystem.FileSystem;
+      const dataDir = join(root, "data");
+      const origin = join(root, "worktree");
+      yield* fs.makeDirectory(dataDir);
+      yield* fs.makeDirectory(origin);
+      yield* fs.writeFileString(join(dataDir, "scenario.json"), '{"rules":[]}');
+      const bun = bunExecutable();
+      const executable = host([
+        bun,
+        fileURLToPath(new URL("./fixtures/daemon/entry.ts", import.meta.url)),
+        dataDir,
+        "test",
+        "app-server",
+      ]);
+      yield* Effect.addFinalizer(() => shutdown(dataDir).pipe(Effect.asVoid, Effect.orDie));
+      const previous = process.cwd();
+      try {
+        process.chdir(origin);
         assert.strictEqual(
-          yield* fs.readFileString(join(dataDir, "app-server-cwd")),
-          yield* fs.realPath(dataDir),
+          (yield* call({ _tag: "Ping" }, { dataDir }).pipe(Effect.provide(executable)))._tag,
+          "Pong",
         );
-      }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
+      } finally {
+        process.chdir(previous);
+      }
+      yield* fs.remove(origin, { recursive: true });
+      assert.deepStrictEqual(
+        yield* call({ _tag: "Status", cwd: root }, { dataDir, connectOnly: true }),
+        { _tag: "Ok" },
+      );
+      assert.strictEqual(
+        yield* fs.readFileString(join(dataDir, "app-server-cwd")),
+        yield* fs.realPath(dataDir),
+      );
+    }).pipe(Effect.timeout("10 seconds"), Effect.provide(platform)),
   );
 
   it.live("forwards resolved Codex settings to a daemon launched in the data directory", () =>
@@ -943,31 +933,25 @@ describe("daemon lifecycle and protocol", () => {
       }).pipe(Effect.provide(platform)),
   );
 
-  // Removes a stale Unix socket file.
-  it.live.skipIf(process.platform === "win32")(
-    "takes over an old lock and removes a leftover socket file",
-    () =>
-      Effect.gen(function* () {
-        const dataDir = yield* temp();
-        const fs = yield* FileSystem.FileSystem;
-        yield* fs.writeFileString(join(dataDir, "daemon.lock"), "");
-        yield* fs.utimes(join(dataDir, "daemon.lock"), 0, 0);
-        yield* fs.writeFileString(join(dataDir, "foreman.sock"), "leftover");
-        yield* start(options(dataDir));
-        assert.strictEqual((yield* ping(dataDir))._tag, "Pong");
-      }).pipe(Effect.provide(platform)),
+  it.live("takes over an old lock and removes a leftover socket file", () =>
+    Effect.gen(function* () {
+      const dataDir = yield* temp();
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(join(dataDir, "daemon.lock"), "");
+      yield* fs.utimes(join(dataDir, "daemon.lock"), 0, 0);
+      yield* fs.writeFileString(join(dataDir, "foreman.sock"), "leftover");
+      yield* start(options(dataDir));
+      assert.strictEqual((yield* ping(dataDir))._tag, "Pong");
+    }).pipe(Effect.provide(platform)),
   );
 
-  // Asserts the POSIX Unix socket pathname byte limit.
-  it.live.skipIf(process.platform === "win32")(
-    "refuses socket paths longer than 104 bytes including multibyte characters",
-    () =>
-      Effect.gen(function* () {
-        const dataDir = `/tmp/${"é".repeat(48)}`;
-        const error = yield* Effect.flip(daemon(options(dataDir)));
-        assert.instanceOf(error, DaemonUnavailable);
-        assert.include(error.detail, "104 bytes");
-      }).pipe(Effect.provide(platform)),
+  it.live("refuses socket paths longer than 104 bytes including multibyte characters", () =>
+    Effect.gen(function* () {
+      const dataDir = `/tmp/${"é".repeat(48)}`;
+      const error = yield* Effect.flip(daemon(options(dataDir)));
+      assert.instanceOf(error, DaemonUnavailable);
+      assert.include(error.detail, "104 bytes");
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live("dispatches requests concurrently on one connection and preserves ids", () =>
@@ -1190,11 +1174,7 @@ describe("daemon lifecycle and protocol", () => {
         yield* Deferred.await(entered);
         yield* TestClock.adjust(2000);
         assert.isUndefined(running.pollUnsafe());
-        if (testPlatform.endpointIsFile)
-          assert.isTrue(
-            yield* (yield* FileSystem.FileSystem).exists(yield* daemonEndpoint(dataDir)),
-          );
-        else assert.strictEqual((yield* ping(dataDir))._tag, "Pong");
+        assert.isTrue(yield* (yield* FileSystem.FileSystem).exists(yield* daemonEndpoint(dataDir)));
         assert.strictEqual((yield* ping(dataDir))._tag, "Pong");
       }).pipe(Effect.provide(platform)),
   );
@@ -1473,4 +1453,15 @@ describe("daemon lifecycle and protocol", () => {
       assert.include(error.detail, "100 ms");
     }).pipe(Effect.provide(platform)),
   );
+});
+
+it("compares daemon and provider settings exactly", () => {
+  const pong = { _tag: "Pong" as const, pid: 17, version: "test", build: "test" };
+  for (const key of ["agyBin", "codexBin", "codexHome"] as const) {
+    const outdatedFor = (setting: string) =>
+      outdated({ ...pong, [key]: "/tools/Codex" }, "test", { dataDir: "", [key]: setting }, posix);
+    assert.isFalse(outdatedFor("/tools/Codex"));
+    assert.isTrue(outdatedFor("/tools/codex"));
+    assert.isTrue(outdatedFor("/tools/other"));
+  }
 });

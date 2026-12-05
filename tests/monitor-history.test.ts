@@ -7,7 +7,6 @@ import { diskOverview } from "../src/core/runs/disk-overview";
 import { readHistory } from "../src/core/runs/history";
 import { readHistoryEvents } from "../src/core/runs/history-events";
 import * as Store from "../src/core/runs/store";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunName, RunRecord } from "../src/schemas/daemon";
 
 const at = DateTime.makeUnsafe("2026-11-16T12:00:00Z");
@@ -283,10 +282,7 @@ it.effect("reports a directory in place of a history journal as unreadable", () 
       method: "readEvents",
       pathOrDescriptor: journal,
     });
-  }).pipe(
-    Effect.provide(NodeServices.layer),
-    Effect.provideService(CurrentPlatform, platformFor("win32")),
-  ),
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("recovers from journal and archive I/O failures without hiding healthy runs", () =>

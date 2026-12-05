@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { CurrentPlatform, platformFor } from "../../src/platform";
+import { posix } from "../../src/platform/posix";
 import { agyEnvironment } from "../../src/providers/agy/environment";
 import {
   decidePermission,
@@ -126,19 +125,7 @@ describe("agy environment", () => {
     "ANTIGRAVITY_PROJECT_ID",
   ];
   const ssh = { alive: true, launchdSocket: undefined };
-  const platform = platformFor("darwin");
-
-  it.effect("drops mixed-case credentials and markers from the Windows agy environment", () =>
-    Effect.gen(function* () {
-      expect(
-        agyEnvironment(
-          { Gemini_API_KEY: "test-value", AgY_Delegate: "0", STaCkS_Delegate: "0", Path: "path" },
-          ssh,
-          yield* CurrentPlatform,
-        ),
-      ).toEqual({ Path: "path", AGY_DELEGATE: "1", STACKS_DELEGATE: "1" });
-    }).pipe(Effect.provideService(CurrentPlatform, platformFor("win32"))),
-  );
+  const platform = posix;
 
   it.each(credentials)("drops %s", (name) => {
     expect(agyEnvironment({ [name]: "secret", KEEP: "1" }, ssh, platform)).not.toHaveProperty(name);

@@ -37,8 +37,7 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-// Runs a project hook through a POSIX Bash entry point or shell fixture.
-describe.skipIf(process.platform === "win32")("project-status", { timeout: 30_000 }, () => {
+describe("project-status", { timeout: 30_000 }, () => {
   it("says nothing for a set-up checkout", async () => {
     put("package.json", JSON.stringify({ packageManager: `bun@${BUN_VERSION}` }));
     expect(await status()).toBe("");

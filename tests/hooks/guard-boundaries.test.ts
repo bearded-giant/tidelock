@@ -3,8 +3,7 @@ import { denyReason, REPO, runHook, write } from "../helpers/hooks";
 
 const check = (path: string, content: string) =>
   runHook("PreToolUse", "guard-boundaries", write(`${REPO}/${path}`, content));
-// Runs a project hook through a POSIX Bash entry point or shell fixture.
-describe.skipIf(process.platform === "win32")("base platform boundaries", () => {
+describe("base platform boundaries", () => {
   it.each([
     ["src/core/doctor.ts", 'import { $ } from "bun";'],
     ["src/services/Host.ts", "const p = Bun.argv;"],

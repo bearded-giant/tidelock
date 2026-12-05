@@ -6,11 +6,9 @@ import { Effect, Layer } from "effect";
 import { onTestFinished } from "vitest";
 import { DaemonSockets } from "../../src/daemon/sockets";
 import { jsonRequested, main } from "../../src/main";
-import { CurrentPlatform, type Platform, platformFor } from "../../src/platform";
 import { AppLayer, runInvocation } from "../../src/runtime";
 import { Host } from "../../src/services/host";
 import type { Writer } from "../../src/services/output";
-import { systemEnvironment } from "./platform";
 
 // SocketServer.make completes when the real listener is bound.
 export const listeningSockets = (ready: Effect.Effect<unknown>) =>
@@ -43,13 +41,10 @@ export async function runCli(
     stderr?: Writer;
     executable?: readonly string[];
     signal?: AbortSignal;
-    /** Runs the CLI with another OS's conventions, such as platformFor("win32"). */
-    os?: Platform;
   } = {},
 ) {
   const home = options.home ?? (await tempDir());
   const env = {
-    ...systemEnvironment(),
     HOME: home,
     CODEX_BIN: join(home, "missing-codex"),
     ...options.env,
@@ -85,12 +80,7 @@ export async function runCli(
     }),
   );
   const status = await runInvocation(
-    main(args, options.program).pipe(
-      Effect.provide(app),
-      Effect.provide(platform),
-      Effect.scoped,
-      Effect.provideService(CurrentPlatform, options.os ?? platformFor(process.platform)),
-    ),
+    main(args, options.program).pipe(Effect.provide(app), Effect.provide(platform), Effect.scoped),
     options.signal,
   );
   return { status, stdout, stderr };

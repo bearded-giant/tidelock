@@ -222,7 +222,7 @@ Environment settings take precedence over `$FOREMAN_HOME/config.json`, then defa
 
 | Variable | Config key | Default |
 | --- | --- | --- |
-| `FOREMAN_HOME` | | `~/.foreman`, where `~` is `HOME`, or `USERPROFILE` on Windows |
+| `FOREMAN_HOME` | | `~/.foreman`, where `~` is `HOME` |
 | `CODEX_BIN` | `codexBin` | `codex`, resolved through `PATH` |
 | `AGY_BIN` | `agyBin` | `agy`, resolved through `PATH` |
 | `AGY_DELEGATE` | | Unset; any nonblank value marks the process as delegated, like `CODEX_DELEGATE` |
@@ -234,7 +234,7 @@ Environment settings take precedence over `$FOREMAN_HOME/config.json`, then defa
 
 Relative paths resolve from the caller's directory. Start defaults to `defaultModel`, else the newest visible `gpt-*-sol` in Codex's cache (fallback `gpt-6.1-sol`), with `high` effort and `priority` tier. agy runs default to `high` effort. foreman caches agy's catalog in `$FOREMAN_HOME/providers/agy/models.json` and refreshes it when it is missing, older than a day or from another agy version, or once when a model is in neither catalog and the cache is over an hour old.
 
-`FOREMAN_HOME` holds the socket, ownership files, logs and `runs/<name>/` records, with home mode `0700`. Use a local filesystem with advisory locking; the socket path must fit within 104 bytes. On Windows, the daemon names its pipe using a random token stored in `FOREMAN_HOME\daemon.pipe`. Keep that file while the daemon runs so clients can find it. The Windows home inherits its folder's permissions. Question and event lines use storage format **2**, and an agy run's `run.json` uses **3**; older binaries refuse those runs.
+`FOREMAN_HOME` holds the socket, ownership files, logs and `runs/<name>/` records, with home mode `0700`. Use a local filesystem with advisory locking; the socket path must fit within 104 bytes. Question and event lines use storage format **2**, and an agy run's `run.json` uses **3**; older binaries refuse those runs.
 
 Daemon diagnostics are in `logs/daemon.jsonl`, app-server stderr in `logs/app-server.log` and agy's in `logs/agy-stderr.log`; these rotate past 5 MB. agy writes its own log to `logs/agy-acp.log`. CLI logs use stderr and optionally `FOREMAN_LOG_FILE`. Command records use debug on success, error on failure, filtered by `LOG_LEVEL`. The [architecture doc](docs/architecture.md) details storage and the child environment, which removes API key/base overrides and adds delegate markers.
 

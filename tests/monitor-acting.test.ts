@@ -64,29 +64,26 @@ it.effect("acting without a daemon creates neither a socket nor a daemon owner",
   }).pipe(Effect.provide(platform)),
 );
 
-// Replaces a closed Unix socket with a stale on-disk entry.
-it.effect.skipIf(process.platform === "win32")(
-  "acting against a refused socket does not replace or remove it",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({
-        directory: testTempRoot(),
-        prefix: "fm-refused-",
-      });
-      const scope = yield* Scope.make();
-      yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) }).pipe(
-        Scope.provide(scope),
-      );
-      yield* Scope.close(scope, Exit.void);
-      // A stale path can also be left by a failed daemon startup.
-      yield* fs.writeFileString(`${home}/foreman.sock`, "stale");
-      const error = yield* openActing(home).pipe(Effect.flip);
-      assert(error._tag === "DaemonUnavailable");
-      expect(error.detail).toContain("foreman status <name>");
-      expect(yield* fs.readFileString(`${home}/foreman.sock`)).toBe("stale");
-      expect(yield* fs.readDirectory(home)).toEqual(["foreman.sock"]);
-    }).pipe(Effect.provide(platform)),
+it.effect("acting against a refused socket does not replace or remove it", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped({
+      directory: testTempRoot(),
+      prefix: "fm-refused-",
+    });
+    const scope = yield* Scope.make();
+    yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) }).pipe(
+      Scope.provide(scope),
+    );
+    yield* Scope.close(scope, Exit.void);
+    // A stale path can also be left by a failed daemon startup.
+    yield* fs.writeFileString(`${home}/foreman.sock`, "stale");
+    const error = yield* openActing(home).pipe(Effect.flip);
+    assert(error._tag === "DaemonUnavailable");
+    expect(error.detail).toContain("foreman status <name>");
+    expect(yield* fs.readFileString(`${home}/foreman.sock`)).toBe("stale");
+    expect(yield* fs.readDirectory(home)).toEqual(["foreman.sock"]);
+  }).pipe(Effect.provide(platform)),
 );
 
 it.effect("acting refuses another build and leaves the original daemon running", () =>

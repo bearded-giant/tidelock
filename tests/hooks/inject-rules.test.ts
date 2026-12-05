@@ -119,8 +119,7 @@ it("is wired once for apply_patch and once for PostCompact", () => {
   expect(wired("PostCompact")).toHaveLength(1);
 });
 
-// Runs the POSIX rules hook against shell and symlink fixtures.
-describe.skipIf(process.platform === "win32")("Codex rules hook", { timeout: 30_000 }, () => {
+describe("Codex rules hook", { timeout: 30_000 }, () => {
   it("adds the rules covering the patched files, without their frontmatter", () => {
     const context = contextFor(fixture(rules), editSrc);
     expect(context).toContain("SRC RULE BODY");

@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import { Clock, DateTime, Effect, FileSystem, Path, PlatformError, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import * as Store from "../src/core/runs/store";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import {
   QuestionId,
   QuestionLine,
@@ -30,60 +29,47 @@ const setup = Effect.fnUntraced(function* () {
   return { fs, path, root, dir, run };
 });
 
-it.effect(
-  "reuses the Windows format check for the log just written and detects external changes",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped();
-      const native = (file: string) =>
-        process.platform === "win32" ? path.normalize(file) : file.replaceAll("\\", "/");
-      const raw = native(path.join(dir, "codex.jsonl"));
-      let blockRead = false;
-      const observed: FileSystem.FileSystem = {
-        ...fs,
-        open: (file, options) => fs.open(native(file), options),
-        readFileString: (file, options) => fs.readFileString(native(file), options),
-        stat: (file) => fs.stat(native(file)),
-        makeDirectory: (file, options) => fs.makeDirectory(native(file), options),
-        writeFileString: (file, data, options) => fs.writeFileString(native(file), data, options),
-        stream: (file, options) =>
-          blockRead && native(file) === raw
-            ? Stream.fail(
-                PlatformError.systemError({
-                  _tag: "Busy",
-                  module: "FileSystem",
-                  method: "readFile",
-                  pathOrDescriptor: file,
-                }),
-              )
-            : fs.stream(native(file), options),
-      };
-      const write = (method: string) =>
-        Store.appendCodexMessage(dir, { method }).pipe(
-          Effect.provideService(FileSystem.FileSystem, observed),
-        );
-      yield* write("first");
-      blockRead = true;
-      yield* write("second");
-      expect(
-        (yield* fs.readFileString(raw))
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line)),
-      ).toEqual([
-        { method: "first", formatVersion: 1 },
-        { method: "second", formatVersion: 1 },
-      ]);
-      blockRead = false;
-      yield* fs.writeFileString(raw, '{"formatVersion":99}\n', { flag: "a" });
-      expect((yield* write("third").pipe(Effect.flip))._tag).toBe("SchemaError");
-    }).pipe(
-      Effect.provide(NodePath.layerWin32),
-      Effect.provide(NodeServices.layer),
-      Effect.provideService(CurrentPlatform, platformFor("win32")),
-    ),
+it.effect("reuses the format check for the log just written and detects external changes", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const raw = path.join(dir, "codex.jsonl");
+    let blockRead = false;
+    const observed: FileSystem.FileSystem = {
+      ...fs,
+      stream: (file, options) =>
+        blockRead && file === raw
+          ? Stream.fail(
+              PlatformError.systemError({
+                _tag: "Busy",
+                module: "FileSystem",
+                method: "readFile",
+                pathOrDescriptor: file,
+              }),
+            )
+          : fs.stream(file, options),
+    };
+    const write = (method: string) =>
+      Store.appendCodexMessage(dir, { method }).pipe(
+        Effect.provideService(FileSystem.FileSystem, observed),
+      );
+    yield* write("first");
+    blockRead = true;
+    yield* write("second");
+    expect(
+      (yield* fs.readFileString(raw))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { method: "first", formatVersion: 1 },
+      { method: "second", formatVersion: 1 },
+    ]);
+    blockRead = false;
+    yield* fs.writeFileString(raw, '{"formatVersion":99}\n', { flag: "a" });
+    expect((yield* write("third").pipe(Effect.flip))._tag).toBe("SchemaError");
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect(

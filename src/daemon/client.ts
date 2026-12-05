@@ -85,8 +85,6 @@ const spawn = Effect.fn("daemon.spawn")(
               }),
               extendEnv: false,
               detached: true,
-              // Effect shows a console window for detached children on Windows by default.
-              windowsHide: true,
               stdin: "ignore",
               stdout: "ignore",
               stderr: "ignore",
@@ -133,7 +131,6 @@ const validateSocketPath = (socketPath: string) =>
       )
     : Effect.void;
 
-// The daemon's address for this home, checked when it is a socket file.
 const endpoint = Effect.fnUntraced(function* (dataDir: string) {
   const platform = yield* CurrentPlatform;
   const address = yield* platform.daemonEndpoint(dataDir).pipe(
@@ -147,7 +144,7 @@ const endpoint = Effect.fnUntraced(function* (dataDir: string) {
           }),
     ),
   );
-  if (address !== null && platform.endpointIsFile) yield* validateSocketPath(address);
+  if (address !== null) yield* validateSocketPath(address);
   return address;
 });
 
@@ -592,7 +589,6 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
   function* (dataDir: string, socket: Socket.Socket, reader: Socket.Reader) {
     const path = yield* Path.Path;
     const fs = yield* FileSystem.FileSystem;
-    const platform = yield* CurrentPlatform;
     const socketPath = yield* endpoint(dataDir);
     if (socketPath === null) return false;
     const lock = path.join(dataDir, "daemon.lock");
@@ -611,8 +607,7 @@ const stopConnected = Effect.fn("daemon.stopConnected")(
           .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)));
         if (
           current === null &&
-          // A named pipe disappears with its server; only a socket file can linger.
-          !(platform.endpointIsFile && (yield* fs.exists(socketPath))) &&
+          !(yield* fs.exists(socketPath)) &&
           (yield* Effect.scoped(takeLock(dataDir)))
         )
           return;

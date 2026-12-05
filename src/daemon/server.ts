@@ -55,10 +55,7 @@ export const daemon = Effect.fn("daemon")(
     const host = yield* Host;
     const sockets = yield* DaemonSockets;
     const platform = yield* CurrentPlatform;
-    // A named pipe has no file to remove when stale, and no sun_path length limit.
-    const socketFile = platform.endpointIsFile
-      ? yield* platform.daemonEndpoint(options.dataDir)
-      : null;
+    const socketFile = yield* platform.daemonEndpoint(options.dataDir);
     if (socketFile !== null && new TextEncoder().encode(socketFile).length > 104) {
       return yield* new DaemonUnavailable({
         detail: `Socket path exceeds 104 bytes: ${socketFile}. Set FOREMAN_HOME to a shorter absolute path.`,

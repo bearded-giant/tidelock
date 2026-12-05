@@ -7,24 +7,13 @@ import { DaemonSockets } from "../../../src/daemon/sockets";
 import { DaemonUnavailable, RunConflict } from "../../../src/errors";
 import { openConnection } from "../../../src/providers/codex/client";
 import { Host } from "../../../src/services/host";
-import { fixtureExecutable, systemEnvironment, testPath } from "../../helpers/platform";
 
 const dataDir = process.argv[2];
 if (dataDir === undefined) throw new Error("data directory required");
 const build = process.argv[3] === "daemon" ? "test" : (process.argv[3] ?? "test");
 const mode = process.argv[4];
 const parent = process.ppid;
-const parentIsAlive = () => {
-  if (process.platform !== "win32") return process.ppid === parent;
-  // Windows keeps the original parent ID after that process exits.
-  try {
-    process.kill(parent, 0);
-    return true;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
-    throw error;
-  }
-};
+const parentIsAlive = () => process.ppid === parent;
 if (mode === "legacy") {
   await import("./legacy");
 } else {
@@ -50,10 +39,9 @@ if (mode === "legacy") {
                 const fake = fileURLToPath(new URL("../fake-app-server/main.mjs", import.meta.url));
                 yield* Effect.scoped(
                   openConnection({
-                    codexBin: fixtureExecutable(dataDir, fake),
+                    codexBin: fake,
                     env: {
-                      ...systemEnvironment(),
-                      PATH: testPath(process.env.PATH ?? ""),
+                      PATH: process.env.PATH ?? "",
                       FAKE_APP_SERVER_SCENARIO: `${dataDir}/scenario.json`,
                     },
                     version: "fixture",

@@ -211,7 +211,7 @@ it("reads May change only until the next item or blank line", () => {
     "file.ts",
   ]);
   expect(allowedPaths("- May change: `src/`\n\n`not-allowed`\n")).toEqual(["src/"]);
-  // A contract saved with Windows line endings.
+  // A contract saved with CRLF line endings.
   expect(allowedPaths("- May change: `src/`\r\n  `file.ts`\r\n\r\n`not-allowed`\r\n")).toEqual([
     "src/",
     "file.ts",
@@ -224,17 +224,15 @@ it.effect("lists neither a linked directory nor files reached through it", () =>
     const outside = yield* fs.makeTempDirectoryScoped();
     yield* fs.makeDirectory(path.join(outside, "dir"));
     yield* fs.writeFileString(path.join(outside, "dir", "inner.txt"), "outside\n");
-    // A junction on Windows, which needs no privilege; POSIX ignores the type.
     yield* Effect.promise(() =>
-      symlink(path.join(outside, "dir"), path.join(worktree, "linked-dir"), "junction"),
+      symlink(path.join(outside, "dir"), path.join(worktree, "linked-dir")),
     );
     const fields = yield* computeWorktreeFields(worktree, runDir);
     expect(fields.filesWritten).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// Creating a file symbolic link on Windows needs a privilege CI runners and most users lack.
-it.effect.skipIf(process.platform === "win32")("lists neither a linked file nor its target", () =>
+it.effect("lists neither a linked file nor its target", () =>
   Effect.gen(function* () {
     const { fs, path, worktree, runDir } = yield* setup("no scope\n");
     const outside = yield* fs.makeTempDirectoryScoped();

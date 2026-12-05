@@ -5,12 +5,10 @@ import type { Platform } from "./index";
 
 const daemonEndpoint = (dataDir: string) => Effect.succeed(posixPath.join(dataDir, "foreman.sock"));
 
-// macOS and Linux. Each method keeps the behaviour foreman had before Windows support.
 export const posix: Platform = {
   name: "posix",
   daemonEndpoint,
   claimDaemonEndpoint: daemonEndpoint,
-  endpointIsFile: true,
   homeVariables: ["HOME"],
   envValue: (env, key) => env[key],
   envKey: (name) => name,
@@ -43,16 +41,14 @@ export const posix: Platform = {
         if (directory !== "" && (yield* exists(path.join(directory, command)))) return true;
       return false;
     }),
-  resolveCommand: (command, args) => Effect.succeed({ command, args, shell: false }),
-  shellCommand: (line) => ({ command: "/bin/sh", args: ["-c", line], shell: false }),
+  resolveCommand: (command, args) => Effect.succeed({ command, args }),
+  shellCommand: (line) => ({ command: "/bin/sh", args: ["-c", line] }),
   splitCommand: (line) =>
     CommandLine.template(Object.assign([line], { raw: [line] })).pipe(
       // A template without interpolations contains only plain-string words.
       Result.map((words) => words.filter((word) => typeof word === "string")),
     ),
   pathKey: (path) => path,
-  enforcesModes: true,
-  transientRenameFailures: [],
   defaultEditor: "vi",
   defaultPager: "less -R",
 };

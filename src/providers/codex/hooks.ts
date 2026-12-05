@@ -58,7 +58,6 @@ export const inspectHookTrust = Effect.fn("preflight.inspectHookTrust")(function
   const params = yield* Schema.encodeEffect(Codex.HooksListParams)({ cwds: [worktree] });
   const response = yield* client.request(Codex.Method.hooksList, params, Codex.HooksListResponse);
   const path = yield* Path.Path;
-  // Codex may report the cwd with other separators or case on Windows.
   const { pathKey } = yield* CurrentPlatform;
   const entries = response.data.filter((entry) => pathKey(entry.cwd) === pathKey(worktree));
   const hooks = entries.flatMap((entry) => entry.hooks).filter((hook) => hook.source === "project");

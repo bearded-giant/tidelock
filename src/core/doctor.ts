@@ -56,7 +56,6 @@ export const homePermissions = Effect.fnUntraced(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const platform = yield* CurrentPlatform;
     let target = home;
     let info = yield* fs
       .stat(target)
@@ -77,12 +76,9 @@ export const homePermissions = Effect.fnUntraced(
         `Home or parent is not a directory: ${target}. Choose a directory for FOREMAN_HOME.`,
       );
     const access = yield* fs.access(target, { readable: true, writable: true }).pipe(Effect.result);
-    // Windows has no search bit or mode bits; its ACLs are inherited from the parent folder.
-    const searchable = platform.enforcesModes
-      ? yield* spawner.exitCode(
-          ChildProcess.make("/bin/test", ["-x", target], { stdout: "ignore", stderr: "ignore" }),
-        )
-      : 0;
+    const searchable = yield* spawner.exitCode(
+      ChildProcess.make("/bin/test", ["-x", target], { stdout: "ignore", stderr: "ignore" }),
+    );
     if (access._tag === "Failure" || searchable !== 0)
       return result(
         "unusable",
@@ -92,11 +88,6 @@ export const homePermissions = Effect.fnUntraced(
       return result(
         "missing",
         `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${target} is writable.`,
-      );
-    if (!platform.enforcesModes)
-      return result(
-        "unknown",
-        "Ownership and access modes are not checked on Windows; the home inherits its folder's permissions.",
       );
     const uid = yield* spawner
       .string(ChildProcess.make("/usr/bin/id", ["-u"]))

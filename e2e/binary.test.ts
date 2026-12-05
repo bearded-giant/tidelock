@@ -23,15 +23,7 @@ import { DoctorResult } from "../src/schemas/doctor";
 import { Overview } from "../src/schemas/monitor";
 import { PackageInfo } from "../src/schemas/package";
 import { askOrchestrator, successfulTurn } from "../tests/fixtures/fake-app-server/scenarios";
-import {
-  daemonEndpointPath,
-  executableOnPath,
-  fixtureExecutable,
-  homeEnvironment,
-  systemEnvironment,
-  testPath,
-  testTempRoot,
-} from "../tests/helpers/platform";
+import { daemonEndpointPath, testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
 const metadata = Schema.decodeUnknownSync(PackageInfo)(
@@ -39,12 +31,11 @@ const metadata = Schema.decodeUnknownSync(PackageInfo)(
 );
 
 const binary = binaryPath();
-const windows = process.platform === "win32";
 const codexScript = resolve("tests/fixtures/fake-app-server/main.mjs");
 
 // POSIX follows the fake provider's env-node shebang, using this Bun runner as node.
 const linkRuntime = async (root: string, name: string) => {
-  if (!windows) await symlink(process.execPath, join(root, name));
+  await symlink(process.execPath, join(root, name));
 };
 
 test("monitor prints the cross-repo snapshot without a TTY and help stays independent of Ink", async () => {
@@ -53,8 +44,7 @@ test("monitor prints the cross-repo snapshot without a TTY and help stays indepe
     const child = Bun.spawn([binary, ...args], {
       cwd: root,
       env: {
-        ...systemEnvironment(),
-        ...homeEnvironment(root),
+        HOME: root,
         FOREMAN_HOME: join(root, "d"),
         LOG_LEVEL: "none",
         DEV: "true",
@@ -134,8 +124,7 @@ const pong = async (dataDir: string) => {
 test("starts the daemon in the same home directory when FOREMAN_HOME is relative", async () => {
   const root = await mkdtemp(join(testTempRoot(), "fm-relative-"));
   const env = {
-    ...systemEnvironment(),
-    ...homeEnvironment(root),
+    HOME: root,
     FOREMAN_HOME: "data",
     LOG_LEVEL: "none",
   };
@@ -178,10 +167,9 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
   await mkdir(repo);
   await linkRuntime(root, "node");
   const env = {
-    ...systemEnvironment(),
-    ...homeEnvironment(root),
-    PATH: testPath(`${root}:/usr/bin:/bin`, root),
-    CODEX_BIN: fixtureExecutable(root, codexScript),
+    HOME: root,
+    PATH: `${root}:/usr/bin:/bin`,
+    CODEX_BIN: codexScript,
     FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
   };
   const run = async (args: string[]) => {
@@ -240,7 +228,7 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     expect((await readdir(home)).sort()).toEqual([
       "daemon.guard.sqlite",
       "daemon.lock",
-      ...(windows ? ["daemon.pipe"] : ["foreman.sock"]),
+      "foreman.sock",
       "logs",
       "runs",
     ]);
@@ -252,12 +240,7 @@ test("keeps a complete run under ~/.foreman with only HOME configured", async ()
     expect(await run(["status"])).toMatch(/^unit {2}idle/);
     expect((await run(["archive", "unit"])).trim()).toStartWith(join(home, "runs", ".archive"));
     await run(["daemon", "stop"]);
-    expect((await readdir(home)).sort()).toEqual([
-      "daemon.guard.sqlite",
-      ...(windows ? ["daemon.pipe"] : []),
-      "logs",
-      "runs",
-    ]);
+    expect((await readdir(home)).sort()).toEqual(["daemon.guard.sqlite", "logs", "runs"]);
   } finally {
     await run(["daemon", "stop"]);
     await rm(root, { recursive: true, force: true });
@@ -273,8 +256,7 @@ test("merge wiring: CLI and daemon share a relative log override from the caller
     const child = Bun.spawn([binary, ...args], {
       cwd: root,
       env: {
-        ...systemEnvironment(),
-        ...homeEnvironment(root),
+        HOME: root,
         FOREMAN_HOME: dataDir,
         FOREMAN_LOG_FILE: "logs/shared.jsonl",
         LOG_LEVEL: "debug",
@@ -311,8 +293,7 @@ async function buildCopy(root: string) {
   for (const file of ["package.json", "bun.lock", "tsconfig.json", "scripts/build.ts"]) {
     await copyFile(resolve(file), join(project, file));
   }
-  await symlink(resolve("node_modules"), join(project, "node_modules"), "junction");
-  let generation = 0;
+  await symlink(resolve("node_modules"), join(project, "node_modules"));
   const rebuild = async () => {
     const child = Bun.spawn([process.execPath, "run", "build"], {
       cwd: project,
@@ -325,80 +306,70 @@ async function buildCopy(root: string) {
       new Response(child.stderr).text(),
     ]);
     expect({ status, stdout, stderr }).toMatchObject({ status: 0 });
-    const built = binaryPath(project);
-    if (!windows) return built;
-    // Windows locks the executable of a running daemon while Bun rebuilds the original file.
-    const versioned = join(project, `foreman-${++generation}.exe`);
-    await copyFile(built, versioned);
-    return versioned;
+    return binaryPath(project);
   };
   return { project, rebuild };
 }
 
-test(
-  "compiled identities survive identical rebuilds and replace idle daemons after a source edit",
-  async () => {
-    const root = await mkdtemp(join(testTempRoot(), "fm-b-"));
-    const env = {
-      ...systemEnvironment(),
-      ...homeEnvironment(root),
-      FOREMAN_HOME: join(root, "d"),
-      LOG_LEVEL: "none",
-    };
-    const { project, rebuild } = await buildCopy(root);
-    let compiled = binaryPath(project);
-    const run = async (args: string[], fromSource = false) => {
-      const executable = fromSource ? [process.execPath, join(project, "src/bin.ts")] : [compiled];
-      const child = Bun.spawn([...executable, ...args], {
-        cwd: root,
-        env,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [status, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      return { status, stdout, stderr };
-    };
-    try {
-      compiled = await rebuild();
-      expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-      const first = await pong(env.FOREMAN_HOME);
-      expect(first.build).toMatch(/^[a-f0-9]{64}$/);
-      compiled = await rebuild();
-      expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-      expect(await pong(env.FOREMAN_HOME)).toEqual(first);
-      const source = join(project, "src/bin.ts");
-      await writeFile(source, `${await readFile(source, "utf8")}\n// Changed build input.\n`);
-      compiled = await rebuild();
-      expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
-      const second = await pong(env.FOREMAN_HOME);
-      expect(second.pid).not.toBe(first.pid);
-      expect(second.build).not.toBe(first.build);
-      await waitForExit(first.pid);
-      expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-      const dev = await pong(env.FOREMAN_HOME);
-      expect(dev.build).toBe(`dev-${second.build}`);
-      await waitForExit(second.pid);
-      expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-      expect(await pong(env.FOREMAN_HOME)).toEqual(dev);
-      await writeFile(source, `${await readFile(source, "utf8")}\n// Changed dev input.\n`);
-      expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
-      const editedDev = await pong(env.FOREMAN_HOME);
-      expect(editedDev.pid).not.toBe(dev.pid);
-      expect(editedDev.build).not.toBe(dev.build);
-      await waitForExit(dev.pid);
-    } finally {
-      const stopped = await pong(env.FOREMAN_HOME);
-      expect((await run(["daemon", "stop"])).status).toBe(0);
-      await waitForExit(stopped.pid);
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-  windows ? 120_000 : 30_000,
-); // Three compiles; Bun compiles about 3x slower on the Windows runner.
+test("compiled identities survive identical rebuilds and replace idle daemons after a source edit", async () => {
+  const root = await mkdtemp(join(testTempRoot(), "fm-b-"));
+  const env = {
+    HOME: root,
+    FOREMAN_HOME: join(root, "d"),
+    LOG_LEVEL: "none",
+  };
+  const { project, rebuild } = await buildCopy(root);
+  let compiled = binaryPath(project);
+  const run = async (args: string[], fromSource = false) => {
+    const executable = fromSource ? [process.execPath, join(project, "src/bin.ts")] : [compiled];
+    const child = Bun.spawn([...executable, ...args], {
+      cwd: root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [status, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    return { status, stdout, stderr };
+  };
+  try {
+    compiled = await rebuild();
+    expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
+    const first = await pong(env.FOREMAN_HOME);
+    expect(first.build).toMatch(/^[a-f0-9]{64}$/);
+    compiled = await rebuild();
+    expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
+    expect(await pong(env.FOREMAN_HOME)).toEqual(first);
+    const source = join(project, "src/bin.ts");
+    await writeFile(source, `${await readFile(source, "utf8")}\n// Changed build input.\n`);
+    compiled = await rebuild();
+    expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
+    const second = await pong(env.FOREMAN_HOME);
+    expect(second.pid).not.toBe(first.pid);
+    expect(second.build).not.toBe(first.build);
+    await waitForExit(first.pid);
+    expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
+    const dev = await pong(env.FOREMAN_HOME);
+    expect(dev.build).toBe(`dev-${second.build}`);
+    await waitForExit(second.pid);
+    expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
+    expect(await pong(env.FOREMAN_HOME)).toEqual(dev);
+    await writeFile(source, `${await readFile(source, "utf8")}\n// Changed dev input.\n`);
+    expect(await run(["status", "--json"], true)).toMatchObject({ status: 0, stderr: "" });
+    const editedDev = await pong(env.FOREMAN_HOME);
+    expect(editedDev.pid).not.toBe(dev.pid);
+    expect(editedDev.build).not.toBe(dev.build);
+    await waitForExit(dev.pid);
+  } finally {
+    const stopped = await pong(env.FOREMAN_HOME);
+    expect((await run(["daemon", "stop"])).status).toBe(0);
+    await waitForExit(stopped.pid);
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30_000);
 
 test.each(["compiled", "path", "development"])(
   "%s wait commands continue through question, timeout, done and none",
@@ -408,19 +379,17 @@ test.each(["compiled", "path", "development"])(
     const worktree = join(repo, "work");
     const buildDir = join(root, "build path's");
     await mkdir(buildDir);
-    const filename = windows ? "foreman.exe" : "foreman";
-    let executable = join(windows && mode === "path" ? root : buildDir, filename);
+    const executable = join(buildDir, "foreman");
     await copyFile(binary, executable);
-    if (!windows && mode === "path") await symlink(executable, join(root, filename));
+    if (mode === "path") await symlink(executable, join(root, "foreman"));
     // The fake's env-node shebang uses this runner without consulting a user's version manager.
     await linkRuntime(root, "node");
     await linkRuntime(root, "bun");
     const env = {
-      ...systemEnvironment(),
-      ...homeEnvironment(root),
+      HOME: root,
       CODEX_HOME: join(root, "codex"),
-      PATH: testPath(`${root}:/usr/bin:/bin`, root),
-      CODEX_BIN: fixtureExecutable(root, codexScript),
+      PATH: `${root}:/usr/bin:/bin`,
+      CODEX_BIN: codexScript,
       FOREMAN_HOME: mode === "development" ? "" : join(root, "home path's"),
       FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
       LOG_LEVEL: "none",
@@ -429,10 +398,8 @@ test.each(["compiled", "path", "development"])(
     if (mode === "development") {
       await mkdir(join(repo, "scripts"));
       await copyFile("scripts/dev.ts", join(repo, "scripts/dev.ts"));
-      for (const entry of ["src", "node_modules"])
-        await symlink(resolve(entry), join(repo, entry), "junction");
-      if (windows) await copyFile(resolve("package.json"), join(repo, "package.json"));
-      else await symlink(resolve("package.json"), join(repo, "package.json"));
+      for (const entry of ["src", "node_modules"]) await symlink(resolve(entry), join(repo, entry));
+      await symlink(resolve("package.json"), join(repo, "package.json"));
     }
     const git = (args: string[]) => execFileSync("git", args, { cwd: repo, env, stdio: "pipe" });
     git(["init", "-q"]);
@@ -470,10 +437,7 @@ test.each(["compiled", "path", "development"])(
       const previous = env.FOREMAN_HOME;
       env.FOREMAN_HOME = join(root, "wrong-home");
       try {
-        return await invoke(
-          [windows ? executableOnPath("sh") : "/bin/sh", "-c", command],
-          worktree,
-        );
+        return await invoke(["/bin/sh", "-c", command], worktree);
       } finally {
         env.FOREMAN_HOME = previous;
       }
@@ -576,10 +540,9 @@ test.each(["compiled", "path", "development"])(
         stderr: "",
       });
       if (upgrade !== undefined) {
-        const replacement = join(buildDir, windows ? "foreman-next.exe" : "foreman.next");
+        const replacement = join(buildDir, "foreman.next");
         await copyFile(upgrade.binary, replacement);
-        if (windows) executable = replacement;
-        else await rename(replacement, executable);
+        await rename(replacement, executable);
         expect(await run(["status", "--json"])).toMatchObject({ status: 0, stderr: "" });
         const replaced = await pong(env.FOREMAN_HOME);
         expect(replaced.pid).not.toBe(upgrade.busy.pid);
@@ -634,11 +597,10 @@ test("one question delegation takes exactly two calls using printed attention", 
   const repo = join(root, "repo");
   const worktree = join(repo, "work");
   const env = {
-    ...systemEnvironment(),
-    ...homeEnvironment(root),
+    HOME: root,
     CODEX_HOME: join(root, "codex"),
-    PATH: testPath(`${root}:/usr/bin:/bin`, root),
-    CODEX_BIN: fixtureExecutable(root, codexScript),
+    PATH: `${root}:/usr/bin:/bin`,
+    CODEX_BIN: codexScript,
     FOREMAN_HOME: join(root, "d"),
     FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
     LOG_LEVEL: "none",
@@ -725,8 +687,7 @@ test("compiled output, config precedence, log records, errors, and no dotenv aut
       const child = Bun.spawn([binary, ...args], {
         cwd: home,
         env: {
-          ...systemEnvironment(),
-          ...homeEnvironment(home),
+          HOME: home,
           PATH: emptyPath,
           NO_COLOR: "1",
           [`${prefix}_LOG_FILE`]: log,

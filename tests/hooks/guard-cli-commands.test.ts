@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bash, denyReason, runHook } from "../helpers/hooks";
 
 const check = (command: string) => runHook("PreToolUse", "guard-cli-commands", bash(command));
-// Runs a project hook through a POSIX Bash entry point or shell fixture.
-describe.skipIf(process.platform === "win32")("base CLI runner guard", () => {
+describe("base CLI runner guard", () => {
   it.each([
     "bun test",
     "bun test --coverage",

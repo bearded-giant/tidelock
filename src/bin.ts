@@ -83,9 +83,7 @@ const app = AppLayer(
 );
 const controller = new AbortController();
 const interrupt = () => controller.abort();
-// Ctrl+Break in a Windows console arrives as SIGBREAK, the counterpart of SIGTERM there.
-const signals: ReadonlyArray<NodeJS.Signals> =
-  process.platform === "win32" ? ["SIGINT", "SIGTERM", "SIGBREAK"] : ["SIGINT", "SIGTERM"];
+const signals: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM"];
 for (const signal of signals) process.on(signal, interrupt);
 try {
   process.exitCode = await runInvocation(

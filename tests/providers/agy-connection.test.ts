@@ -26,7 +26,7 @@ import {
   refusedEdit,
   writeTurn,
 } from "../fixtures/fake-acp-agent/scenarios";
-import { fixtureExecutable, systemEnvironment, testPath, testTempRoot } from "../helpers/platform";
+import { testTempRoot } from "../helpers/platform";
 
 const fake = fileURLToPath(new URL("../fixtures/fake-acp-agent/main.mjs", import.meta.url));
 const usageTotals = { input: 1200, cachedInput: 200, output: 50, reasoningOutput: 10 };
@@ -48,11 +48,10 @@ const fakeAgy = Effect.fnUntraced(function* (
   const log = join(root, "received.jsonl");
   const launches = join(root, "launches.jsonl");
   const connected = yield* connectAgy({
-    agyBin: options.agyBin ?? fixtureExecutable(root, fake),
+    agyBin: options.agyBin ?? fake,
     home: join(root, "home"),
     env: {
-      ...systemEnvironment(),
-      PATH: testPath(dirname(process.execPath)),
+      PATH: dirname(process.execPath),
       FAKE_ACP_SCENARIO: scenarioFile,
       FAKE_ACP_LOG: log,
       FAKE_ACP_ARGS: launches,

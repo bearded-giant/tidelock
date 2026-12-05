@@ -1,21 +1,11 @@
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  type Result,
-  Schedule,
-} from "effect";
+import { Context, Effect, FileSystem, Path, type PlatformError, type Result } from "effect";
 import { ChildProcess } from "effect/process";
 import { posix } from "./posix";
-import { windows } from "./windows";
 
-/** A process to spawn: either an executable with arguments, or a whole command line for the shell. */
+/** A process to spawn: an executable with arguments. */
 export type SpawnCommand = {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
-  readonly shell: boolean;
 };
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -25,23 +15,18 @@ type Environment = Readonly<Record<string, string | undefined>>;
  * of branching on the platform name, so each OS difference lives in one implementation.
  */
 export interface Platform {
-  readonly name: "posix" | "windows";
-  /**
-   * The daemon's listening address: a socket path on POSIX, or the named pipe recorded in
-   * the home on Windows. Reading never changes the home.
-   */
+  readonly name: "posix";
+  /** The daemon's listening address. Reading never changes the home. */
   readonly daemonEndpoint: (
     dataDir: string,
   ) => Effect.Effect<string | null, PlatformError.PlatformError, FileSystem.FileSystem>;
-  /** Claims the daemon address under the ownership lock, creating a pipe token if needed. */
+  /** Claims the daemon address under the ownership lock. */
   readonly claimDaemonEndpoint: (
     dataDir: string,
   ) => Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem>;
-  /** Whether the daemon endpoint is a file to length-check, remove when stale and probe. */
-  readonly endpointIsFile: boolean;
   /** Environment variables naming the user's home directory, in precedence order. */
   readonly homeVariables: ReadonlyArray<string>;
-  /** Reads an environment variable the way the OS does (case-insensitively on Windows). */
+  /** Reads an environment variable the way the OS does. */
   readonly envValue: (env: Environment, key: string) => string | undefined;
   /** A key for comparing environment names. */
   readonly envKey: (name: string) => string;
@@ -58,7 +43,7 @@ export interface Platform {
     command: string,
     searchPath: string,
   ) => Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path>;
-  /** How to spawn `command` with `args`; on Windows a .cmd or .bat shim runs through cmd.exe. */
+  /** How to spawn `command` with `args`. */
   readonly resolveCommand: (
     command: string,
     args: ReadonlyArray<string>,
@@ -70,27 +55,14 @@ export interface Platform {
   readonly splitCommand: (line: string) => Result.Result<ReadonlyArray<string>, Error>;
   /** A key for comparing paths from different sources, such as git output and realpath. */
   readonly pathKey: (path: string) => string;
-  /** Whether file modes (0o600, 0o700) restrict access on this OS. */
-  readonly enforcesModes: boolean;
-  /**
-   * Rename failures that clear on their own. Windows refuses to replace a file another
-   * process holds open (a reader, a virus scanner, the search indexer) for a few moments.
-   */
-  readonly transientRenameFailures: ReadonlyArray<PlatformError.SystemErrorTag>;
   /** The editor and pager the monitor runs when VISUAL, EDITOR or PAGER is unset. */
   readonly defaultEditor: string;
   readonly defaultPager: string;
 }
 
-/** The implementation for a `process.platform` value. */
-export const platformFor = (name: string): Platform => (name === "win32" ? windows : posix);
-
-/**
- * The platform foreman runs on. It defaults to this process's OS, so nothing has to provide
- * it; tests override it with Effect.provideService to exercise the other implementation.
- */
+/** The platform foreman runs on. It has a default, so nothing has to provide it. */
 export const CurrentPlatform = Context.Reference<Platform>("app/Platform", {
-  defaultValue: () => platformFor(process.platform),
+  defaultValue: () => posix,
 });
 
 /** Applies environment overrides without leaving a second spelling of an overridden key. */
@@ -151,21 +123,8 @@ export const commandMaker = Effect.gen(function* () {
 
 /** ChildProcess.make for a SpawnCommand that needs no further resolution. */
 export const shellProcess = (spawn: SpawnCommand, options: ChildProcess.CommandOptions = {}) =>
-  ChildProcess.make(
-    spawn.command,
-    [...spawn.args],
-    spawn.shell ? { ...options, shell: true } : options,
-  );
+  ChildProcess.make(spawn.command, [...spawn.args], options);
 
-/** fs.rename, retried briefly while the platform reports a failure that clears on its own. */
 export const renameReplacing = Effect.fnUntraced(function* (from: string, to: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const transient = (yield* CurrentPlatform).transientRenameFailures;
-  return yield* fs.rename(from, to).pipe(
-    Effect.retry({
-      schedule: Schedule.exponential("20 millis"),
-      times: 6,
-      while: (error) => transient.some((tag) => tag === error.reason._tag),
-    }),
-  );
+  return yield* (yield* FileSystem.FileSystem).rename(from, to);
 });

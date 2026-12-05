@@ -1,64 +1,58 @@
 import { execFileSync } from "node:child_process";
 import { NodeServices } from "@effect/platform-node";
-import { afterEach, describe, expect, it, vi } from "@effect/vitest";
+import { afterEach, expect, it, vi } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { readChanges, readDiff } from "../src/core/runs/changes";
 
 afterEach(() => vi.unstubAllEnvs());
 
-// Intercepts git and find with POSIX shell shims on PATH.
-it.effect.skipIf(process.platform === "win32")(
-  "reads untracked counts without spawning per-file commands",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture();
-      const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-      const bin = yield* f.fs.makeTempDirectoryScoped();
-      for (const [name, executable] of [
-        ["git", git],
-        ["find", "/usr/bin/find"],
-      ]) {
-        yield* f.fs.writeFileString(
-          `${bin}/${name}`,
-          `#!/bin/sh\nprintf '${name}\\n' >> '${bin}/calls'\nexec '${executable}' "$@"\n`,
-          { mode: 0o700 },
-        );
-      }
-      vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
-      const changes = yield* readChanges(f.root, f.base, f.contract);
-      expect(changes).toHaveLength(9);
-      expect(yield* f.fs.readFileString(`${bin}/calls`)).toBe("git\ngit\ngit\n");
-    }).pipe(Effect.provide(NodeServices.layer)),
+it.effect("reads untracked counts without spawning per-file commands", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture();
+    const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const bin = yield* f.fs.makeTempDirectoryScoped();
+    for (const [name, executable] of [
+      ["git", git],
+      ["find", "/usr/bin/find"],
+    ]) {
+      yield* f.fs.writeFileString(
+        `${bin}/${name}`,
+        `#!/bin/sh\nprintf '${name}\\n' >> '${bin}/calls'\nexec '${executable}' "$@"\n`,
+        { mode: 0o700 },
+      );
+    }
+    vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
+    const changes = yield* readChanges(f.root, f.base, f.contract);
+    expect(changes).toHaveLength(9);
+    expect(yield* f.fs.readFileString(`${bin}/calls`)).toBe("git\ngit\ngit\n");
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Intercepts git status with a POSIX shell shim on PATH.
-describe.skipIf(process.platform === "win32")("POSIX", () => {
-  it.effect.each([0, 201])(
-    "skips an untracked file removed after status with %i earlier paths",
-    (earlier) =>
-      Effect.gen(function* () {
-        const f = yield* fixture();
-        for (let i = 0; i < earlier; i++) yield* f.write(`a${i}.txt`, "text\n");
-        const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-        const bin = yield* f.fs.makeTempDirectoryScoped();
-        yield* f.fs.writeFileString(
-          `${bin}/git`,
-          `#!/bin/sh\n'${git}' "$@"\ncode=$?\nif [ "$2" = status ]; then rm '${f.root}/untracked.txt'; fi\nexit "$code"\n`,
-          { mode: 0o700 },
-        );
-        vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
-        const changes = yield* readChanges(f.root, f.base, f.contract);
-        expect(changes.some((file) => file.path === "untracked.txt")).toBe(false);
-        expect(changes.find((file) => file.path === "modified.txt")).toEqual({
-          path: "modified.txt",
-          status: "modified",
-          added: 2,
-          removed: 1,
-          outside: false,
-        });
-      }).pipe(Effect.provide(NodeServices.layer)),
-  );
-});
+it.effect.each([0, 201])(
+  "skips an untracked file removed after status with %i earlier paths",
+  (earlier) =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      for (let i = 0; i < earlier; i++) yield* f.write(`a${i}.txt`, "text\n");
+      const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+      const bin = yield* f.fs.makeTempDirectoryScoped();
+      yield* f.fs.writeFileString(
+        `${bin}/git`,
+        `#!/bin/sh\n'${git}' "$@"\ncode=$?\nif [ "$2" = status ]; then rm '${f.root}/untracked.txt'; fi\nexit "$code"\n`,
+        { mode: 0o700 },
+      );
+      vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
+      const changes = yield* readChanges(f.root, f.base, f.contract);
+      expect(changes.some((file) => file.path === "untracked.txt")).toBe(false);
+      expect(changes.find((file) => file.path === "modified.txt")).toEqual({
+        path: "modified.txt",
+        status: "modified",
+        added: 2,
+        removed: 1,
+        outside: false,
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it.effect("counts at most 200 untracked files and keeps excess paths with unknown counts", () =>
   Effect.gen(function* () {
@@ -211,58 +205,52 @@ it.effect.each(["changes", "diff"] as const)("%s fails visibly outside a git rep
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Uses tabs and newlines in filenames, which Windows forbids.
-it.effect.skipIf(process.platform === "win32")(
-  "preserves tabs, newlines and Unicode in paths and reads empty untracked files",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture();
-      const path = "untracked\tline\né.txt";
-      yield* f.write(path, "café\n");
-      yield* f.write("empty.txt", "");
-      const changes = yield* readChanges(f.root, f.base, "");
-      expect(changes.find((file) => file.path === path)).toEqual({
-        path,
-        status: "untracked",
-        added: 1,
-        removed: 0,
-        outside: false,
-      });
-      expect(changes.find((file) => file.path === "empty.txt")).toEqual({
-        path: "empty.txt",
-        status: "untracked",
-        added: 0,
-        removed: 0,
-        outside: false,
-      });
-      const diff = yield* readDiff(f.root, f.base, path, 10_000);
-      expect(diff.truncated).toBe(false);
-      expect(diff.text).toContain("new file mode");
-      expect(diff.text).toContain("+café\n");
-    }).pipe(Effect.provide(NodeServices.layer)),
+it.effect("preserves tabs, newlines and Unicode in paths and reads empty untracked files", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture();
+    const path = "untracked\tline\né.txt";
+    yield* f.write(path, "café\n");
+    yield* f.write("empty.txt", "");
+    const changes = yield* readChanges(f.root, f.base, "");
+    expect(changes.find((file) => file.path === path)).toEqual({
+      path,
+      status: "untracked",
+      added: 1,
+      removed: 0,
+      outside: false,
+    });
+    expect(changes.find((file) => file.path === "empty.txt")).toEqual({
+      path: "empty.txt",
+      status: "untracked",
+      added: 0,
+      removed: 0,
+      outside: false,
+    });
+    const diff = yield* readDiff(f.root, f.base, path, 10_000);
+    expect(diff.truncated).toBe(false);
+    expect(diff.text).toContain("new file mode");
+    expect(diff.text).toContain("+café\n");
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Creates file symlinks to present and missing targets, which require Windows privileges.
-describe.skipIf(process.platform === "win32")("POSIX", () => {
-  it.effect.each(["missing-target", "."])(
-    "lists an untracked symlink to %s without following it",
-    (target) =>
-      Effect.gen(function* () {
-        const f = yield* fixture();
-        yield* f.fs.symlink(target, `${f.root}/link`);
-        const changes = yield* readChanges(f.root, f.base, f.contract);
-        expect(changes.find((file) => file.path === "link")).toEqual({
-          path: "link",
-          status: "untracked",
-          added: null,
-          removed: null,
-          outside: true,
-        });
-        expect(changes).toHaveLength(10);
-        expect(changes.find((file) => file.path === "modified.txt")?.added).toBe(2);
-      }).pipe(Effect.provide(NodeServices.layer)),
-  );
-});
+it.effect.each(["missing-target", "."])(
+  "lists an untracked symlink to %s without following it",
+  (target) =>
+    Effect.gen(function* () {
+      const f = yield* fixture();
+      yield* f.fs.symlink(target, `${f.root}/link`);
+      const changes = yield* readChanges(f.root, f.base, f.contract);
+      expect(changes.find((file) => file.path === "link")).toEqual({
+        path: "link",
+        status: "untracked",
+        added: null,
+        removed: null,
+        outside: true,
+      });
+      expect(changes).toHaveLength(10);
+      expect(changes.find((file) => file.path === "modified.txt")?.added).toBe(2);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it.effect("treats a requested tracked path as a literal pathspec", () =>
   Effect.gen(function* () {

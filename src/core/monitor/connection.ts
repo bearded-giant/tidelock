@@ -16,8 +16,7 @@ export function connection(home: string, build: string) {
       if (outdatedPid !== null) {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        // A named pipe leaves no file behind; the lock owner alone says the daemon still runs.
-        if (!platform.endpointIsFile || (yield* fs.exists(path.join(home, "foreman.sock")))) {
+        if (yield* fs.exists(path.join(home, "foreman.sock"))) {
           const owner = yield* fs
             .readFileString(path.join(home, "daemon.lock"))
             .pipe(

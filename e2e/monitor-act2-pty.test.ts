@@ -1,4 +1,4 @@
-import { test as bunTest, expect } from "bun:test";
+import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -12,8 +12,6 @@ import { testTempRoot } from "../tests/helpers/platform";
 import { binaryPath } from "./binary-path";
 
 const binary = binaryPath();
-// Bun.spawn({ terminal }) only supports POSIX.
-const test = bunTest.skipIf(process.platform === "win32");
 const interruptedRow = /\bunit\s+(?:\S+ · \S+\s+)?interrupted\b/;
 
 function monitor(repo: string, env: Record<string, string>) {

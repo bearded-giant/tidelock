@@ -8,8 +8,6 @@ import { renderDigest, renderStatus } from "./runs/digest";
 
 // Keep multiline event payloads on one line without losing their boundaries.
 const oneLine = (text: string) => text.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-// Guidance is printed in sh syntax on every OS: agents run it through a POSIX shell (Git Bash
-// on Windows).
 const shellQuote = (text: string) =>
   /^[a-zA-Z0-9_./:-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 

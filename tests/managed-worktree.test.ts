@@ -55,23 +55,20 @@ const fixture = Effect.fnUntraced(function* () {
   return { fs, root, repo, worktree, realGit, git, inject };
 });
 
-// Intercepts git worktree add with a POSIX shell shim.
-it.live.skipIf(process.platform === "win32")(
-  "failed worktree add preserves a racing foreign worktree and its dirty files",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* fixture();
-      yield* f.inject(`if [ "$1" = worktree ] && [ "$2" = add ]; then
+it.live("failed worktree add preserves a racing foreign worktree and its dirty files", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture();
+    yield* f.inject(`if [ "$1" = worktree ] && [ "$2" = add ]; then
   '${f.realGit}' -C '${f.repo}' worktree add -qb foreign '${f.worktree}'
   printf keep > '${f.worktree}/foreign.txt'
 fi`);
-      yield* createWorktree(f.repo, name).pipe(Effect.flip);
-      expect(yield* f.fs.readFileString(join(f.worktree, "foreign.txt"))).toBe("keep");
-      expect((yield* f.git(["branch", "--list", "foreman/unit"])).stdout).toBe("");
-      expect((yield* f.git(["symbolic-ref", "--short", "HEAD"], f.worktree)).stdout.trim()).toBe(
-        "foreign",
-      );
-    }).pipe(Effect.provide(NodeServices.layer)),
+    yield* createWorktree(f.repo, name).pipe(Effect.flip);
+    expect(yield* f.fs.readFileString(join(f.worktree, "foreign.txt"))).toBe("keep");
+    expect((yield* f.git(["branch", "--list", "foreman/unit"])).stdout).toBe("");
+    expect((yield* f.git(["symbolic-ref", "--short", "HEAD"], f.worktree)).stdout.trim()).toBe(
+      "foreign",
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.live.each(["dirty", "committed", "branch", "replacement"] as const)(
@@ -110,8 +107,7 @@ it.live.each(["dirty", "committed", "branch", "replacement"] as const)(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// Intercepts git worktree remove with a POSIX shell shim.
-it.live.skipIf(process.platform === "win32")(
+it.live(
   "rollback uses the original branch OID when a concurrent commit arrives during removal",
   () =>
     Effect.gen(function* () {

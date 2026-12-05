@@ -16,16 +16,6 @@ cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/forema
 
 Copy to a new name and rename it into place, never overwrite the installed binary: on macOS that can get it killed with exit 137. Keep the directory on `PATH`, then check it with `foreman --version`.
 
-### On Windows
-
-foreman runs on Windows x64. Install [Git for Windows](https://git-scm.com/downloads/win), which Claude Code on Windows needs anyway for its Bash tool, and Bun. Build the same way from Git Bash; the binary is `dist/foreman.exe`. Everything else on this page works the same, with a few differences:
-
-- foreman keeps its state in `%USERPROFILE%\.foreman` and the skill in `%USERPROFILE%\.claude\skills\foreman\SKILL.md`. `FOREMAN_HOME` and `CODEX_HOME` still override them.
-- The daemon listens on a named pipe instead of a Unix socket; see [Configuration](configuration.md#foreman_home).
-- `--setup` commands run through `cmd.exe`, so `--setup "bun install"` works as is; write anything longer in `cmd` syntax.
-- The follow-up commands foreman prints for your agent, such as `FOREMAN_HOME=... foreman wait`, use `sh` syntax, which Claude Code's Bash tool (Git Bash) runs.
-- `foreman doctor` doesn't check home folder permissions; the folder inherits them from `%USERPROFILE%`.
-
 ## Sign in to a provider
 
 ### Codex

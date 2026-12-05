@@ -13,7 +13,7 @@ import { errorEnvelope, ModelUnresolved, RunConflict } from "../src/errors";
 import { type DaemonRequestBody, RunName } from "../src/schemas/daemon";
 import { Host } from "../src/services/host";
 import { listeningSockets, ndjson, runCli } from "./helpers/cli";
-import { fixtureExecutable, foremanAlias, testTempRoot } from "./helpers/platform";
+import { foremanAlias, testTempRoot } from "./helpers/platform";
 
 const name = Schema.decodeUnknownSync(RunName)("unit-a");
 
@@ -87,7 +87,6 @@ else if (process.argv[2] === "models") {
 `,
       { mode: 0o755 },
     );
-    fixtureExecutable(dataDir, script);
   };
   const agyRan = () =>
     access(join(dataDir, "agy-ran")).then(

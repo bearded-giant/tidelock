@@ -15,7 +15,7 @@ sequenceDiagram
     participant S as Provider child (codex app-server or agy acp)
     participant R as Run directory
     C->>C: Resolve --model to a provider
-    C->>D: Connect on FOREMAN_HOME/foreman.sock (a named pipe on Windows)
+    C->>D: Connect on FOREMAN_HOME/foreman.sock
     C->>D: Ping, compare build
     C->>D: Start or supervision request
     D->>R: Validate, reserve, persist

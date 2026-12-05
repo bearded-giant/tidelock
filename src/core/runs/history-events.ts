@@ -25,7 +25,6 @@ const readBlock = Effect.fnUntraced(function* (
 
 const latestLines = Effect.fnUntraced(function* (path: string) {
   const fs = yield* FileSystem.FileSystem;
-  // A directory can report zero bytes on Windows, which would look like an empty journal.
   if ((yield* fs.stat(path)).type === "Directory")
     return yield* PlatformError.systemError({
       _tag: "BadResource",

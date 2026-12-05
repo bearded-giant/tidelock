@@ -58,7 +58,7 @@ Other start flags:
 | `--model` | Codex default | Picks the provider. See [Providers and models](providers.md). |
 | `--effort` | `high` | agy accepts only the efforts its model lists. |
 | `--tier` | `priority` | Codex only. |
-| `--setup <cmd>` | None | Runs in the new worktree before the delegate starts, through `/bin/sh` (cmd.exe on Windows); limited to 10 minutes, or to `--budget` when you pass one. Requires `--new-worktree`. |
+| `--setup <cmd>` | None | Runs in the new worktree before the delegate starts, through `/bin/sh`; limited to 10 minutes, or to `--budget` when you pass one. Requires `--new-worktree`. |
 | `--budget` | `60m` | Time limit for each working turn. |
 | `--question-timeout` | `15m` | Time before an unanswered question is deferred. Capped at 100 seconds on agy. |
 | `--skip-deps-check` | Off | Skips the `node_modules/` or `.pnp.cjs` check for a prepared worktree. |

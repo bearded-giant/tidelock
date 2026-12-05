@@ -6,7 +6,6 @@ import { Effect, FileSystem, Schema } from "effect";
 import { connectCodex } from "../../src/providers/codex/connection";
 import { QuestionRefused } from "../../src/providers/contract";
 import { Scenario } from "../fixtures/fake-app-server/scenario";
-import { fixtureExecutable, systemEnvironment, testPath } from "../helpers/platform";
 
 const fake = fileURLToPath(new URL("../fixtures/fake-app-server/main.mjs", import.meta.url));
 
@@ -21,10 +20,9 @@ it.effect("refuses a question asked outside the app server and sends Codex nothi
       Schema.encodeSync(Schema.fromJsonString(Scenario))({ rules: [] }),
     );
     const connection = yield* connectCodex({
-      codexBin: fixtureExecutable(dir, fake),
+      codexBin: fake,
       env: {
-        ...systemEnvironment(),
-        PATH: testPath(dirname(process.execPath)),
+        PATH: dirname(process.execPath),
         FAKE_APP_SERVER_SCENARIO: script,
         FAKE_APP_SERVER_LOG: log,
       },

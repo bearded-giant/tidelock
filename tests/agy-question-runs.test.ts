@@ -90,10 +90,8 @@ const toolText = (text: string, isError = false) => ({
 /** A gate whose release is a FIFO, so the fake blocks until the test opens it. */
 const makeGate = Effect.fnUntraced(function* (directory: string, label: string) {
   const gate = { ready: `${directory}/${label}-ready`, release: `${directory}/${label}-release` };
-  if (process.platform !== "win32") {
-    const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
-    if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
-  }
+  const made = yield* commandResult(ChildProcess.make("mkfifo", [gate.release]));
+  if (made.code !== 0) return yield* Effect.die(`mkfifo failed: ${made.stderr}`);
   return gate;
 });
 

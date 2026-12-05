@@ -18,11 +18,9 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 import { AppConfig } from "../src/config";
-import { doctor, homePermissions } from "../src/core/doctor";
+import { doctor } from "../src/core/doctor";
 import { commandResult } from "../src/core/process";
-import { takeLock } from "../src/daemon/lock";
 import { DaemonSockets } from "../src/daemon/sockets";
-import { CurrentPlatform, platformFor } from "../src/platform";
 import { RunName, RunRecord } from "../src/schemas/daemon";
 import { DoctorResult } from "../src/schemas/doctor";
 import { Host } from "../src/services/host";
@@ -32,10 +30,7 @@ import { runCli, tempDir } from "./helpers/cli";
 import {
   bunExecutable,
   claimFixtureEndpoint,
-  fixtureExecutable,
   foremanAlias,
-  systemEnvironment,
-  testPath,
   testTempRoot,
 } from "./helpers/platform";
 
@@ -58,7 +53,6 @@ const platform = Layer.mergeAll(
 
 const settings = (home: string, codexBin: string) =>
   AppConfig.layer({
-    ...systemEnvironment(),
     HOME: home,
     FOREMAN_HOME: home,
     CODEX_BIN: codexBin,
@@ -246,8 +240,7 @@ if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/s
           AppConfig.layer({
             HOME: home,
             FOREMAN_HOME: home,
-            ...systemEnvironment(),
-            CODEX_BIN: fixtureExecutable(home, bin),
+            CODEX_BIN: bin,
             OPENAI_API_KEY: "must-not-pass",
             OPENAI_API_BASE: "must-not-pass",
             CODEX_API_KEY: "must-not-pass",
@@ -261,40 +254,6 @@ if (process.argv[2] === "app-server") fs.writeFileSync(process.argv.at(-1) + "/s
       });
     }).pipe(Effect.provide(platform)),
   );
-  it.live("passes a single normalized Codex home to Windows doctor probes", () =>
-    Effect.gen(function* () {
-      const home = yield* temp();
-      const fs = yield* FileSystem.FileSystem;
-      const bin = join(home, "codex");
-      const codexHome = join(home, "codex-state");
-      yield* fs.writeFileString(
-        bin,
-        `#!${process.execPath}
-const keys = Object.keys(process.env).filter(key => key.toUpperCase() === "CODEX_HOME");
-if (keys.join() !== "CODEX_HOME" || process.env.CODEX_HOME !== ${JSON.stringify(codexHome)}) process.exit(1);
-if (process.argv[2] === "--version") console.log("codex-cli 0.166.0");
-if (process.argv[2] === "app-server") require("node:fs").writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
-`,
-        { mode: 0o755 },
-      );
-      const result = yield* doctor(home).pipe(
-        Effect.provide(
-          AppConfig.layer({
-            HOME: home,
-            FOREMAN_HOME: home,
-            ...systemEnvironment(),
-            CODEX_BIN: fixtureExecutable(home, bin),
-            Codex_Home: codexHome,
-          }),
-        ),
-      );
-      expect({
-        version: result.codexVersion,
-        protocol: result.protocolMatches,
-        loggedIn: result.loggedIn,
-      }).toEqual({ version: "0.166.0", protocol: false, loggedIn: true });
-    }).pipe(Effect.provide(platform), Effect.provideService(CurrentPlatform, platformFor("win32"))),
-  );
   it.each(["same", "different", "absent"] as const)(
     "reports whether foreman on PATH is this executable: %s",
     async (target) => {
@@ -303,7 +262,6 @@ if (process.argv[2] === "app-server") require("node:fs").writeFileSync(process.a
       if (target === "different") {
         const other = join(home, "foreman");
         await writeFile(other, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o755 });
-        fixtureExecutable(home, other);
       }
       for (const json of [false, true]) {
         const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
@@ -334,13 +292,11 @@ if (process.env.CODEX_HOME !== ${JSON.stringify(join(home, "configured"))}) proc
 `,
         { mode: 0o755 },
       );
-      fixtureExecutable(home, join(home, "fixture-codex"));
       const result = yield* doctor(home).pipe(
         Effect.provide(
           AppConfig.layer({
             HOME: home,
             FOREMAN_HOME: home,
-            ...systemEnvironment(),
             CODEX_BIN: "fixture-codex",
             CODEX_HOME: join(home, "configured"),
             PATH: home,
@@ -379,7 +335,7 @@ if (probe === ${JSON.stringify(stalled)}) {
           { mode: 0o755 },
         );
         const pending = yield* Effect.forkScoped(
-          doctor(home).pipe(Effect.provide(settings(home, fixtureExecutable(home, bin)))),
+          doctor(home).pipe(Effect.provide(settings(home, bin))),
         );
         yield* entered(marker);
         yield* TestClock.adjust("6 seconds");
@@ -430,135 +386,105 @@ if (probe === ${JSON.stringify(stalled)}) {
 
 const fake = fileURLToPath(new URL("./fixtures/fake-app-server/main.mjs", import.meta.url));
 
-// Uses POSIX uid ownership and a link to the system temp directory.
-it.skipIf(process.platform === "win32")(
-  "reports a writable home owned by another user",
-  async () => {
-    const root = await tempDir();
-    const home = join(root, "state");
-    await symlink("/tmp", home);
-    expect((await stat(home)).uid).not.toBe(process.getuid?.());
-    const result = await runCli(["doctor", "--json"], {
-      home: root,
-      env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
-    });
-    expect(result.status).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      homePermissions: {
-        state: "unsafe",
-        detail: expect.stringContaining("owned by another user"),
-      },
-    });
-  },
-);
-
-// Uses chmod to deny connections to a Unix socket file.
-it.live.skipIf(process.platform === "win32")(
-  "reports an unreadable daemon socket as unavailable",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* temp();
-      const fs = yield* FileSystem.FileSystem;
-      yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
-      yield* fs.chmod(join(home, "foreman.sock"), 0);
-      yield* Effect.addFinalizer(() =>
-        fs.chmod(join(home, "foreman.sock"), 0o600).pipe(Effect.orDie),
-      );
-      const result = yield* doctor(home).pipe(
-        Effect.provide(settings(home, join(home, "missing"))),
-      );
-      expect(result.daemon).toEqual({
-        state: "unavailable",
-        detail: `Cannot connect to daemon socket ${home}/foreman.sock. Check the socket and directory permissions, then retry.`,
-      });
-    }).pipe(Effect.provide(platform)),
-);
-
-// chmod can't take write access away on Windows, so the unwritable and blocked-parent homes only
-// exist on a POSIX host.
-const homeModes = ["private", "public", "unwritable", "file", "missing", "blocked-parent"].filter(
-  (mode) => process.platform !== "win32" || (mode !== "unwritable" && mode !== "blocked-parent"),
-);
-
-it.each(
-  homeModes.flatMap((mode) =>
-    [...new Set([process.platform, "win32"])].map((os) => ({ mode, os })),
-  ),
-)("inspects a $mode home without changing it with $os conventions", async ({ mode, os }) => {
-  const strategy = platformFor(os);
+it("reports a writable home owned by another user", async () => {
   const root = await tempDir();
   const home = join(root, "state");
-  if (mode === "file") await writeFile(home, "occupied");
-  else if (mode !== "missing" && mode !== "blocked-parent") {
-    await mkdir(home, { mode: mode === "public" ? 0o755 : 0o700 });
-    if (mode === "unwritable") await chmod(home, 0o500);
-  }
-  if (mode === "blocked-parent") await chmod(root, 0o500);
-  try {
-    for (const json of [false, true]) {
-      const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
-        home: root,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
-        os: strategy,
-      });
-      expect(result).toMatchObject({ status: 0, stderr: "" });
-      const state = !strategy.enforcesModes
-        ? {
-            private: "unknown",
-            public: "unknown",
-            unwritable: "unusable",
-            file: "unusable",
-            missing: "missing",
-            "blocked-parent": "unusable",
-          }[mode]
-        : {
-            private: "ok",
-            public: "unsafe",
-            unwritable: "unusable",
-            file: "unusable",
-            missing: "missing",
-            "blocked-parent": "unusable",
-          }[mode];
-      if (json) {
-        const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(DoctorResult))(
-          result.stdout,
-        );
-        expect(decoded).toMatchObject({
-          homePermissions: { state, path: home },
-          daemon: {
-            state: strategy.endpointIsFile && mode === "file" ? "unavailable" : "not running",
-          },
-        });
-        if (strategy.enforcesModes && mode === "public") {
-          expect(result.stdout).toContain("chmod 700");
-          expect(result.stdout).not.toContain("success(");
-        }
-        if (state === "missing")
-          expect(decoded.homePermissions.detail).toBe(
-            `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.`,
-          );
-      } else if (state === "missing")
-        expect(result.stdout).toContain(
-          `Home permissions: not created yet (Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.)`,
-        );
-      else expect(result.stdout).toContain(`Home permissions: ${state}`);
-    }
-    if (
-      process.platform !== "win32" &&
-      (mode === "private" || mode === "public" || mode === "unwritable")
-    )
-      expect((await stat(home)).mode & 0o777).toBe(
-        { private: 0o700, public: 0o755, unwritable: 0o500 }[mode],
-      );
-    if (mode === "missing" || mode === "blocked-parent")
-      await expect(stat(home)).rejects.toMatchObject({ code: "ENOENT" });
-    else if (mode === "file") expect(await readFile(home, "utf8")).toBe("occupied");
-    else expect(await readdir(home)).toEqual([]);
-  } finally {
-    await chmod(root, 0o700);
-    if (mode === "unwritable") await chmod(home, 0o700);
-  }
+  await symlink("/tmp", home);
+  expect((await stat(home)).uid).not.toBe(process.getuid?.());
+  const result = await runCli(["doctor", "--json"], {
+    home: root,
+    env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+  });
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    homePermissions: {
+      state: "unsafe",
+      detail: expect.stringContaining("owned by another user"),
+    },
+  });
 });
+
+it.live("reports an unreadable daemon socket as unavailable", () =>
+  Effect.gen(function* () {
+    const home = yield* temp();
+    const fs = yield* FileSystem.FileSystem;
+    yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
+    yield* fs.chmod(join(home, "foreman.sock"), 0);
+    yield* Effect.addFinalizer(() =>
+      fs.chmod(join(home, "foreman.sock"), 0o600).pipe(Effect.orDie),
+    );
+    const result = yield* doctor(home).pipe(Effect.provide(settings(home, join(home, "missing"))));
+    expect(result.daemon).toEqual({
+      state: "unavailable",
+      detail: `Cannot connect to daemon socket ${home}/foreman.sock. Check the socket and directory permissions, then retry.`,
+    });
+  }).pipe(Effect.provide(platform)),
+);
+
+it.each(["private", "public", "unwritable", "file", "missing", "blocked-parent"])(
+  "inspects a %s home without changing it",
+  async (mode) => {
+    const root = await tempDir();
+    const home = join(root, "state");
+    if (mode === "file") await writeFile(home, "occupied");
+    else if (mode !== "missing" && mode !== "blocked-parent") {
+      await mkdir(home, { mode: mode === "public" ? 0o755 : 0o700 });
+      if (mode === "unwritable") await chmod(home, 0o500);
+    }
+    if (mode === "blocked-parent") await chmod(root, 0o500);
+    try {
+      for (const json of [false, true]) {
+        const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
+          home: root,
+          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        });
+        expect(result).toMatchObject({ status: 0, stderr: "" });
+        const state = {
+          private: "ok",
+          public: "unsafe",
+          unwritable: "unusable",
+          file: "unusable",
+          missing: "missing",
+          "blocked-parent": "unusable",
+        }[mode];
+        if (json) {
+          const decoded = Schema.decodeUnknownSync(Schema.fromJsonString(DoctorResult))(
+            result.stdout,
+          );
+          expect(decoded).toMatchObject({
+            homePermissions: { state, path: home },
+            daemon: {
+              state: mode === "file" ? "unavailable" : "not running",
+            },
+          });
+          if (mode === "public") {
+            expect(result.stdout).toContain("chmod 700");
+            expect(result.stdout).not.toContain("success(");
+          }
+          if (state === "missing")
+            expect(decoded.homePermissions.detail).toBe(
+              `Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.`,
+            );
+        } else if (state === "missing")
+          expect(result.stdout).toContain(
+            `Home permissions: not created yet (Normal before first use: the daemon creates it on the first run command, such as \`foreman status\`. Its parent ${root} is writable.)`,
+          );
+        else expect(result.stdout).toContain(`Home permissions: ${state}`);
+      }
+      if (mode === "private" || mode === "public" || mode === "unwritable")
+        expect((await stat(home)).mode & 0o777).toBe(
+          { private: 0o700, public: 0o755, unwritable: 0o500 }[mode],
+        );
+      if (mode === "missing" || mode === "blocked-parent")
+        await expect(stat(home)).rejects.toMatchObject({ code: "ENOENT" });
+      else if (mode === "file") expect(await readFile(home, "utf8")).toBe("occupied");
+      else expect(await readdir(home)).toEqual([]);
+    } finally {
+      await chmod(root, 0o700);
+      if (mode === "unwritable") await chmod(home, 0o700);
+    }
+  },
+);
 
 it.live("reports a malformed daemon reply as unavailable in text and JSON", () =>
   Effect.gen(function* () {
@@ -688,42 +614,40 @@ it.live("reports an unrecognized daemon error without exposing its detail", () =
   }).pipe(Effect.provide(platform)),
 );
 
-// The unreadable case uses a self-referential POSIX symlink for the PID record.
-it.live.each<"timeout" | "unreadable">(
-  process.platform === "win32" ? ["timeout"] : ["timeout", "unreadable"],
-)("names the home and remedy after %s shutdown cleanup", (mode) =>
-  Effect.gen(function* () {
-    const home = yield* temp();
-    const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
-    if (process.platform === "win32") expect(yield* takeLock(home)).toBe(true);
-    const fs = yield* FileSystem.FileSystem;
-    yield* Effect.forkScoped(
-      server.run((socket) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* (yield* socket.reader).pull;
-            if (mode === "unreadable")
-              yield* fs.symlink(join(home, "daemon.lock"), join(home, "daemon.lock"));
-            yield* (yield* socket.writer).write(
-              `${JSON.stringify({ id: 1, result: { _tag: "Ok" } })}\n`,
-            );
-            yield* Effect.never;
-          }),
+it.live.each<"timeout" | "unreadable">(["timeout", "unreadable"])(
+  "names the home and remedy after %s shutdown cleanup",
+  (mode) =>
+    Effect.gen(function* () {
+      const home = yield* temp();
+      const server = yield* NodeSocketServer.make({ path: yield* claimFixtureEndpoint(home) });
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.forkScoped(
+        server.run((socket) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              yield* (yield* socket.reader).pull;
+              if (mode === "unreadable")
+                yield* fs.symlink(join(home, "daemon.lock"), join(home, "daemon.lock"));
+              yield* (yield* socket.writer).write(
+                `${JSON.stringify({ id: 1, result: { _tag: "Ok" } })}\n`,
+              );
+              yield* Effect.never;
+            }),
+          ),
         ),
-      ),
-    );
-    const result = yield* Effect.promise(() =>
-      runCli(["daemon", "stop", "--json"], {
-        home,
-        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
-      }),
-    );
-    expect(result.status).toBe(4);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain(JSON.stringify(home).slice(1, -1));
-    expect(result.stderr).toContain("foreman doctor");
-    expect(result.stderr).toContain(mode === "timeout" ? "10 seconds" : "daemon.lock");
-  }).pipe(Effect.provide(platform)),
+      );
+      const result = yield* Effect.promise(() =>
+        runCli(["daemon", "stop", "--json"], {
+          home,
+          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+        }),
+      );
+      expect(result.status).toBe(4);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(JSON.stringify(home).slice(1, -1));
+      expect(result.stderr).toContain("foreman doctor");
+      expect(result.stderr).toContain(mode === "timeout" ? "10 seconds" : "daemon.lock");
+    }).pipe(Effect.provide(platform)),
 );
 
 it.live("reports an unexpected valid shutdown reply and its uncertain state", () =>
@@ -758,35 +682,32 @@ it.live("reports an unexpected valid shutdown reply and its uncertain state", ()
   }).pipe(Effect.provide(platform)),
 );
 
-// Uses chmod to deny connections to a Unix socket file.
-it.live.skipIf(process.platform === "win32")(
-  "identifies a daemon socket permission failure in commands and doctor",
-  () =>
-    Effect.gen(function* () {
-      const home = yield* temp();
-      const socket = join(home, "foreman.sock");
-      yield* NodeSocketServer.make({ path: socket });
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.chmod(socket, 0);
-      yield* Effect.addFinalizer(() => fs.chmod(socket, 0o700).pipe(Effect.orDie));
-      const failed = yield* Effect.promise(() =>
-        runCli(["status", "unit", "--json"], {
-          home,
-          env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
-        }),
-      );
-      expect(failed.status).toBe(6);
-      expect(failed.stdout).toBe("");
-      expect(failed.stderr).toContain(socket);
-      expect(failed.stderr).toContain("permissions");
-      const checked = yield* Effect.promise(() =>
-        runCli(["doctor", "--json"], { home, env: { FOREMAN_HOME: home, LOG_LEVEL: "none" } }),
-      );
-      expect(checked.status).toBe(0);
-      expect(checked.stderr).toBe("");
-      expect(checked.stdout).toContain(socket);
-      expect(checked.stdout).toContain("permissions");
-    }).pipe(Effect.provide(platform)),
+it.live("identifies a daemon socket permission failure in commands and doctor", () =>
+  Effect.gen(function* () {
+    const home = yield* temp();
+    const socket = join(home, "foreman.sock");
+    yield* NodeSocketServer.make({ path: socket });
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.chmod(socket, 0);
+    yield* Effect.addFinalizer(() => fs.chmod(socket, 0o700).pipe(Effect.orDie));
+    const failed = yield* Effect.promise(() =>
+      runCli(["status", "unit", "--json"], {
+        home,
+        env: { FOREMAN_HOME: home, LOG_LEVEL: "none" },
+      }),
+    );
+    expect(failed.status).toBe(6);
+    expect(failed.stdout).toBe("");
+    expect(failed.stderr).toContain(socket);
+    expect(failed.stderr).toContain("permissions");
+    const checked = yield* Effect.promise(() =>
+      runCli(["doctor", "--json"], { home, env: { FOREMAN_HOME: home, LOG_LEVEL: "none" } }),
+    );
+    expect(checked.status).toBe(0);
+    expect(checked.stderr).toBe("");
+    expect(checked.stdout).toContain(socket);
+    expect(checked.stdout).toContain("permissions");
+  }).pipe(Effect.provide(platform)),
 );
 
 it.live("explains an uncertain request after the daemon connection closes", () =>
@@ -869,10 +790,8 @@ it.each(["trusted", "untrusted", "none", "unknown"] as const)(
         const result = await runCli(["doctor", ...(json ? ["--json"] : [])], {
           home: root,
           env: {
-            CODEX_BIN:
-              trust === "unknown" ? join(root, "missing-codex") : fixtureExecutable(root, fake),
-            ...systemEnvironment(),
-            PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+            CODEX_BIN: trust === "unknown" ? join(root, "missing-codex") : fake,
+            PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
             FAKE_APP_SERVER_SCENARIO: join(root, "scenario.json"),
           },
         });
@@ -935,10 +854,9 @@ it.effect("bounds a stalled hooks/list probe and reports unknown", () =>
         Effect.provide(
           AppConfig.layer({
             HOME: home,
-            CODEX_BIN: fixtureExecutable(home, fake),
+            CODEX_BIN: fake,
             FOREMAN_HOME: home,
-            ...systemEnvironment(),
-            PATH: testPath(`${dirname(process.execPath)}:/usr/bin:/bin`),
+            PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
             FAKE_APP_SERVER_SCENARIO: join(home, "scenario.json"),
             FAKE_APP_SERVER_LOG: log,
           }),
@@ -998,25 +916,4 @@ it.each([false, true])("reports no repo hooks outside git, json=%s", async (json
   } finally {
     process.chdir(previous);
   }
-});
-
-describe("doctor home permissions on Windows", () => {
-  it.effect("reports modes as not checked instead of judging POSIX bits", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped();
-      // World-readable: POSIX would call this unsafe.
-      yield* fs.chmod(home, 0o755);
-      expect(yield* homePermissions(home)).toEqual({
-        state: "unknown",
-        path: home,
-        detail:
-          "Ownership and access modes are not checked on Windows; the home inherits its folder's permissions.",
-      });
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(NodeServices.layer),
-      Effect.provideService(CurrentPlatform, platformFor("win32")),
-    ),
-  );
 });

@@ -73,8 +73,7 @@ afterAll(() => {
   for (const root of copies) rmSync(root, { recursive: true, force: true });
 });
 
-// Runs a project hook through a POSIX Bash entry point or shell fixture.
-describe.skipIf(process.platform === "win32")("agy PreToolUse adapter", SPAWNS, () => {
+describe("agy PreToolUse adapter", SPAWNS, () => {
   it("denies a destructive command with the guard's reason", async () => {
     const result = await decideInRepo(
       "run_command",

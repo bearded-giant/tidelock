@@ -50,15 +50,7 @@ import { makeTurns } from "../src/supervisor/turns";
 import { type Rule, Scenario, type Step } from "./fixtures/fake-app-server/scenario";
 import { repoHooks, successfulTurn } from "./fixtures/fake-app-server/scenarios";
 import { runCli } from "./helpers/cli";
-import {
-  fixtureExecutable,
-  foremanAlias,
-  nextPrefix,
-  nodeSetup,
-  systemEnvironment,
-  testPath,
-  testTempRoot,
-} from "./helpers/platform";
+import { foremanAlias, nextPrefix, nodeSetup, testTempRoot } from "./helpers/platform";
 
 const errorDetail = (stderr: string) =>
   Schema.decodeUnknownSync(ErrorEnvelope)(JSON.parse(stderr)).error.detail;
@@ -205,10 +197,9 @@ const fixture = Effect.fnUntraced(function* (script: Scenario, legacy = false, r
   yield* fs.writeFileString(log, "");
   const env = {
     HOME: root,
-    ...systemEnvironment(),
-    PATH: testPath(`${root}:${dirname(process.execPath)}:/usr/bin:/bin`, root),
+    PATH: `${root}:${dirname(process.execPath)}:/usr/bin:/bin`,
     CODEX_HOME: join(root, "codex"),
-    CODEX_BIN: fixtureExecutable(root, fake),
+    CODEX_BIN: fake,
     FOREMAN_HOME: dataDir,
     FAKE_APP_SERVER_SCENARIO: scenarioFile,
     FAKE_APP_SERVER_LOG: log,
@@ -628,7 +619,6 @@ describe("supervisor over the real daemon socket", () => {
                 );
                 const dotGit = join(f.worktree, ".git");
                 const saved = join(f.root, "original-gitfile");
-                // Git marks this file hidden on Windows, which rejects opening it for overwrite.
                 yield* Effect.acquireUseRelease(
                   f.fs
                     .rename(dotGit, saved)
@@ -1171,89 +1161,84 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  // Synchronizes repeated gates with POSIX FIFOs.
-  it.effect.skipIf(process.platform === "win32")(
-    "a resumed delta wakes a quiet overview once, without persisting delta events",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        const ready = join(f.root, "delta-ready");
-        const release = join(f.root, "delta-release");
-        yield* commandResult(ChildProcess.make("mkfifo", [ready, release]));
-        const gate: Step = { gate: { ready, release } };
-        yield* f.fs.writeFileString(
-          f.scenarioFile,
-          Schema.encodeSync(Schema.fromJsonString(Scenario))(
-            scenario(
-              turnRule([
-                notify("delta-ready", { threadId: "{{thread}}" }),
-                gate,
-                notify("item/agentMessage/delta", {
-                  threadId: "{{thread}}",
-                  turnId: "old-turn",
-                  delta: "resumed",
-                }),
-                gate,
-                notify("item/agentMessage/delta", {
-                  threadId: "{{thread}}",
-                  turnId: "{{turn}}",
-                  delta: "ordinary",
-                }),
-                gate,
-              ]),
-            ),
+  it.effect("a resumed delta wakes a quiet overview once, without persisting delta events", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      const ready = join(f.root, "delta-ready");
+      const release = join(f.root, "delta-release");
+      yield* commandResult(ChildProcess.make("mkfifo", [ready, release]));
+      const gate: Step = { gate: { ready, release } };
+      yield* f.fs.writeFileString(
+        f.scenarioFile,
+        Schema.encodeSync(Schema.fromJsonString(Scenario))(
+          scenario(
+            turnRule([
+              notify("delta-ready", { threadId: "{{thread}}" }),
+              gate,
+              notify("item/agentMessage/delta", {
+                threadId: "{{thread}}",
+                turnId: "old-turn",
+                delta: "resumed",
+              }),
+              gate,
+              notify("item/agentMessage/delta", {
+                threadId: "{{thread}}",
+                turnId: "{{turn}}",
+                delta: "ordinary",
+              }),
+              gate,
+            ]),
           ),
+        ),
+      );
+      const entered = yield* Deferred.make<void>();
+      yield* f.launch((body) =>
+        body._tag === "Overview" && body.after !== undefined
+          ? Deferred.succeed(entered, undefined)
+          : Effect.void,
+      );
+      yield* TestClock.setTime(1000);
+      yield* f.start();
+      yield* f.untilEvent("delta-ready");
+      yield* f.fs.readFileString(ready);
+      const before = yield* f.request({ _tag: "Events", name });
+      yield* TestClock.adjust(QUIET_AFTER_MS);
+      const initial = yield* f.view();
+      expect(initial.runs[0]?.quiet).toBe(true);
+      const pending = yield* f
+        .request({ _tag: "Overview", after: initial.version, timeoutMs: 15000 })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(entered);
+      const log = join(f.dataDir, "runs/unit/codex.jsonl");
+      const awaitDelta = (delta: string) =>
+        f.fs.watch(log).pipe(
+          Stream.mapEffect(() => f.fs.readFileString(log)),
+          Stream.filter((text) => text.includes(`"delta":"${delta}"`)),
+          Stream.take(1),
+          Stream.runDrain,
+          Effect.forkChild({ startImmediately: true }),
         );
-        const entered = yield* Deferred.make<void>();
-        yield* f.launch((body) =>
-          body._tag === "Overview" && body.after !== undefined
-            ? Deferred.succeed(entered, undefined)
-            : Effect.void,
-        );
-        yield* TestClock.setTime(1000);
-        yield* f.start();
-        yield* f.untilEvent("delta-ready");
-        yield* f.fs.readFileString(ready);
-        const before = yield* f.request({ _tag: "Events", name });
-        yield* TestClock.adjust(QUIET_AFTER_MS);
-        const initial = yield* f.view();
-        expect(initial.runs[0]?.quiet).toBe(true);
-        const pending = yield* f
-          .request({ _tag: "Overview", after: initial.version, timeoutMs: 15000 })
-          .pipe(Effect.forkChild);
-        yield* Deferred.await(entered);
-        const log = join(f.dataDir, "runs/unit/codex.jsonl");
-        const awaitDelta = (delta: string) =>
-          f.fs.watch(log).pipe(
-            Stream.mapEffect(() => f.fs.readFileString(log)),
-            Stream.filter((text) => text.includes(`"delta":"${delta}"`)),
-            Stream.take(1),
-            Stream.runDrain,
-            Effect.forkChild({ startImmediately: true }),
-          );
-        const resumed = yield* awaitDelta("resumed");
-        yield* f.fs.writeFileString(release, "go");
-        yield* Fiber.join(resumed);
-        yield* f.fs.readFileString(ready);
-        yield* TestClock.adjust(250);
-        expect(pending.pollUnsafe()).toBeDefined();
-        const response = yield* Fiber.join(pending);
-        assert(response._tag === "Overview");
-        expect(response.runs[0]?.quiet).toBe(false);
-        expect(response.runs[0]?.lastActivityAt).toEqual(
-          DateTime.makeUnsafe(1000 + QUIET_AFTER_MS),
-        );
-        yield* TestClock.adjust(1);
-        const ordinary = yield* awaitDelta("ordinary");
-        yield* f.fs.writeFileString(release, "go");
-        yield* Fiber.join(ordinary);
-        yield* f.fs.readFileString(ready);
-        const latest = yield* f.view();
-        expect(latest.version).toBe(response.version);
-        expect(latest.runs[0]?.lastActivityAt).toEqual(DateTime.makeUnsafe(1251 + QUIET_AFTER_MS));
-        expect(yield* f.request({ _tag: "Events", name })).toEqual(before);
-        yield* f.fs.writeFileString(release, "go");
-      }).pipe(Effect.provide(platform)),
+      const resumed = yield* awaitDelta("resumed");
+      yield* f.fs.writeFileString(release, "go");
+      yield* Fiber.join(resumed);
+      yield* f.fs.readFileString(ready);
+      yield* TestClock.adjust(250);
+      expect(pending.pollUnsafe()).toBeDefined();
+      const response = yield* Fiber.join(pending);
+      assert(response._tag === "Overview");
+      expect(response.runs[0]?.quiet).toBe(false);
+      expect(response.runs[0]?.lastActivityAt).toEqual(DateTime.makeUnsafe(1000 + QUIET_AFTER_MS));
+      yield* TestClock.adjust(1);
+      const ordinary = yield* awaitDelta("ordinary");
+      yield* f.fs.writeFileString(release, "go");
+      yield* Fiber.join(ordinary);
+      yield* f.fs.readFileString(ready);
+      const latest = yield* f.view();
+      expect(latest.version).toBe(response.version);
+      expect(latest.runs[0]?.lastActivityAt).toEqual(DateTime.makeUnsafe(1251 + QUIET_AFTER_MS));
+      expect(yield* f.request({ _tag: "Events", name })).toEqual(before);
+      yield* f.fs.writeFileString(release, "go");
+    }).pipe(Effect.provide(platform)),
   );
 
   it.effect("Quiet respects an open command", () =>
@@ -1582,48 +1567,47 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stdout).toContain("foreman doctor");
     }).pipe(Effect.provide(platform)),
   );
-  // Windows neither enforces POSIX mode bits nor guarantees symlink privileges.
-  it.live.each<"permission" | "symlink" | "reuse">(
-    process.platform === "win32" ? ["reuse"] : ["permission", "symlink", "reuse"],
-  )("review audit: skipped %s metadata stays accurate", (mode) =>
-    Effect.gen(function* () {
-      const f = yield* fixture(scenario(turnRule([complete()])));
-      yield* f.fs.makeDirectory(f.runDir, { recursive: true });
-      if (mode === "symlink") {
-        yield* f.fs.remove(f.runDir, { recursive: true });
-        yield* f.fs.symlink(join(f.root, "absent"), f.runDir);
-      } else {
-        yield* f.fs.writeFileString(join(f.runDir, "run.json"), "bad JSON");
-        if (mode === "permission") yield* f.fs.chmod(join(f.runDir, "run.json"), 0);
-      }
-      yield* f.launch();
-      if (mode === "reuse") {
-        yield* f.fs.remove(f.runDir, { recursive: true });
-        yield* f.start();
-        yield* f.untilState("idle");
-        const result = yield* Effect.promise(() =>
-          runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(JSON.parse(result.stdout).skipped).toBeUndefined();
-      } else {
-        const result = yield* Effect.promise(() =>
-          runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(mode === "permission" ? 6 : 8);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(f.runDir);
-        expect(result.stderr).toContain(mode === "permission" ? "permissions" : "inspect");
-        if (mode === "permission") yield* f.fs.chmod(join(f.runDir, "run.json"), 0o600);
-        yield* f.fs.remove(f.runDir, { recursive: mode !== "symlink" });
-        const removed = yield* Effect.promise(() =>
-          runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(removed.status).toBe(7);
-        expect(removed.stdout).toBe("");
-      }
-    }).pipe(Effect.provide(platform)),
+  it.live.each<"permission" | "symlink" | "reuse">(["permission", "symlink", "reuse"])(
+    "review audit: skipped %s metadata stays accurate",
+    (mode) =>
+      Effect.gen(function* () {
+        const f = yield* fixture(scenario(turnRule([complete()])));
+        yield* f.fs.makeDirectory(f.runDir, { recursive: true });
+        if (mode === "symlink") {
+          yield* f.fs.remove(f.runDir, { recursive: true });
+          yield* f.fs.symlink(join(f.root, "absent"), f.runDir);
+        } else {
+          yield* f.fs.writeFileString(join(f.runDir, "run.json"), "bad JSON");
+          if (mode === "permission") yield* f.fs.chmod(join(f.runDir, "run.json"), 0);
+        }
+        yield* f.launch();
+        if (mode === "reuse") {
+          yield* f.fs.remove(f.runDir, { recursive: true });
+          yield* f.start();
+          yield* f.untilState("idle");
+          const result = yield* Effect.promise(() =>
+            runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+          );
+          expect(result.status).toBe(0);
+          expect(result.stderr).toBe("");
+          expect(JSON.parse(result.stdout).skipped).toBeUndefined();
+        } else {
+          const result = yield* Effect.promise(() =>
+            runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+          );
+          expect(result.status).toBe(mode === "permission" ? 6 : 8);
+          expect(result.stdout).toBe("");
+          expect(result.stderr).toContain(f.runDir);
+          expect(result.stderr).toContain(mode === "permission" ? "permissions" : "inspect");
+          if (mode === "permission") yield* f.fs.chmod(join(f.runDir, "run.json"), 0o600);
+          yield* f.fs.remove(f.runDir, { recursive: mode !== "symlink" });
+          const removed = yield* Effect.promise(() =>
+            runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+          );
+          expect(removed.status).toBe(7);
+          expect(removed.stdout).toBe("");
+        }
+      }).pipe(Effect.provide(platform)),
   );
   it.live("review audit: live turn failures are redacted in status, result and wait", () =>
     Effect.gen(function* () {
@@ -1698,196 +1682,183 @@ describe("supervisor over the real daemon socket", () => {
       expect(warnings[0]).toContain("permissions");
     }).pipe(Effect.provide(platform)),
   );
-  // Uses chmod to deny directory reads.
-  it.live.skipIf(process.platform === "win32")(
-    "review audit: doctor retains inaccessible hook paths",
-    () =>
+  it.live("review audit: doctor retains inaccessible hook paths", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      const dir = join(f.repo, ".codex");
+      yield* f.fs.makeDirectory(dir);
+      yield* f.fs.chmod(dir, 0);
+      yield* Effect.addFinalizer(() => f.fs.chmod(dir, 0o700).pipe(Effect.orDie));
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const cwd = process.cwd();
+          process.chdir(f.repo);
+          return cwd;
+        }),
+        () =>
+          Effect.gen(function* () {
+            const result = yield* Effect.promise(() =>
+              runCli(["doctor", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+            );
+            expect(result.status).toBe(0);
+            expect(result.stderr).toBe("");
+            expect(JSON.parse(result.stdout).repoHooks.detail).toContain(join(dir, "hooks.json"));
+            expect(JSON.parse(result.stdout).repoHooks.detail).toContain("permissions");
+          }),
+        (cwd) => Effect.sync(() => process.chdir(cwd)),
+      );
+    }).pipe(Effect.provide(platform)),
+  );
+  it.live.each(["missing", "overflow"] as const)(
+    "review audit: Git %s keeps its command and remedy",
+    (mode) =>
       Effect.gen(function* () {
         const f = yield* fixture(scenario());
-        const dir = join(f.repo, ".codex");
-        yield* f.fs.makeDirectory(dir);
-        yield* f.fs.chmod(dir, 0);
-        yield* Effect.addFinalizer(() => f.fs.chmod(dir, 0o700).pipe(Effect.orDie));
+        yield* f.launch();
+        if (mode === "missing") yield* f.fs.symlink("/missing/git", join(f.root, "git"));
+        else
+          yield* f.fs.writeFileString(
+            join(f.root, "git"),
+            '#!/bin/sh\nif [ "$1" = "rev-parse" ] && [ "$2" = "--show-toplevel" ]; then printf "%01050000d" 0; exit 0; fi\nexec /usr/bin/git "$@"\n',
+            { mode: 0o755 },
+          );
+        const contract = join(f.root, "contract.md");
+        yield* f.fs.writeFileString(contract, "work");
         yield* Effect.acquireUseRelease(
           Effect.sync(() => {
-            const cwd = process.cwd();
+            const previous = { cwd: process.cwd(), path: process.env.PATH };
             process.chdir(f.repo);
-            return cwd;
+            process.env.PATH = f.root;
+            return previous;
           }),
           () =>
             Effect.gen(function* () {
               const result = yield* Effect.promise(() =>
-                runCli(["doctor", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+                runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
+                  env: { ...f.env, LOG_LEVEL: "none" },
+                }),
               );
-              expect(result.status).toBe(0);
-              expect(result.stderr).toBe("");
-              expect(JSON.parse(result.stdout).repoHooks.detail).toContain(join(dir, "hooks.json"));
-              expect(JSON.parse(result.stdout).repoHooks.detail).toContain("permissions");
+              expect(result.status).toBe(9);
+              expect(result.stdout).toBe("");
+              expect(result.stderr).toContain("git");
+              expect(result.stderr).toContain(mode === "missing" ? "Install" : "output exceeded");
+              expect(result.stderr).toContain(mode === "missing" ? "NotFound" : "reduce");
             }),
-          (cwd) => Effect.sync(() => process.chdir(cwd)),
+          (previous) =>
+            Effect.sync(() => {
+              process.chdir(previous.cwd);
+              if (previous.path === undefined) delete process.env.PATH;
+              else process.env.PATH = previous.path;
+            }),
         );
       }).pipe(Effect.provide(platform)),
   );
-  // Injects a dangling symlink or a POSIX Git shell shim.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["missing", "overflow"] as const)(
-      "review audit: Git %s keeps its command and remedy",
-      (mode) =>
-        Effect.gen(function* () {
-          const f = yield* fixture(scenario());
-          yield* f.launch();
-          if (mode === "missing") yield* f.fs.symlink("/missing/git", join(f.root, "git"));
-          else
-            yield* f.fs.writeFileString(
-              join(f.root, "git"),
-              '#!/bin/sh\nif [ "$1" = "rev-parse" ] && [ "$2" = "--show-toplevel" ]; then printf "%01050000d" 0; exit 0; fi\nexec /usr/bin/git "$@"\n',
-              { mode: 0o755 },
-            );
-          const contract = join(f.root, "contract.md");
-          yield* f.fs.writeFileString(contract, "work");
-          yield* Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const previous = { cwd: process.cwd(), path: process.env.PATH };
-              process.chdir(f.repo);
-              process.env.PATH = f.root;
-              return previous;
-            }),
-            () =>
-              Effect.gen(function* () {
-                const result = yield* Effect.promise(() =>
-                  runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
-                    env: { ...f.env, LOG_LEVEL: "none" },
-                  }),
-                );
-                expect(result.status).toBe(9);
-                expect(result.stdout).toBe("");
-                expect(result.stderr).toContain("git");
-                expect(result.stderr).toContain(mode === "missing" ? "Install" : "output exceeded");
-                expect(result.stderr).toContain(mode === "missing" ? "NotFound" : "reduce");
-              }),
-            (previous) =>
-              Effect.sync(() => {
-                process.chdir(previous.cwd);
-                if (previous.path === undefined) delete process.env.PATH;
-                else process.env.PATH = previous.path;
-              }),
-          );
-        }).pipe(Effect.provide(platform)),
-    );
-  });
-  // Uses chmod to deny traversal through a symlink.
-  it.live.skipIf(process.platform === "win32")(
-    "review audit: dependency inspection permissions keep their path and category",
-    () =>
+
+  it.live("review audit: dependency inspection permissions keep their path and category", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      yield* f.launch();
+      const blocked = join(f.root, "private");
+      yield* f.fs.makeDirectory(`${blocked}/modules`, { recursive: true });
+      yield* f.fs.writeFileString(join(f.worktree, "package.json"), "{}");
+      yield* f.fs.symlink(`${blocked}/modules`, join(f.worktree, "node_modules"));
+      yield* f.fs.chmod(blocked, 0);
+      yield* Effect.addFinalizer(() => f.fs.chmod(blocked, 0o700).pipe(Effect.orDie));
+      const file = join(f.root, "contract.md");
+      yield* f.fs.writeFileString(file, "work");
+      const result = yield* Effect.promise(() =>
+        runCli(["start", "unit", "--worktree", f.worktree, "--contract", file, "--json"], {
+          env: { ...f.env, LOG_LEVEL: "none" },
+        }),
+      );
+      expect(result.status).toBe(6);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(join(f.worktree, "node_modules"));
+      expect(result.stderr).toContain("permissions");
+    }).pipe(Effect.provide(platform)),
+  );
+  it.live.each(["check-ignore", "show-ref", "merge-base"] as const)(
+    "diagnostics: Git %s probe failures retain the command, output and remedy",
+    (probe) =>
       Effect.gen(function* () {
-        const f = yield* fixture(scenario());
+        const f = yield* fixture(scenario(turnRule([complete()])));
         yield* f.launch();
-        const blocked = join(f.root, "private");
-        yield* f.fs.makeDirectory(`${blocked}/modules`, { recursive: true });
-        yield* f.fs.writeFileString(join(f.worktree, "package.json"), "{}");
-        yield* f.fs.symlink(`${blocked}/modules`, join(f.worktree, "node_modules"));
-        yield* f.fs.chmod(blocked, 0);
-        yield* Effect.addFinalizer(() => f.fs.chmod(blocked, 0o700).pipe(Effect.orDie));
-        const file = join(f.root, "contract.md");
-        yield* f.fs.writeFileString(file, "work");
-        const result = yield* Effect.promise(() =>
-          runCli(["start", "unit", "--worktree", f.worktree, "--contract", file, "--json"], {
-            env: { ...f.env, LOG_LEVEL: "none" },
+        if (probe !== "check-ignore") {
+          yield* f.start({ worktree: f.repo, newWorktree: true });
+          yield* f.wait();
+          yield* f.git(join(f.repo, ".claude/worktrees/unit"), [
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "work",
+          ]);
+        }
+        yield* f.fs.writeFileString(
+          join(f.root, "git"),
+          `#!/bin/sh\nif [ "$1" = "${probe}" ]; then printf PROBE_TAIL >&2; exit 42; fi\nexec /usr/bin/git "$@"\n`,
+          { mode: 0o755 },
+        );
+        const contract = join(f.root, "contract.md");
+        yield* f.fs.writeFileString(contract, "work");
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const previous = { cwd: process.cwd(), path: process.env.PATH };
+            process.chdir(f.repo);
+            process.env.PATH = `${f.root}:${previous.path ?? ""}`;
+            return previous;
           }),
+          () =>
+            Effect.gen(function* () {
+              const args =
+                probe === "check-ignore"
+                  ? ["start", "unit", "--new-worktree", "--contract", contract]
+                  : ["archive", "unit"];
+              const result = yield* Effect.promise(() =>
+                runCli([...args, "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+              );
+              expect(result.status).toBe(9);
+              expect(result.stdout).toBe("");
+              expect(result.stderr).toContain(`git ${probe}`);
+              expect(result.stderr).toContain("exited 42");
+              expect(result.stderr).toContain("PROBE_TAIL");
+              expect(result.stderr).toContain("inspect the Git output");
+            }),
+          (previous) =>
+            Effect.sync(() => {
+              process.chdir(previous.cwd);
+              if (previous.path === undefined) delete process.env.PATH;
+              else process.env.PATH = previous.path;
+            }),
         );
-        expect(result.status).toBe(6);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(join(f.worktree, "node_modules"));
-        expect(result.stderr).toContain("permissions");
       }).pipe(Effect.provide(platform)),
   );
-  // Intercepts Git through a POSIX PATH shell shim.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["check-ignore", "show-ref", "merge-base"] as const)(
-      "diagnostics: Git %s probe failures retain the command, output and remedy",
-      (probe) =>
-        Effect.gen(function* () {
-          const f = yield* fixture(scenario(turnRule([complete()])));
-          yield* f.launch();
-          if (probe !== "check-ignore") {
-            yield* f.start({ worktree: f.repo, newWorktree: true });
-            yield* f.wait();
-            yield* f.git(join(f.repo, ".claude/worktrees/unit"), [
-              "-c",
-              "user.name=Test",
-              "-c",
-              "user.email=test@example.invalid",
-              "commit",
-              "--allow-empty",
-              "-qm",
-              "work",
-            ]);
-          }
-          yield* f.fs.writeFileString(
-            join(f.root, "git"),
-            `#!/bin/sh\nif [ "$1" = "${probe}" ]; then printf PROBE_TAIL >&2; exit 42; fi\nexec /usr/bin/git "$@"\n`,
-            { mode: 0o755 },
-          );
-          const contract = join(f.root, "contract.md");
-          yield* f.fs.writeFileString(contract, "work");
-          yield* Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const previous = { cwd: process.cwd(), path: process.env.PATH };
-              process.chdir(f.repo);
-              process.env.PATH = `${f.root}:${previous.path ?? ""}`;
-              return previous;
-            }),
-            () =>
-              Effect.gen(function* () {
-                const args =
-                  probe === "check-ignore"
-                    ? ["start", "unit", "--new-worktree", "--contract", contract]
-                    : ["archive", "unit"];
-                const result = yield* Effect.promise(() =>
-                  runCli([...args, "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-                );
-                expect(result.status).toBe(9);
-                expect(result.stdout).toBe("");
-                expect(result.stderr).toContain(`git ${probe}`);
-                expect(result.stderr).toContain("exited 42");
-                expect(result.stderr).toContain("PROBE_TAIL");
-                expect(result.stderr).toContain("inspect the Git output");
-              }),
-            (previous) =>
-              Effect.sync(() => {
-                process.chdir(previous.cwd);
-                if (previous.path === undefined) delete process.env.PATH;
-                else process.env.PATH = previous.path;
-              }),
-          );
-        }).pipe(Effect.provide(platform)),
-    );
-  });
-  // Creates a dangling POSIX symlink.
-  it.live.skipIf(process.platform === "win32")(
-    "diagnostics: an unresolvable run entry does not hide the rest of the group",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        yield* f.fs.makeDirectory(join(f.dataDir, "runs"), { recursive: true });
-        const broken = join(f.dataDir, "runs/broken");
-        yield* f.fs.symlink(join(f.root, "missing"), broken);
-        yield* f.launch();
-        const result = yield* Effect.promise(() =>
-          runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(JSON.parse(result.stdout)).toMatchObject({
-          skipped: [
-            {
-              path: broken,
-              reason: expect.stringContaining("NotFound"),
-              action: expect.stringContaining("inspect"),
-            },
-          ],
-        });
-      }).pipe(Effect.provide(platform)),
+
+  it.live("diagnostics: an unresolvable run entry does not hide the rest of the group", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      yield* f.fs.makeDirectory(join(f.dataDir, "runs"), { recursive: true });
+      const broken = join(f.dataDir, "runs/broken");
+      yield* f.fs.symlink(join(f.root, "missing"), broken);
+      yield* f.launch();
+      const result = yield* Effect.promise(() =>
+        runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+      );
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        skipped: [
+          {
+            path: broken,
+            reason: expect.stringContaining("NotFound"),
+            action: expect.stringContaining("inspect"),
+          },
+        ],
+      });
+    }).pipe(Effect.provide(platform)),
   );
   it.effect("diagnostics: a cancelled start identifies the run and retry action", () =>
     Effect.gen(function* () {
@@ -1914,88 +1885,82 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stderr).toContain("retry the start");
     }).pipe(Effect.provide(platform)),
   );
-  // Runs a POSIX git hook shell script.
-  it.live.skipIf(process.platform === "win32")(
-    "diagnostics: managed Git failure retains only its useful output tail",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        yield* f.fs.writeFileString(
-          join(f.repo, ".git/hooks/post-checkout"),
-          "#!/bin/sh\nprintf START_MARKER >&2\nprintf '%05000d' 0 >&2\nprintf TAIL_MARKER >&2\nprintf 'HOOK_STDOUT token=LOCAL_TOOL_MESSAGE'\nexit 1\n",
-          { mode: 0o755 },
-        );
-        yield* f.launch();
-        const contract = join(f.root, "contract.md");
-        yield* f.fs.writeFileString(contract, "work");
-        yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            const previous = process.cwd();
-            process.chdir(f.repo);
-            return previous;
+  it.live("diagnostics: managed Git failure retains only its useful output tail", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      yield* f.fs.writeFileString(
+        join(f.repo, ".git/hooks/post-checkout"),
+        "#!/bin/sh\nprintf START_MARKER >&2\nprintf '%05000d' 0 >&2\nprintf TAIL_MARKER >&2\nprintf 'HOOK_STDOUT token=LOCAL_TOOL_MESSAGE'\nexit 1\n",
+        { mode: 0o755 },
+      );
+      yield* f.launch();
+      const contract = join(f.root, "contract.md");
+      yield* f.fs.writeFileString(contract, "work");
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const previous = process.cwd();
+          process.chdir(f.repo);
+          return previous;
+        }),
+        () =>
+          Effect.gen(function* () {
+            const result = yield* Effect.promise(() =>
+              runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
+                env: { ...f.env, LOG_LEVEL: "none" },
+              }),
+            );
+            expect(result.status).toBe(9);
+            expect(result.stdout).toBe("");
+            expect(result.stderr).toContain("git worktree add");
+            expect(result.stderr).not.toContain("success(");
+            expect(result.stderr).toContain(f.repo);
+            expect(result.stderr).toContain("exited");
+            expect(result.stderr).toContain("TAIL_MARKER");
+            expect(result.stderr).toContain("HOOK_STDOUT token=LOCAL_TOOL_MESSAGE");
+            expect(result.stderr).not.toContain("START_MARKER");
+            expect(result.stderr).toContain("inspect the Git output");
           }),
-          () =>
-            Effect.gen(function* () {
-              const result = yield* Effect.promise(() =>
-                runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
-                  env: { ...f.env, LOG_LEVEL: "none" },
-                }),
-              );
-              expect(result.status).toBe(9);
-              expect(result.stdout).toBe("");
-              expect(result.stderr).toContain("git worktree add");
-              expect(result.stderr).not.toContain("success(");
-              expect(result.stderr).toContain(f.repo);
-              expect(result.stderr).toContain("exited");
-              expect(result.stderr).toContain("TAIL_MARKER");
-              expect(result.stderr).toContain("HOOK_STDOUT token=LOCAL_TOOL_MESSAGE");
-              expect(result.stderr).not.toContain("START_MARKER");
-              expect(result.stderr).toContain("inspect the Git output");
-            }),
-          (previous) => Effect.sync(() => process.chdir(previous)),
-        );
-      }).pipe(Effect.provide(platform)),
+        (previous) => Effect.sync(() => process.chdir(previous)),
+      );
+    }).pipe(Effect.provide(platform)),
   );
 
-  // Runs a POSIX git hook shell script.
-  it.live.skipIf(process.platform === "win32")(
-    "diagnostics: excessive Git output names the command and remedy",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        yield* f.fs.writeFileString(
-          join(f.repo, ".git/hooks/post-checkout"),
-          "#!/bin/sh\nprintf '%01050000d' 0 >&2\nprintf 'HOOK_TAIL'\nexit 1\n",
-          { mode: 0o755 },
-        );
-        yield* f.launch();
-        const contract = join(f.root, "contract.md");
-        yield* f.fs.writeFileString(contract, "work");
-        yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            const previous = process.cwd();
-            process.chdir(f.repo);
-            return previous;
+  it.live("diagnostics: excessive Git output names the command and remedy", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      yield* f.fs.writeFileString(
+        join(f.repo, ".git/hooks/post-checkout"),
+        "#!/bin/sh\nprintf '%01050000d' 0 >&2\nprintf 'HOOK_TAIL'\nexit 1\n",
+        { mode: 0o755 },
+      );
+      yield* f.launch();
+      const contract = join(f.root, "contract.md");
+      yield* f.fs.writeFileString(contract, "work");
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const previous = process.cwd();
+          process.chdir(f.repo);
+          return previous;
+        }),
+        () =>
+          Effect.gen(function* () {
+            const result = yield* Effect.promise(() =>
+              runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
+                env: { ...f.env, LOG_LEVEL: "none" },
+              }),
+            );
+            expect(result.status).toBe(9);
+            expect(result.stdout).toBe("");
+            expect(result.stderr).toContain("git worktree add");
+            expect(result.stderr).not.toContain("success(");
+            expect(result.stderr).toContain(f.repo);
+            expect(result.stderr).toContain("reduce");
+            expect(result.stderr).toContain("exited 1");
+            expect(result.stderr).toContain("HOOK_TAIL");
           }),
-          () =>
-            Effect.gen(function* () {
-              const result = yield* Effect.promise(() =>
-                runCli(["start", "unit", "--new-worktree", "--contract", contract, "--json"], {
-                  env: { ...f.env, LOG_LEVEL: "none" },
-                }),
-              );
-              expect(result.status).toBe(9);
-              expect(result.stdout).toBe("");
-              expect(result.stderr).toContain("git worktree add");
-              expect(result.stderr).not.toContain("success(");
-              expect(result.stderr).toContain(f.repo);
-              expect(result.stderr).toContain("reduce");
-              expect(result.stderr).toContain("exited 1");
-              expect(result.stderr).toContain("HOOK_TAIL");
-            }),
-          (previous) => Effect.sync(() => process.chdir(previous)),
-        );
-      }).pipe(Effect.provide(platform)),
+        (previous) => Effect.sync(() => process.chdir(previous)),
+      );
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live.each([
@@ -2061,7 +2026,6 @@ describe("supervisor over the real daemon socket", () => {
       yield* f.start();
       yield* f.untilState("idle");
       const gitFile = join(f.worktree, ".git");
-      // Git marks this file hidden on Windows, which rejects opening it for overwrite.
       yield* f.fs.rename(gitFile, join(f.root, "original-gitfile"));
       yield* f.fs.writeFileString(gitFile, "invalid gitfile\n");
       const result = yield* Effect.promise(() =>
@@ -2104,50 +2068,48 @@ describe("supervisor over the real daemon socket", () => {
       );
     }).pipe(Effect.provide(platform)),
   );
-  // Intercepts Git through a POSIX PATH shell shim.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["failed", "malformed"] as const)(
-      "diagnostics: %s Git checkout discovery names the command",
-      (mode) =>
-        Effect.gen(function* () {
-          const f = yield* fixture(scenario());
-          yield* f.launch();
-          yield* f.fs.writeFileString(
-            join(f.root, "git"),
-            mode === "failed"
-              ? "#!/bin/sh\nprintf 'DISCOVERY_TAIL' >&2\nexit 42\n"
-              : "#!/bin/sh\nprintf 'unexpected output\\n'\n",
-            { mode: 0o755 },
-          );
-          yield* Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const previous = process.env.PATH;
-              process.env.PATH = `${f.root}:${previous ?? ""}`;
-              return previous;
+  it.live.each(["failed", "malformed"] as const)(
+    "diagnostics: %s Git checkout discovery names the command",
+    (mode) =>
+      Effect.gen(function* () {
+        const f = yield* fixture(scenario());
+        yield* f.launch();
+        yield* f.fs.writeFileString(
+          join(f.root, "git"),
+          mode === "failed"
+            ? "#!/bin/sh\nprintf 'DISCOVERY_TAIL' >&2\nexit 42\n"
+            : "#!/bin/sh\nprintf 'unexpected output\\n'\n",
+          { mode: 0o755 },
+        );
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const previous = process.env.PATH;
+            process.env.PATH = `${f.root}:${previous ?? ""}`;
+            return previous;
+          }),
+          () =>
+            Effect.gen(function* () {
+              const result = yield* Effect.promise(() =>
+                runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+              );
+              expect(result.status).toBe(9);
+              expect(result.stdout).toBe("");
+              expect(result.stderr).toContain("git worktree list");
+              expect(result.stderr).toContain("permissions");
+              if (mode === "failed") expect(result.stderr).toContain("DISCOVERY_TAIL");
+              expect(JSON.parse(result.stderr).error.message).toBe(
+                "The Git checkout or worktree could not be used.",
+              );
             }),
-            () =>
-              Effect.gen(function* () {
-                const result = yield* Effect.promise(() =>
-                  runCli(["status", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-                );
-                expect(result.status).toBe(9);
-                expect(result.stdout).toBe("");
-                expect(result.stderr).toContain("git worktree list");
-                expect(result.stderr).toContain("permissions");
-                if (mode === "failed") expect(result.stderr).toContain("DISCOVERY_TAIL");
-                expect(JSON.parse(result.stderr).error.message).toBe(
-                  "The Git checkout or worktree could not be used.",
-                );
-              }),
-            (previous) =>
-              Effect.sync(() => {
-                if (previous === undefined) delete process.env.PATH;
-                else process.env.PATH = previous;
-              }),
-          );
-        }).pipe(Effect.provide(platform)),
-    );
-  });
+          (previous) =>
+            Effect.sync(() => {
+              if (previous === undefined) delete process.env.PATH;
+              else process.env.PATH = previous;
+            }),
+        );
+      }).pipe(Effect.provide(platform)),
+  );
+
   it.effect("diagnostics: worktree conflicts do not suggest interrupting an unconfirmed turn", () =>
     Effect.gen(function* () {
       const f = yield* fixture(scenario({ method: Codex.Method.turnStart, respond: "none" }));
@@ -2267,30 +2229,27 @@ describe("supervisor over the real daemon socket", () => {
       expect(result.stderr).toContain("foreman doctor");
     }).pipe(Effect.provide(platform)),
   );
-  // Uses chmod to deny directory reads.
-  it.live.skipIf(process.platform === "win32")(
-    "diagnostics: inaccessible repo hook configuration names its path",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        const hookDir = join(f.repo, ".codex");
-        yield* f.fs.makeDirectory(hookDir);
-        yield* f.fs.writeFileString(`${hookDir}/hooks.json`, "{}");
-        yield* f.fs.chmod(hookDir, 0);
-        yield* Effect.addFinalizer(() => f.fs.chmod(hookDir, 0o700).pipe(Effect.orDie));
-        yield* f.launch();
-        const contract = join(f.root, "contract.md");
-        yield* f.fs.writeFileString(contract, "work");
-        const result = yield* Effect.promise(() =>
-          runCli(["start", "unit", "--worktree", f.worktree, "--contract", contract, "--json"], {
-            env: { ...f.env, LOG_LEVEL: "none" },
-          }),
-        );
-        expect(result.status).toBe(6);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain(`${hookDir}/hooks.json`);
-        expect(result.stderr).toContain("permissions");
-      }).pipe(Effect.provide(platform)),
+  it.live("diagnostics: inaccessible repo hook configuration names its path", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      const hookDir = join(f.repo, ".codex");
+      yield* f.fs.makeDirectory(hookDir);
+      yield* f.fs.writeFileString(`${hookDir}/hooks.json`, "{}");
+      yield* f.fs.chmod(hookDir, 0);
+      yield* Effect.addFinalizer(() => f.fs.chmod(hookDir, 0o700).pipe(Effect.orDie));
+      yield* f.launch();
+      const contract = join(f.root, "contract.md");
+      yield* f.fs.writeFileString(contract, "work");
+      const result = yield* Effect.promise(() =>
+        runCli(["start", "unit", "--worktree", f.worktree, "--contract", contract, "--json"], {
+          env: { ...f.env, LOG_LEVEL: "none" },
+        }),
+      );
+      expect(result.status).toBe(6);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`${hookDir}/hooks.json`);
+      expect(result.stderr).toContain("permissions");
+    }).pipe(Effect.provide(platform)),
   );
   it.live("diagnostics: daemon shutdown identifies active runs and how to stop them", () =>
     Effect.gen(function* () {
@@ -2609,63 +2568,59 @@ describe("supervisor over the real daemon socket", () => {
     }).pipe(Effect.provide(platform)),
   );
 
-  // Blocks the fake app server on a POSIX FIFO.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["Answer", "Followup"] as const)(
-      "deferred: %s races with another continuation and Shutdown without reversing locks",
-      (first) =>
-        Effect.gen(function* () {
-          const script = scenario(
-            turnRule([question(), { awaitResponse: "q" }, complete()]),
-            turnRule([complete()]),
-            { ...turnRule([complete()]), repeat: true },
-            {
-              method: Codex.Method.turnSteer,
-              repeat: true,
-              respond: { result: { turnId: "{{turn}}" } },
-            },
-          );
-          const f = yield* fixture(script);
-          const ready = join(f.root, "continuation-ready");
-          const release = join(f.root, "continuation-release");
-          yield* commandResult(ChildProcess.make("mkfifo", [release]));
-          let turns = 0;
-          yield* f.fs.writeFileString(
-            f.scenarioFile,
-            Schema.encodeSync(Schema.fromJsonString(Scenario))({
-              rules: script.rules.map((rule) => {
-                if (rule.method !== Codex.Method.turnStart || ++turns !== 2) return rule;
-                return { ...rule, gate: { ready, release } };
-              }),
+  it.live.each(["Answer", "Followup"] as const)(
+    "deferred: %s races with another continuation and Shutdown without reversing locks",
+    (first) =>
+      Effect.gen(function* () {
+        const script = scenario(
+          turnRule([question(), { awaitResponse: "q" }, complete()]),
+          turnRule([complete()]),
+          { ...turnRule([complete()]), repeat: true },
+          {
+            method: Codex.Method.turnSteer,
+            repeat: true,
+            respond: { result: { turnId: "{{turn}}" } },
+          },
+        );
+        const f = yield* fixture(script);
+        const ready = join(f.root, "continuation-ready");
+        const release = join(f.root, "continuation-release");
+        yield* commandResult(ChildProcess.make("mkfifo", [release]));
+        let turns = 0;
+        yield* f.fs.writeFileString(
+          f.scenarioFile,
+          Schema.encodeSync(Schema.fromJsonString(Scenario))({
+            rules: script.rules.map((rule) => {
+              if (rule.method !== Codex.Method.turnStart || ++turns !== 2) return rule;
+              return { ...rule, gate: { ready, release } };
             }),
-          );
-          yield* f.launch();
-          yield* f.start();
-          yield* f.untilState("waiting");
-          yield* f.cli(["defer", "unit", "q1"]);
-          yield* f.untilState("idle");
-          const answer: D.DaemonRequestBody = { _tag: "Answer", name, question: q1, text: "A" };
-          const followup: D.DaemonRequestBody = { _tag: "Followup", name, message: "Continue" };
-          const one = yield* f
-            .request(first === "Answer" ? answer : followup)
-            .pipe(Effect.result, Effect.forkChild);
-          while (!(yield* f.fs.exists(ready))) yield* Effect.yieldNow;
-          const two = yield* f
-            .request(first === "Answer" ? followup : answer)
-            .pipe(Effect.result, Effect.forkChild);
-          expect(yield* f.request({ _tag: "Shutdown" }).pipe(Effect.flip)).toMatchObject({
-            _tag: "RunConflict",
-          });
-          yield* f.fs.writeFileString(release, "go");
-          expect((yield* Fiber.join(one))._tag).toBe("Success");
-          const other = yield* Fiber.join(two);
-          if (other._tag === "Failure")
-            expect(other.failure).toMatchObject({ _tag: "RunConflict" });
-          else expect(other.success._tag).toBe("Accepted");
-          expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
-        }).pipe(Effect.provide(platform)),
-    );
-  });
+          }),
+        );
+        yield* f.launch();
+        yield* f.start();
+        yield* f.untilState("waiting");
+        yield* f.cli(["defer", "unit", "q1"]);
+        yield* f.untilState("idle");
+        const answer: D.DaemonRequestBody = { _tag: "Answer", name, question: q1, text: "A" };
+        const followup: D.DaemonRequestBody = { _tag: "Followup", name, message: "Continue" };
+        const one = yield* f
+          .request(first === "Answer" ? answer : followup)
+          .pipe(Effect.result, Effect.forkChild);
+        while (!(yield* f.fs.exists(ready))) yield* Effect.yieldNow;
+        const two = yield* f
+          .request(first === "Answer" ? followup : answer)
+          .pipe(Effect.result, Effect.forkChild);
+        expect(yield* f.request({ _tag: "Shutdown" }).pipe(Effect.flip)).toMatchObject({
+          _tag: "RunConflict",
+        });
+        yield* f.fs.writeFileString(release, "go");
+        expect((yield* Fiber.join(one))._tag).toBe("Success");
+        const other = yield* Fiber.join(two);
+        if (other._tag === "Failure") expect(other.failure).toMatchObject({ _tag: "RunConflict" });
+        else expect(other.success._tag).toBe("Accepted");
+        expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
+      }).pipe(Effect.provide(platform)),
+  );
 
   it.live("deferred: an idle late answer with --wait ignores another run's completion", () =>
     Effect.gen(function* () {
@@ -3422,48 +3377,45 @@ describe("supervisor over the real daemon socket", () => {
       expect(yield* f.request({ _tag: "Shutdown" })).toEqual({ _tag: "Ok" });
     }).pipe(Effect.provide(platform)),
   );
-  // Uses a FIFO and a POSIX Git shell shim to pause git.
-  it.effect.skipIf(process.platform === "win32")(
-    "review: cancellation during identity collection retains the rollback receipt",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* preflightFixture();
-        yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "identity-release")]));
-        const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
-        yield* f.fs.writeFileString(
-          join(f.root, "git"),
-          `#!/bin/sh
+  it.effect("review: cancellation during identity collection retains the rollback receipt", () =>
+    Effect.gen(function* () {
+      const f = yield* preflightFixture();
+      yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "identity-release")]));
+      const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
+      yield* f.fs.writeFileString(
+        join(f.root, "git"),
+        `#!/bin/sh
 if [ "$1" = rev-parse ] && [ "$2" = --absolute-git-dir ] && [ ! -f '${f.root}/identity-ready' ]; then
   printf ready > '${f.root}/identity-ready'
   cat '${f.root}/identity-release' > /dev/null
 fi
 exec '${realGit}' "$@"
 `,
-          { mode: 0o755 },
-        );
-        const previous = process.env.PATH;
-        yield* Effect.acquireRelease(
+        { mode: 0o755 },
+      );
+      const previous = process.env.PATH;
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          process.env.PATH = `${f.root}:${previous ?? ""}`;
+        }),
+        () =>
           Effect.sync(() => {
-            process.env.PATH = `${f.root}:${previous ?? ""}`;
+            if (previous === undefined) delete process.env.PATH;
+            else process.env.PATH = previous;
           }),
-          () =>
-            Effect.sync(() => {
-              if (previous === undefined) delete process.env.PATH;
-              else process.env.PATH = previous;
-            }),
-        );
-        const pending = yield* f.turns
-          .start(f.body, Effect.void)
-          .pipe(Effect.result, Effect.forkChild);
-        while (!(yield* f.fs.exists(join(f.root, "identity-ready")))) yield* Effect.yieldNow;
-        const cancelled = yield* f.turns.cancelStart(name).pipe(Effect.forkChild);
-        yield* TestClock.adjust(0);
-        yield* f.fs.writeFileString(join(f.root, "identity-release"), "go\n");
-        expect(yield* Fiber.join(cancelled)).toBe(true);
-        expect((yield* Fiber.join(pending))._tag).toBe("Failure");
-        expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-        expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
-      }).pipe(Effect.provide(platform)),
+      );
+      const pending = yield* f.turns
+        .start(f.body, Effect.void)
+        .pipe(Effect.result, Effect.forkChild);
+      while (!(yield* f.fs.exists(join(f.root, "identity-ready")))) yield* Effect.yieldNow;
+      const cancelled = yield* f.turns.cancelStart(name).pipe(Effect.forkChild);
+      yield* TestClock.adjust(0);
+      yield* f.fs.writeFileString(join(f.root, "identity-release"), "go\n");
+      expect(yield* Fiber.join(cancelled)).toBe(true);
+      expect((yield* Fiber.join(pending))._tag).toBe("Failure");
+      expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
+      expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+    }).pipe(Effect.provide(platform)),
   );
 
   it.effect("review: cancellation does not acknowledge a Start rejected before preflight", () =>
@@ -3509,53 +3461,48 @@ exec '${realGit}' "$@"
     }).pipe(Effect.provide(platform)),
   );
 
-  // Uses a POSIX shell trap to observe SIGTERM in a process group.
-  it.live.skipIf(process.platform === "win32")(
-    "preflight cancellation joins setup and releases ownership before acknowledging",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule()));
-        const config = yield* Effect.service(AppConfig).pipe(
-          Effect.provide(AppConfig.layer(f.env)),
-        );
-        const registry = yield* makeRegistry(f.dataDir);
-        const servers = yield* makeConnections(
-          config,
-          "test",
-          registry,
-          () => Effect.void,
-          () => Effect.void,
-        );
-        const turns = yield* makeTurns(registry, servers, config);
-        const body = {
-          _tag: "Start" as const,
-          name,
-          worktree: f.repo,
-          newWorktree: true,
-          contract: "Do the work",
-          write: false,
-          skipDepsCheck: false,
-        };
-        const pending = yield* turns
-          .start(
-            {
-              ...body,
-              setup: `trap 'exit 0' TERM; /bin/sh -c 'trap "printf stopped > ${f.root}/stopped; exit 0" TERM; printf ready > ${f.root}/ready; while :; do :; done' & wait`,
-            },
-            Effect.void,
-          )
-          .pipe(Effect.result, Effect.forkChild);
-        while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
-        expect(yield* turns.cancelStart(name)).toBe(true);
-        expect(yield* f.fs.readFileString(join(f.root, "stopped"))).toBe("stopped");
-        expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-        expect(yield* Fiber.join(pending)).toMatchObject({
-          _tag: "Failure",
-          failure: { _tag: "RunConflict", detail: expect.stringContaining("cancelled") },
-        });
-        expect(yield* turns.cancelStart(name)).toBe(false);
-        expect(yield* turns.start(body, Effect.void)).toMatchObject({ _tag: "Started" });
-      }).pipe(Effect.provide(platform)),
+  it.live("preflight cancellation joins setup and releases ownership before acknowledging", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario(turnRule()));
+      const config = yield* Effect.service(AppConfig).pipe(Effect.provide(AppConfig.layer(f.env)));
+      const registry = yield* makeRegistry(f.dataDir);
+      const servers = yield* makeConnections(
+        config,
+        "test",
+        registry,
+        () => Effect.void,
+        () => Effect.void,
+      );
+      const turns = yield* makeTurns(registry, servers, config);
+      const body = {
+        _tag: "Start" as const,
+        name,
+        worktree: f.repo,
+        newWorktree: true,
+        contract: "Do the work",
+        write: false,
+        skipDepsCheck: false,
+      };
+      const pending = yield* turns
+        .start(
+          {
+            ...body,
+            setup: `trap 'exit 0' TERM; /bin/sh -c 'trap "printf stopped > ${f.root}/stopped; exit 0" TERM; printf ready > ${f.root}/ready; while :; do :; done' & wait`,
+          },
+          Effect.void,
+        )
+        .pipe(Effect.result, Effect.forkChild);
+      while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
+      expect(yield* turns.cancelStart(name)).toBe(true);
+      expect(yield* f.fs.readFileString(join(f.root, "stopped"))).toBe("stopped");
+      expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
+      expect(yield* Fiber.join(pending)).toMatchObject({
+        _tag: "Failure",
+        failure: { _tag: "RunConflict", detail: expect.stringContaining("cancelled") },
+      });
+      expect(yield* turns.cancelStart(name)).toBe(false);
+      expect(yield* turns.start(body, Effect.void)).toMatchObject({ _tag: "Started" });
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live.each(["setup", "from"] as const)(
@@ -3580,39 +3527,36 @@ exec '${realGit}' "$@"
       }).pipe(Effect.provide(platform)),
   );
 
-  // Uses a POSIX shell trap to observe SIGTERM in a process group.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.effect.each([undefined, 1000])(
-      "setup deadline %s joins its process group, rolls back and releases the reservation",
-      (budgetMs) =>
-        Effect.gen(function* () {
-          const f = yield* fixture(scenario(turnRule([complete()])));
-          yield* f.launch();
-          const pending = yield* f
-            .start({
-              worktree: f.repo,
-              newWorktree: true,
-              ...(budgetMs === undefined ? {} : { budgetMs }),
-              setup: `trap 'exit 0' TERM; /bin/sh -c 'trap "printf stopped > ${f.root}/stopped; exit 0" TERM; printf ready > ${f.root}/ready; while :; do :; done' & wait`,
-            })
-            .pipe(Effect.result, Effect.forkChild);
-          while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
-          yield* TestClock.adjust(budgetMs ?? 600_000);
-          expect(yield* Fiber.join(pending)).toMatchObject({
-            _tag: "Failure",
-            failure: { _tag: "WorktreeInvalid", detail: expect.stringContaining("timed out") },
-          });
-          expect(yield* f.fs.readFileString(join(f.root, "stopped"))).toBe("stopped");
-          expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
-          expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
-          expect(yield* f.readLog).toEqual([]);
-          expect(yield* f.start({ worktree: f.repo, newWorktree: true })).toMatchObject({
-            _tag: "Started",
-          });
-          yield* f.wait();
-        }).pipe(Effect.provide(platform)),
-    );
-  });
+  it.effect.each([undefined, 1000])(
+    "setup deadline %s joins its process group, rolls back and releases the reservation",
+    (budgetMs) =>
+      Effect.gen(function* () {
+        const f = yield* fixture(scenario(turnRule([complete()])));
+        yield* f.launch();
+        const pending = yield* f
+          .start({
+            worktree: f.repo,
+            newWorktree: true,
+            ...(budgetMs === undefined ? {} : { budgetMs }),
+            setup: `trap 'exit 0' TERM; /bin/sh -c 'trap "printf stopped > ${f.root}/stopped; exit 0" TERM; printf ready > ${f.root}/ready; while :; do :; done' & wait`,
+          })
+          .pipe(Effect.result, Effect.forkChild);
+        while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
+        yield* TestClock.adjust(budgetMs ?? 600_000);
+        expect(yield* Fiber.join(pending)).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "WorktreeInvalid", detail: expect.stringContaining("timed out") },
+        });
+        expect(yield* f.fs.readFileString(join(f.root, "stopped"))).toBe("stopped");
+        expect(yield* f.fs.exists(join(f.repo, ".claude/worktrees/unit"))).toBe(false);
+        expect((yield* f.git(f.repo, ["branch", "--list", "foreman/unit"])).stdout).toBe("");
+        expect(yield* f.readLog).toEqual([]);
+        expect(yield* f.start({ worktree: f.repo, newWorktree: true })).toMatchObject({
+          _tag: "Started",
+        });
+        yield* f.wait();
+      }).pipe(Effect.provide(platform)),
+  );
 
   it.live("release B1: refuses a skipped name and preserves all of its history", () =>
     Effect.gen(function* () {
@@ -4100,7 +4044,7 @@ import(${JSON.stringify(pathToFileURL(fake).href)});
 `,
           { mode: 0o755 },
         );
-        f.env.CODEX_BIN = fixtureExecutable(f.root, wrapper);
+        f.env.CODEX_BIN = wrapper;
         yield* f.launch();
         const pending = yield* f.start().pipe(Effect.result, Effect.forkChild);
         yield* f.awaitLog(Codex.Method.turnStart);
@@ -4149,7 +4093,7 @@ child.on("exit", code => process.exit(code ?? 1));
 `,
           { mode: 0o755 },
         );
-        f.env.CODEX_BIN = fixtureExecutable(f.root, wrapper);
+        f.env.CODEX_BIN = wrapper;
         yield* f.launch();
         expect((yield* f.start().pipe(Effect.result))._tag).toBe("Failure");
         expect((yield* f.status()).state).toBe("unknown");
@@ -4260,49 +4204,46 @@ child.on("exit", code => process.exit(code ?? 1));
       expect(yield* f.fs.exists(worktree)).toBe(true);
     }).pipe(Effect.provide(platform)),
   );
-  // Blocks a POSIX shell setup on a FIFO.
-  it.live.skipIf(process.platform === "win32")(
-    "review: setup reserves its new path against a differently named start",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
-        yield* f.launch();
-        yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
-        const first = yield* f
-          .start({
-            worktree: f.repo,
-            newWorktree: true,
-            setup: `printf ready > '${f.root}/ready'; cat '${f.root}/release'`,
-          })
-          .pipe(Effect.result, Effect.forkChild);
-        yield* Effect.raceFirst(
-          Effect.gen(function* () {
-            while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
-          }),
-          Fiber.join(first).pipe(
-            Effect.flatMap((result) =>
-              Effect.sync(() =>
-                assert.fail(`Setup ended before readiness: ${JSON.stringify(result)}`),
-              ),
+  it.live("review: setup reserves its new path against a differently named start", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
+      yield* f.launch();
+      yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
+      const first = yield* f
+        .start({
+          worktree: f.repo,
+          newWorktree: true,
+          setup: `printf ready > '${f.root}/ready'; cat '${f.root}/release'`,
+        })
+        .pipe(Effect.result, Effect.forkChild);
+      yield* Effect.raceFirst(
+        Effect.gen(function* () {
+          while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
+        }),
+        Fiber.join(first).pipe(
+          Effect.flatMap((result) =>
+            Effect.sync(() =>
+              assert.fail(`Setup ended before readiness: ${JSON.stringify(result)}`),
             ),
           ),
-        );
-        const worktree = join(f.repo, ".claude/worktrees/unit");
-        expect(yield* f.request({ _tag: "Shutdown" }).pipe(Effect.flip)).toMatchObject({
-          _tag: "RunConflict",
-          detail: expect.stringContaining("unit"),
-        });
-        const second = yield* f
-          .start({ name: Schema.decodeUnknownSync(D.RunName)("other"), worktree })
-          .pipe(Effect.result);
-        if (second._tag === "Success")
-          yield* f.fs.writeFileString(join(worktree, "result.txt"), "other run's work");
-        yield* f.fs.writeFileString(join(f.root, "release"), "go\n");
-        const initial = yield* Fiber.join(first);
-        expect(second).toMatchObject({ _tag: "Failure", failure: { _tag: "RunConflict" } });
-        expect(initial._tag).toBe("Success");
-        expect(yield* f.fs.exists(worktree)).toBe(true);
-      }).pipe(Effect.provide(platform)),
+        ),
+      );
+      const worktree = join(f.repo, ".claude/worktrees/unit");
+      expect(yield* f.request({ _tag: "Shutdown" }).pipe(Effect.flip)).toMatchObject({
+        _tag: "RunConflict",
+        detail: expect.stringContaining("unit"),
+      });
+      const second = yield* f
+        .start({ name: Schema.decodeUnknownSync(D.RunName)("other"), worktree })
+        .pipe(Effect.result);
+      if (second._tag === "Success")
+        yield* f.fs.writeFileString(join(worktree, "result.txt"), "other run's work");
+      yield* f.fs.writeFileString(join(f.root, "release"), "go\n");
+      const initial = yield* Fiber.join(first);
+      expect(second).toMatchObject({ _tag: "Failure", failure: { _tag: "RunConflict" } });
+      expect(initial._tag).toBe("Success");
+      expect(yield* f.fs.exists(worktree)).toBe(true);
+    }).pipe(Effect.provide(platform)),
   );
   it.live("review: detached managed worktrees refuse archive with the keep command", () =>
     Effect.gen(function* () {
@@ -4386,55 +4327,52 @@ child.on("exit", code => process.exit(code ?? 1));
       );
     }).pipe(Effect.provide(platform)),
   );
-  // Intercepts git worktree remove with a POSIX shell shim.
-  it.live.skipIf(process.platform === "win32")(
-    "review: an advancing branch survives archive's checked-tip deletion",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
-        yield* f.launch();
-        yield* f.start({ worktree: f.repo, newWorktree: true });
-        yield* f.wait();
-        const advanced = (yield* f.git(f.repo, [
-          "-c",
-          "user.name=Test",
-          "-c",
-          "user.email=test@example.invalid",
-          "commit-tree",
-          "HEAD^{tree}",
-          "-p",
-          "HEAD",
-          "-m",
-          "concurrent work",
-        ])).stdout.trim();
-        const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
-        yield* f.fs.writeFileString(
-          join(f.root, "git"),
-          `#!/bin/sh\nif [ "$1" = worktree ] && [ "$2" = remove ]; then '${realGit}' -C '${f.repo}' update-ref refs/heads/foreman/unit '${advanced}'; fi\nexec '${realGit}' "$@"\n`,
-          { mode: 0o755 },
-        );
-        const previous = process.env.PATH;
-        yield* Effect.acquireUseRelease(
-          Effect.sync(() => {
-            process.env.PATH = `${f.root}:${previous ?? ""}`;
+  it.live("review: an advancing branch survives archive's checked-tip deletion", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario(turnRule([complete()])));
+      yield* f.launch();
+      yield* f.start({ worktree: f.repo, newWorktree: true });
+      yield* f.wait();
+      const advanced = (yield* f.git(f.repo, [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit-tree",
+        "HEAD^{tree}",
+        "-p",
+        "HEAD",
+        "-m",
+        "concurrent work",
+      ])).stdout.trim();
+      const realGit = (yield* commandResult(ChildProcess.make("which", ["git"]))).stdout.trim();
+      yield* f.fs.writeFileString(
+        join(f.root, "git"),
+        `#!/bin/sh\nif [ "$1" = worktree ] && [ "$2" = remove ]; then '${realGit}' -C '${f.repo}' update-ref refs/heads/foreman/unit '${advanced}'; fi\nexec '${realGit}' "$@"\n`,
+        { mode: 0o755 },
+      );
+      const previous = process.env.PATH;
+      yield* Effect.acquireUseRelease(
+        Effect.sync(() => {
+          process.env.PATH = `${f.root}:${previous ?? ""}`;
+        }),
+        () =>
+          Effect.gen(function* () {
+            expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
+              _tag: "RunConflict",
+              detail: expect.stringContaining("foreman/unit"),
+            });
+            expect((yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout.trim()).toBe(
+              advanced,
+            );
           }),
-          () =>
-            Effect.gen(function* () {
-              expect(yield* f.request({ _tag: "Archive", name }).pipe(Effect.flip)).toMatchObject({
-                _tag: "RunConflict",
-                detail: expect.stringContaining("foreman/unit"),
-              });
-              expect((yield* f.git(f.repo, ["rev-parse", "foreman/unit"])).stdout.trim()).toBe(
-                advanced,
-              );
-            }),
-          () =>
-            Effect.sync(() => {
-              if (previous === undefined) delete process.env.PATH;
-              else process.env.PATH = previous;
-            }),
-        );
-      }).pipe(Effect.provide(platform)),
+        () =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env.PATH;
+            else process.env.PATH = previous;
+          }),
+      );
+    }).pipe(Effect.provide(platform)),
   );
   it.live.each([false, true])(
     "review: peer completion during a mutation remains visible, CLI wait from another repo=%s",
@@ -4564,36 +4502,31 @@ child.on("exit", code => process.exit(code ?? 1));
       expect((yield* f.status()).warnings).toContainEqual(expect.stringContaining("retained"));
     }).pipe(Effect.provide(platform)),
   );
-  // Blocks a POSIX shell setup on a FIFO.
-  it.live.skipIf(process.platform === "win32")(
-    "a managed setup holds its own run lock without blocking another start",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
-        yield* f.launch();
-        yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
-        const first = yield* f
-          .start({
-            worktree: f.repo,
-            newWorktree: true,
-            setup: `printf ready > '${f.root}/ready'; cat '${f.root}/release'`,
-          })
-          .pipe(Effect.forkChild);
-        while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
-        yield* f
-          .start({
-            name: Schema.decodeUnknownSync(D.RunName)("other"),
-            worktree: f.repo,
-            newWorktree: true,
-          })
-          .pipe(
-            Effect.timeout("2 seconds"),
-            Effect.ensuring(
-              f.fs.writeFileString(join(f.root, "release"), "go\n").pipe(Effect.orDie),
-            ),
-          );
-        expect(yield* Fiber.join(first)).toMatchObject({ _tag: "Started" });
-      }).pipe(Effect.provide(platform)),
+  it.live("a managed setup holds its own run lock without blocking another start", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario({ ...turnRule(), repeat: true }));
+      yield* f.launch();
+      yield* commandResult(ChildProcess.make("mkfifo", [join(f.root, "release")]));
+      const first = yield* f
+        .start({
+          worktree: f.repo,
+          newWorktree: true,
+          setup: `printf ready > '${f.root}/ready'; cat '${f.root}/release'`,
+        })
+        .pipe(Effect.forkChild);
+      while (!(yield* f.fs.exists(join(f.root, "ready")))) yield* Effect.yieldNow;
+      yield* f
+        .start({
+          name: Schema.decodeUnknownSync(D.RunName)("other"),
+          worktree: f.repo,
+          newWorktree: true,
+        })
+        .pipe(
+          Effect.timeout("2 seconds"),
+          Effect.ensuring(f.fs.writeFileString(join(f.root, "release"), "go\n").pipe(Effect.orDie)),
+        );
+      expect(yield* Fiber.join(first)).toMatchObject({ _tag: "Started" });
+    }).pipe(Effect.provide(platform)),
   );
   it.live("managed creation preserves an existing path", () =>
     Effect.gen(function* () {
@@ -4959,52 +4892,49 @@ child.on("exit", code => process.exit(code ?? 1));
     }).pipe(Effect.provide(platform), Effect.provide(Logger.layer([logger])));
   });
 
-  // Creates a dangling POSIX symlink.
-  it.live.skipIf(process.platform === "win32")(
-    "resilience: dangling repo hooks still require a project hook event",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(
-            turnRule([
-              notify(Codex.Method.itemStarted, {
-                threadId: "{{thread}}",
-                turnId: "{{turn}}",
-                item: {
-                  type: "commandExecution",
-                  id: "cmd",
-                  command: "true",
-                  status: "inProgress",
-                  aggregatedOutput: null,
-                  exitCode: null,
-                },
-              }),
-            ]),
-            {
-              method: Codex.Method.turnInterrupt,
-              respond: { result: {} },
-              steps: [complete("interrupted")],
-            },
-          ),
-        );
-        yield* f.hooks;
-        yield* f.fs.remove(join(f.repo, ".codex/hooks.json"));
-        yield* f.fs.symlink(join(f.root, "missing-hooks"), join(f.repo, ".codex/hooks.json"));
-        yield* f.launch();
-        yield* f.start();
-        expect((yield* f.wait()).runs).toMatchObject([
-          {
-            kind: "failed",
-            digest: {
-              failure: {
-                message: expect.stringContaining(
-                  `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
-                ),
+  it.live("resilience: dangling repo hooks still require a project hook event", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(
+        scenario(
+          turnRule([
+            notify(Codex.Method.itemStarted, {
+              threadId: "{{thread}}",
+              turnId: "{{turn}}",
+              item: {
+                type: "commandExecution",
+                id: "cmd",
+                command: "true",
+                status: "inProgress",
+                aggregatedOutput: null,
+                exitCode: null,
               },
+            }),
+          ]),
+          {
+            method: Codex.Method.turnInterrupt,
+            respond: { result: {} },
+            steps: [complete("interrupted")],
+          },
+        ),
+      );
+      yield* f.hooks;
+      yield* f.fs.remove(join(f.repo, ".codex/hooks.json"));
+      yield* f.fs.symlink(join(f.root, "missing-hooks"), join(f.repo, ".codex/hooks.json"));
+      yield* f.launch();
+      yield* f.start();
+      expect((yield* f.wait()).runs).toMatchObject([
+        {
+          kind: "failed",
+          digest: {
+            failure: {
+              message: expect.stringContaining(
+                `repo hooks did not run in ${f.worktree}. Inspect ${join(f.repo, ".codex", "hooks.json")}.`,
+              ),
             },
           },
-        ]);
-      }).pipe(Effect.provide(platform)),
+        },
+      ]);
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live.each(["notification", "request", "recovery"])(
@@ -5392,91 +5322,88 @@ child.on("exit", code => process.exit(code ?? 1));
     }).pipe(Effect.provide(platform)),
   );
 
-  // Substitutes a POSIX FIFO for the baseline file to block its reader.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["notification", "question"])(
-      "resilience: a slow digest does not delay another run's %s",
-      (kind) =>
-        Effect.gen(function* () {
-          const primaryQuestion = {
-            ...question("primary"),
-            params: {
-              threadId: "primary",
-              turnId: "primary-turn",
-              callId: "primary",
-              namespace: null,
-              tool: "ask_orchestrator",
-              arguments: { question: "Primary?" },
+  it.live.each(["notification", "question"])(
+    "resilience: a slow digest does not delay another run's %s",
+    (kind) =>
+      Effect.gen(function* () {
+        const primaryQuestion = {
+          ...question("primary"),
+          params: {
+            threadId: "primary",
+            turnId: "primary-turn",
+            callId: "primary",
+            namespace: null,
+            tool: "ask_orchestrator",
+            arguments: { question: "Primary?" },
+          },
+        };
+        const f = yield* fixture({
+          rules: [
+            {
+              method: Codex.Method.threadStart,
+              respond: { result: { ...opened, thread: { id: "primary" } } },
             },
-          };
-          const f = yield* fixture({
-            rules: [
-              {
-                method: Codex.Method.threadStart,
-                respond: { result: { ...opened, thread: { id: "primary" } } },
-              },
-              {
-                method: Codex.Method.threadStart,
-                respond: { result: { ...opened, thread: { id: "other" } } },
-              },
-              {
-                ...turnRule(),
-                respond: {
-                  result: {
-                    turn: { id: "primary-turn", status: "inProgress", error: null, items: [] },
-                  },
+            {
+              method: Codex.Method.threadStart,
+              respond: { result: { ...opened, thread: { id: "other" } } },
+            },
+            {
+              ...turnRule(),
+              respond: {
+                result: {
+                  turn: { id: "primary-turn", status: "inProgress", error: null, items: [] },
                 },
               },
-              turnRule(),
-              {
-                method: Codex.Method.turnSteer,
-                respond: { result: { turnId: "{{turn}}" } },
-                steps:
-                  kind === "notification"
-                    ? [notify("held", { threadId: "primary" }), complete()]
-                    : [primaryQuestion, question("other")],
-              },
-            ],
-          });
-          const otherName = Schema.decodeUnknownSync(D.RunName)("other");
-          const other = join(f.repo, "work/other");
-          yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-          yield* f.launch();
-          yield* f.start();
-          yield* f.start({ name: otherName, worktree: other });
-          const file = join(f.runDir, "baseline.txt");
-          const original = yield* f.fs.readFileString(file);
-          yield* f.fs.remove(file);
-          expect((yield* commandResult(ChildProcess.make("mkfifo", [file]))).code).toBe(0);
-          const held = yield* Deferred.make<void>();
-          const release = yield* Deferred.make<void>();
-          const writer = yield* Effect.scoped(
-            Effect.gen(function* () {
-              const handle = yield* Effect.acquireRelease(
-                Effect.promise(() => openFile(file, "w")),
-                (handle) => Effect.promise(() => handle.close()),
-              );
-              yield* Deferred.succeed(held, undefined);
-              yield* Deferred.await(release);
-              yield* Effect.promise(() => handle.writeFile(original));
-            }),
-          ).pipe(Effect.forkScoped);
-          const slow = yield* f.status().pipe(Effect.forkChild);
-          yield* Deferred.await(held);
-          yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
-          yield* f.request({ _tag: "Steer", name: otherName, message: "signal both" });
-          const waited = yield* f.wait({ names: [otherName], timeoutMs: 1000 });
-          yield* Deferred.succeed(release, undefined);
-          yield* Fiber.join(writer);
-          yield* f.fs.remove(file);
-          yield* f.fs.writeFileString(file, original);
-          yield* Fiber.join(slow);
-          expect(waited.runs).toMatchObject([
-            { kind: kind === "notification" ? "done" : "question" },
-          ]);
-        }).pipe(Effect.provide(platform)),
-    );
-  });
+            },
+            turnRule(),
+            {
+              method: Codex.Method.turnSteer,
+              respond: { result: { turnId: "{{turn}}" } },
+              steps:
+                kind === "notification"
+                  ? [notify("held", { threadId: "primary" }), complete()]
+                  : [primaryQuestion, question("other")],
+            },
+          ],
+        });
+        const otherName = Schema.decodeUnknownSync(D.RunName)("other");
+        const other = join(f.repo, "work/other");
+        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
+        yield* f.launch();
+        yield* f.start();
+        yield* f.start({ name: otherName, worktree: other });
+        const file = join(f.runDir, "baseline.txt");
+        const original = yield* f.fs.readFileString(file);
+        yield* f.fs.remove(file);
+        expect((yield* commandResult(ChildProcess.make("mkfifo", [file]))).code).toBe(0);
+        const held = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const writer = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const handle = yield* Effect.acquireRelease(
+              Effect.promise(() => openFile(file, "w")),
+              (handle) => Effect.promise(() => handle.close()),
+            );
+            yield* Deferred.succeed(held, undefined);
+            yield* Deferred.await(release);
+            yield* Effect.promise(() => handle.writeFile(original));
+          }),
+        ).pipe(Effect.forkScoped);
+        const slow = yield* f.status().pipe(Effect.forkChild);
+        yield* Deferred.await(held);
+        yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+        yield* f.request({ _tag: "Steer", name: otherName, message: "signal both" });
+        const waited = yield* f.wait({ names: [otherName], timeoutMs: 1000 });
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(writer);
+        yield* f.fs.remove(file);
+        yield* f.fs.writeFileString(file, original);
+        yield* Fiber.join(slow);
+        expect(waited.runs).toMatchObject([
+          { kind: kind === "notification" ? "done" : "question" },
+        ]);
+      }).pipe(Effect.provide(platform)),
+  );
 
   it.live(
     "resilience: removing one active worktree leaves the daemon and the other run alive",
@@ -5882,141 +5809,136 @@ child.on("exit", code => process.exit(code ?? 1));
       expect(stopped).toMatchObject({ digests: [{ elapsedMs: 65_000 }] });
     }).pipe(Effect.provide(platform)),
   );
-  // Substitutes a POSIX FIFO for the baseline file to block its reader.
-  describe.skipIf(process.platform === "win32")("POSIX", () => {
-    it.live.each(["notification", "request"])(
-      "review: archive invalidates a queued Codex %s and public reads without stopping other runs",
-      (kind) =>
-        Effect.gen(function* () {
-          const otherName = Schema.decodeUnknownSync(D.RunName)("other");
-          const late: Step =
-            kind === "notification"
-              ? notify("late", { threadId: "unit-thread" })
-              : {
-                  ...question("late"),
-                  params: {
-                    threadId: "unit-thread",
-                    turnId: "old-turn",
-                    callId: "late",
-                    namespace: null,
-                    tool: "ask_orchestrator",
-                    arguments: { question: "Too late?" },
-                  },
-                };
-          const barrier: Step[] =
-            kind === "notification"
-              ? [
-                  { request: "barrier", label: "barrier", params: {} },
-                  { awaitResponse: "barrier" },
-                  { stderr: "barrier" },
-                ]
-              : [notify("barrier", { threadId: "other-thread" })];
-          const f = yield* fixture({
-            rules: [
-              {
-                method: Codex.Method.threadStart,
-                respond: { result: { ...opened, thread: { id: "unit-thread" } } },
-              },
-              {
-                method: Codex.Method.threadStart,
-                respond: { result: { ...opened, thread: { id: "other-thread" } } },
-              },
-              turnRule([complete()]),
-              turnRule(),
-              {
-                method: Codex.Method.turnSteer,
-                respond: { result: { turnId: "{{turn}}" } },
-                steps: [
-                  late,
-                  ...barrier,
-                  ...(kind === "request" ? [{ awaitResponse: "late" }] : []),
-                  notify("after-late", { threadId: "other-thread" }),
-                ],
-              },
-            ],
-          });
-          const other = join(f.repo, "work/other");
-          yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-          const { supervisor, fiber } = yield* f.launch();
-          yield* f.start();
-          yield* f.untilState("idle");
-          yield* f.start({ name: otherName, worktree: other });
-          const file = join(f.runDir, "run.json");
-          const original = yield* f.fs.readFileString(file);
-          yield* f.fs.remove(file);
-          expect((yield* commandResult(ChildProcess.make("mkfifo", [file]))).code).toBe(0);
-          const held = yield* Deferred.make<void>();
-          const release = yield* Deferred.make<void>();
-          const writer = yield* Effect.scoped(
-            Effect.gen(function* () {
-              const handle = yield* Effect.acquireRelease(
-                Effect.promise(() => openFile(file, "w")),
-                (handle) => Effect.promise(() => handle.close()),
-              );
-              yield* Deferred.succeed(held, undefined);
-              yield* Deferred.await(release);
-              yield* Effect.promise(() => handle.writeFile(original));
-            }),
-          ).pipe(Effect.forkScoped);
-          yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
-          const archiving = yield* f.request({ _tag: "Archive", name }).pipe(Effect.forkChild);
-          yield* Deferred.await(held);
-          const reads: D.DaemonRequestBody[] = [
-            { _tag: "Status", name, cwd: f.repo },
-            { _tag: "Result", name },
-            { _tag: "Events", name },
-            { _tag: "Wait", names: [name], all: false, cwd: f.repo, timeoutMs: 100 },
-          ];
-          const queued = yield* Effect.forEach(reads, (body) =>
-            supervisor
-              .handler(body)
-              .pipe(Effect.flip, Effect.forkChild({ startImmediately: true })),
-          );
-          const groupStatus = yield* supervisor
-            .handler({ _tag: "Status", cwd: f.repo })
-            .pipe(Effect.forkChild({ startImmediately: true }));
-          const groupWait = yield* supervisor
-            .handler({ _tag: "Wait", names: [], all: true, cwd: f.repo, timeoutMs: 100 })
-            .pipe(Effect.forkChild({ startImmediately: true }));
-          yield* f.request({ _tag: "Steer", name: otherName, message: "send late callback" });
-          const marker =
-            kind === "notification"
-              ? join(f.dataDir, "logs/app-server.log")
-              : join(f.dataDir, "runs/other/codex.jsonl");
-          while (!(yield* f.fs.exists(marker))) yield* Effect.yieldNow;
-          while (!(yield* f.fs.readFileString(marker)).includes("barrier")) yield* Effect.yieldNow;
-          yield* Deferred.succeed(release, undefined);
-          yield* Fiber.join(writer);
-          expect(yield* Fiber.join(archiving)).toMatchObject({ _tag: "Archived" });
-          yield* Effect.raceFirst(
-            Fiber.join(fiber),
-            Effect.gen(function* () {
-              while (
-                !(yield* f.fs.readFileString(join(f.dataDir, "runs/other/codex.jsonl"))).includes(
-                  "after-late",
-                )
+  it.live.each(["notification", "request"])(
+    "review: archive invalidates a queued Codex %s and public reads without stopping other runs",
+    (kind) =>
+      Effect.gen(function* () {
+        const otherName = Schema.decodeUnknownSync(D.RunName)("other");
+        const late: Step =
+          kind === "notification"
+            ? notify("late", { threadId: "unit-thread" })
+            : {
+                ...question("late"),
+                params: {
+                  threadId: "unit-thread",
+                  turnId: "old-turn",
+                  callId: "late",
+                  namespace: null,
+                  tool: "ask_orchestrator",
+                  arguments: { question: "Too late?" },
+                },
+              };
+        const barrier: Step[] =
+          kind === "notification"
+            ? [
+                { request: "barrier", label: "barrier", params: {} },
+                { awaitResponse: "barrier" },
+                { stderr: "barrier" },
+              ]
+            : [notify("barrier", { threadId: "other-thread" })];
+        const f = yield* fixture({
+          rules: [
+            {
+              method: Codex.Method.threadStart,
+              respond: { result: { ...opened, thread: { id: "unit-thread" } } },
+            },
+            {
+              method: Codex.Method.threadStart,
+              respond: { result: { ...opened, thread: { id: "other-thread" } } },
+            },
+            turnRule([complete()]),
+            turnRule(),
+            {
+              method: Codex.Method.turnSteer,
+              respond: { result: { turnId: "{{turn}}" } },
+              steps: [
+                late,
+                ...barrier,
+                ...(kind === "request" ? [{ awaitResponse: "late" }] : []),
+                notify("after-late", { threadId: "other-thread" }),
+              ],
+            },
+          ],
+        });
+        const other = join(f.repo, "work/other");
+        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
+        const { supervisor, fiber } = yield* f.launch();
+        yield* f.start();
+        yield* f.untilState("idle");
+        yield* f.start({ name: otherName, worktree: other });
+        const file = join(f.runDir, "run.json");
+        const original = yield* f.fs.readFileString(file);
+        yield* f.fs.remove(file);
+        expect((yield* commandResult(ChildProcess.make("mkfifo", [file]))).code).toBe(0);
+        const held = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const writer = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const handle = yield* Effect.acquireRelease(
+              Effect.promise(() => openFile(file, "w")),
+              (handle) => Effect.promise(() => handle.close()),
+            );
+            yield* Deferred.succeed(held, undefined);
+            yield* Deferred.await(release);
+            yield* Effect.promise(() => handle.writeFile(original));
+          }),
+        ).pipe(Effect.forkScoped);
+        yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
+        const archiving = yield* f.request({ _tag: "Archive", name }).pipe(Effect.forkChild);
+        yield* Deferred.await(held);
+        const reads: D.DaemonRequestBody[] = [
+          { _tag: "Status", name, cwd: f.repo },
+          { _tag: "Result", name },
+          { _tag: "Events", name },
+          { _tag: "Wait", names: [name], all: false, cwd: f.repo, timeoutMs: 100 },
+        ];
+        const queued = yield* Effect.forEach(reads, (body) =>
+          supervisor.handler(body).pipe(Effect.flip, Effect.forkChild({ startImmediately: true })),
+        );
+        const groupStatus = yield* supervisor
+          .handler({ _tag: "Status", cwd: f.repo })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const groupWait = yield* supervisor
+          .handler({ _tag: "Wait", names: [], all: true, cwd: f.repo, timeoutMs: 100 })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* f.request({ _tag: "Steer", name: otherName, message: "send late callback" });
+        const marker =
+          kind === "notification"
+            ? join(f.dataDir, "logs/app-server.log")
+            : join(f.dataDir, "runs/other/codex.jsonl");
+        while (!(yield* f.fs.exists(marker))) yield* Effect.yieldNow;
+        while (!(yield* f.fs.readFileString(marker)).includes("barrier")) yield* Effect.yieldNow;
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(writer);
+        expect(yield* Fiber.join(archiving)).toMatchObject({ _tag: "Archived" });
+        yield* Effect.raceFirst(
+          Fiber.join(fiber),
+          Effect.gen(function* () {
+            while (
+              !(yield* f.fs.readFileString(join(f.dataDir, "runs/other/codex.jsonl"))).includes(
+                "after-late",
               )
-                yield* Effect.yieldNow;
-            }),
-          );
-          for (const read of queued)
-            expect(yield* Fiber.join(read)).toMatchObject({ _tag: "RunNotFound" });
-          expect(yield* Fiber.join(groupStatus)).toMatchObject({
-            digests: [{ name: otherName, state: "running" }],
-          });
-          expect(yield* Fiber.join(groupWait)).toMatchObject({
-            _tag: "Waited",
-            outcome: "timeout",
-            runs: [],
-          });
-          expect((yield* f.status(otherName)).state).toBe("running");
-          expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
-          expect(yield* f.request({ _tag: "Status", cwd: f.repo })).toMatchObject({
-            digests: [{ name: otherName, state: "running" }],
-          });
-        }).pipe(Effect.provide(platform)),
-    );
-  });
+            )
+              yield* Effect.yieldNow;
+          }),
+        );
+        for (const read of queued)
+          expect(yield* Fiber.join(read)).toMatchObject({ _tag: "RunNotFound" });
+        expect(yield* Fiber.join(groupStatus)).toMatchObject({
+          digests: [{ name: otherName, state: "running" }],
+        });
+        expect(yield* Fiber.join(groupWait)).toMatchObject({
+          _tag: "Waited",
+          outcome: "timeout",
+          runs: [],
+        });
+        expect((yield* f.status(otherName)).state).toBe("running");
+        expect(yield* f.request({ _tag: "Ping" })).toMatchObject({ _tag: "Pong" });
+        expect(yield* f.request({ _tag: "Status", cwd: f.repo })).toMatchObject({
+          digests: [{ name: otherName, state: "running" }],
+        });
+      }).pipe(Effect.provide(platform)),
+  );
 
   it.live("archives only inactive runs, removes group membership and permits name reuse", () =>
     Effect.gen(function* () {
@@ -6143,27 +6065,24 @@ child.on("exit", code => process.exit(code ?? 1));
     }).pipe(Effect.provide(platform)),
   );
 
-  // Uses chmod to deny file reads.
-  it.live.skipIf(process.platform === "win32")(
-    "diagnostics: unreadable run files use the permission exit and name the file",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario(turnRule([complete()])));
-        yield* f.launch();
-        yield* f.start();
-        yield* f.untilState("idle");
-        const file = join(f.runDir, "baseline.txt");
-        yield* f.fs.chmod(file, 0);
-        yield* Effect.addFinalizer(() => f.fs.chmod(file, 0o600).pipe(Effect.orDie));
-        const result = yield* Effect.promise(() =>
-          runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
-        );
-        expect(result.status).toBe(6);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain("unit");
-        expect(result.stderr).toContain(file);
-        expect(result.stderr).toContain("permissions");
-      }).pipe(Effect.provide(platform)),
+  it.live("diagnostics: unreadable run files use the permission exit and name the file", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario(turnRule([complete()])));
+      yield* f.launch();
+      yield* f.start();
+      yield* f.untilState("idle");
+      const file = join(f.runDir, "baseline.txt");
+      yield* f.fs.chmod(file, 0);
+      yield* Effect.addFinalizer(() => f.fs.chmod(file, 0o600).pipe(Effect.orDie));
+      const result = yield* Effect.promise(() =>
+        runCli(["status", "unit", "--json"], { env: { ...f.env, LOG_LEVEL: "none" } }),
+      );
+      expect(result.status).toBe(6);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("unit");
+      expect(result.stderr).toContain(file);
+      expect(result.stderr).toContain("permissions");
+    }).pipe(Effect.provide(platform)),
   );
 
   it.live("explains a Codex request refusal without exposing its message", () =>
@@ -6281,18 +6200,15 @@ child.on("exit", code => process.exit(code ?? 1));
     }).pipe(Effect.provide(platform)),
   );
 
-  // Observes SIGTERM in a Node child and its descendant.
-  it.effect.skipIf(process.platform === "win32")(
-    "review: initialization failure closes the failed app-server scope",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(scenario());
-        const wrapper = join(f.root, "held-initialize"),
-          entered = join(f.root, "init-entered"),
-          closed = join(f.root, "init-closed");
-        yield* f.fs.writeFileString(
-          wrapper,
-          `#!${process.execPath}
+  it.effect("review: initialization failure closes the failed app-server scope", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(scenario());
+      const wrapper = join(f.root, "held-initialize"),
+        entered = join(f.root, "init-entered"),
+        closed = join(f.root, "init-closed");
+      yield* f.fs.writeFileString(
+        wrapper,
+        `#!${process.execPath}
 const fs = require("node:fs");
 if (process.argv.includes("generate-json-schema")) fs.writeFileSync(process.argv.at(-1) + "/schema.json", "{}");
 else {
@@ -6303,72 +6219,69 @@ else {
   fs.writeFileSync(${JSON.stringify(entered)}, "ready");
 }
 `,
-          { mode: 0o755 },
-        );
-        f.env.CODEX_BIN = fixtureExecutable(f.root, wrapper);
-        yield* f.launch();
-        const pending = yield* f.start().pipe(Effect.flip, Effect.forkChild);
-        while (!(yield* f.fs.exists(entered))) yield* Effect.yieldNow;
-        yield* TestClock.adjust("30 seconds");
-        yield* Fiber.join(pending);
-        expect(yield* f.fs.exists(closed)).toBe(true);
-      }).pipe(Effect.provide(platform)),
+        { mode: 0o755 },
+      );
+      f.env.CODEX_BIN = wrapper;
+      yield* f.launch();
+      const pending = yield* f.start().pipe(Effect.flip, Effect.forkChild);
+      while (!(yield* f.fs.exists(entered))) yield* Effect.yieldNow;
+      yield* TestClock.adjust("30 seconds");
+      yield* Fiber.join(pending);
+      expect(yield* f.fs.exists(closed)).toBe(true);
+    }).pipe(Effect.provide(platform)),
   );
 
-  // Substitutes a POSIX FIFO for the baseline file to block its reader.
-  it.live.skipIf(process.platform === "win32")(
-    "review: retiring a server cannot lose a replacement server's run",
-    () =>
-      Effect.gen(function* () {
-        const f = yield* fixture(
-          scenario(turnRule(), turnRule(), turnRule(), {
-            method: Codex.Method.turnSteer,
-            respond: { result: { turnId: "{{turn}}" } },
-            steps: [{ exit: 17 }],
-          }),
-        );
-        const otherName = Schema.decodeUnknownSync(D.RunName)("other"),
-          freshName = Schema.decodeUnknownSync(D.RunName)("fresh");
-        const other = join(f.repo, "work/other"),
-          fresh = join(f.repo, "work/fresh");
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
-        yield* f.git(f.repo, ["worktree", "add", "-qb", "fresh", fresh]);
-        yield* f.launch();
-        yield* f.start();
-        yield* f.start({ name: otherName, worktree: other });
-        const baseline = join(f.runDir, "baseline.txt"),
-          original = yield* f.fs.readFileString(baseline);
-        yield* f.fs.remove(baseline);
-        expect((yield* commandResult(ChildProcess.make("mkfifo", [baseline]))).code).toBe(0);
-        const held = yield* Deferred.make<void>(),
-          release = yield* Deferred.make<void>();
-        const writer = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const handle = yield* Effect.acquireRelease(
-              Effect.promise(() => openFile(baseline, "w")),
-              (handle) => Effect.promise(() => handle.close()),
-            );
-            yield* Deferred.succeed(held, undefined);
-            yield* Deferred.await(release);
-            yield* Effect.promise(() => handle.writeFile(original));
-          }),
-        ).pipe(Effect.forkChild);
-        const status = yield* f.status().pipe(Effect.forkChild);
-        yield* Deferred.await(held);
-        yield* f.request({ _tag: "Steer", name: otherName, message: "crash" });
-        let openedFresh = false;
-        for (let attempt = 0; attempt < 5 && !openedFresh; attempt++) {
-          const start = yield* f.start({ name: freshName, worktree: fresh }).pipe(Effect.result);
-          openedFresh = start._tag === "Success";
-        }
-        expect(openedFresh).toBe(true);
-        yield* Deferred.succeed(release, undefined);
-        yield* Fiber.join(writer);
-        yield* Fiber.join(status);
-        while ((yield* f.status(otherName)).state !== "lost") yield* Effect.yieldNow;
-        expect((yield* f.wait({ names: [freshName], timeoutMs: 50 })).outcome).toBe("timeout");
-        expect((yield* f.status(freshName)).state).toBe("running");
-      }).pipe(Effect.provide(platform)),
+  it.live("review: retiring a server cannot lose a replacement server's run", () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(
+        scenario(turnRule(), turnRule(), turnRule(), {
+          method: Codex.Method.turnSteer,
+          respond: { result: { turnId: "{{turn}}" } },
+          steps: [{ exit: 17 }],
+        }),
+      );
+      const otherName = Schema.decodeUnknownSync(D.RunName)("other"),
+        freshName = Schema.decodeUnknownSync(D.RunName)("fresh");
+      const other = join(f.repo, "work/other"),
+        fresh = join(f.repo, "work/fresh");
+      yield* f.git(f.repo, ["worktree", "add", "-qb", "other", other]);
+      yield* f.git(f.repo, ["worktree", "add", "-qb", "fresh", fresh]);
+      yield* f.launch();
+      yield* f.start();
+      yield* f.start({ name: otherName, worktree: other });
+      const baseline = join(f.runDir, "baseline.txt"),
+        original = yield* f.fs.readFileString(baseline);
+      yield* f.fs.remove(baseline);
+      expect((yield* commandResult(ChildProcess.make("mkfifo", [baseline]))).code).toBe(0);
+      const held = yield* Deferred.make<void>(),
+        release = yield* Deferred.make<void>();
+      const writer = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const handle = yield* Effect.acquireRelease(
+            Effect.promise(() => openFile(baseline, "w")),
+            (handle) => Effect.promise(() => handle.close()),
+          );
+          yield* Deferred.succeed(held, undefined);
+          yield* Deferred.await(release);
+          yield* Effect.promise(() => handle.writeFile(original));
+        }),
+      ).pipe(Effect.forkChild);
+      const status = yield* f.status().pipe(Effect.forkChild);
+      yield* Deferred.await(held);
+      yield* f.request({ _tag: "Steer", name: otherName, message: "crash" });
+      let openedFresh = false;
+      for (let attempt = 0; attempt < 5 && !openedFresh; attempt++) {
+        const start = yield* f.start({ name: freshName, worktree: fresh }).pipe(Effect.result);
+        openedFresh = start._tag === "Success";
+      }
+      expect(openedFresh).toBe(true);
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(writer);
+      yield* Fiber.join(status);
+      while ((yield* f.status(otherName)).state !== "lost") yield* Effect.yieldNow;
+      expect((yield* f.wait({ names: [freshName], timeoutMs: 50 })).outcome).toBe("timeout");
+      expect((yield* f.status(freshName)).state).toBe("running");
+    }).pipe(Effect.provide(platform)),
   );
   it.live("review: a duplicate daemon leaves the owner's active record intact", () =>
     Effect.gen(function* () {
@@ -6431,7 +6344,7 @@ else { require("node:child_process").spawn(process.execPath, [${JSON.stringify(f
 `,
         { mode: 0o755 },
       );
-      f.env.CODEX_BIN = fixtureExecutable(f.root, wrapper);
+      f.env.CODEX_BIN = wrapper;
       yield* f.launch();
       const pending = yield* f.start().pipe(Effect.forkChild);
       while (!(yield* f.fs.exists(marker))) yield* Effect.yieldNow;
@@ -6758,7 +6671,7 @@ if (process.argv.includes("generate-json-schema")) {
 `,
           { mode: 0o755 },
         );
-        f.env.CODEX_BIN = fixtureExecutable(f.root, wrapper);
+        f.env.CODEX_BIN = wrapper;
         yield* f.fs.makeDirectory(f.env.CODEX_HOME);
         yield* f.fs.writeFileString(
           `${f.env.CODEX_HOME}/models_cache.json`,
