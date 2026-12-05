@@ -4,9 +4,9 @@ Instructions for coding agents working in this repository. Keep this file under 
 
 ## Overview
 
-foreman 0.6.0 lets Claude Code delegate coding tasks to Codex or agy (Google's Antigravity CLI, serving Gemini models) in git worktrees and supervise them through a local daemon. The model a start names picks the provider. foreman drives `codex app-server` with the Codex CLI's ChatGPT login and `agy acp` (the Agent Client Protocol) with agy's own sign-in, both over JSON-RPC. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `foreman`, built from source.
+foreman 0.6.0 lets Claude Code delegate coding tasks to agy (Gemini) in git worktrees and supervise them through a local daemon. agy is Google's Antigravity CLI and the only provider; foreman drives `agy acp` (the Agent Client Protocol, JSON-RPC over stdio) with agy's own sign-in. The TypeScript CLI uses Effect 4 and compiles to one binary with Bun. The command is `foreman`, built from source.
 
-The daemon owns turns, question deferral and late answers, budgets and repo hook enforcement. Mutation continuations wait on the named run; explicit `wait --all` supervises a repo group. `foreman monitor` is the human's live view and can act after confirmation; agents use `status --all`, `wait` and `events`. Agents learn the installed version through `foreman guide` and command `--help`; `foreman skill install` installs the thin entry point. Read [repo setup](README.md#one-time-repo-setup) before delegating into another repo and [architecture](docs/architecture.md) before changing supervision or storage.
+The daemon owns turns, question deferral and late answers, and budgets. Mutation continuations wait on the named run; explicit `wait --all` supervises a repo group. `foreman monitor` is the human's live view and can act after confirmation; agents use `status --all`, `wait` and `events`. Agents learn the installed version through `foreman guide` and command `--help`; `foreman skill install` installs the thin entry point. Read [repo setup](README.md#one-time-repo-setup) before delegating into another repo and [architecture](docs/architecture.md) before changing supervision or storage.
 
 ## Commands
 
@@ -20,7 +20,7 @@ Run these from the repo root. They are the only supported way to build, test, an
 | `bun run test:unit tests/cli.test.ts` | One test file (any path or name filter works) |
 | `bun run coverage` | The unit suite with V8 coverage into `coverage/` |
 | `bun run e2e` | Build, then run `e2e/` against the compiled binary with Bun's runner |
-| `bun run smoke` | Development only: real Codex suite; build first, then set `FOREMAN_SMOKE=1` (uses your login and plan) |
+| `bun run smoke` | Development only: `smoke/real-agy.test.ts` runs real agy turns, plus harness regressions; build first, then set `FOREMAN_SMOKE=1` (uses your agy sign-in) |
 | `bun run lint` | Biome checks, including the `biome-plugins/` Grit rules |
 | `bun run format` | Biome formatting and safe fixes |
 | `bun run typecheck` | `tsc --noEmit` |
@@ -39,14 +39,13 @@ src/
   cli.ts         the Effect CLI command tree
   commands/      thin command handlers that call core/
   providers/     the provider contract, JSON-RPC transport, model routing and its errors
-    codex/       Codex app-server adapter: connection, event decoding, questions, catalog, hooks
     agy/         agy ACP adapter: connection, events, permission policy, catalog, hooks
   core/          platform-free command programs and doctor
     preflight/   worktree validation and SSH probe
     runs/        persistence, normalization, worktree changes and digests
   daemon/        socket client/server, ownership lock, startup and build replacement
-  supervisor/    provider connections, per-run queues, deferral/answers, budgets, hooks and waits
-  guide/         guide topics, provider-aware contract templates and the skill text
+  supervisor/    the agy connection, per-run queues, deferral/answers, budgets, hook checks and waits
+  guide/         guide topics, contract templates and the skill text
   schemas/       Schema definitions for every boundary shape (args, config, machine output)
   services/      Context.Service classes: Host, Invocation, Output
   config.ts      file + environment config (only place that reads env)
@@ -60,7 +59,7 @@ docs/            current architecture, historical RFC, area guidance, acceptance
 biome-plugins/   Grit lint rules for the platform and schema boundaries
 ```
 
-argv flows `bin.ts` -> `main.ts` -> `cli.ts` -> `commands/*` -> `core/*` -> daemon client. The daemon dispatches to the supervisor, which owns the provider connections and persisted runs. Results go through Output to stdout; diagnostics use stderr and the log file.
+argv flows `bin.ts` -> `main.ts` -> `cli.ts` -> `commands/*` -> `core/*` -> daemon client. The daemon dispatches to the supervisor, which owns the agy connection and persisted runs. Results go through Output to stdout; diagnostics use stderr and the log file.
 
 ## Agent harness
 
@@ -107,7 +106,7 @@ Boundary schemas live in `src/schemas/`, one dependency-free file per domain imp
 Unit tests (`src/*.test.ts`) cover pure contracts. `tests/cli.test.ts` drives the real parser and invocation boundary with temporary files and real Node services through `tests/helpers/cli.ts`. `tests/config-logging.test.ts` implements the matrix in `docs/acceptance/typescript-cli.md`. `e2e/binary.test.ts` runs the compiled binary with a clean environment. Vitest always runs on Node; Bun's runner only runs `./e2e`. `tests/helpers/setup.ts` isolates tests from a local `.env`. No mocks of project services; nothing needs to be running first.
 
 - Behavior-focused tests against real dependencies where practical. Fake only what crosses the network to third parties.
-- Automated tests never run real inference. agy is the third party: tests use the fake ACP agent in `tests/fixtures/fake-acp-agent/`. `bun run smoke` hits real Codex and is a development tool only; never add it to `check`, git hooks or CI.
+- Automated tests never run real inference. agy is the third party: tests use the fake ACP agent in `tests/fixtures/fake-acp-agent/`. `bun run smoke` hits real agy and is a development tool only; never add it to `check`, git hooks or CI.
 - A bug fix starts with a test that reproduces the bug.
 - Weakening or skipping a test to get green is a failure, not a fix.
 
@@ -143,7 +142,7 @@ The MCP server wrapper, Channels push, launchd installation and an archive-delet
 
 ## Pending user actions
 
-Verify that the repository branch ruleset requires `ci-ok`; repository files do not establish the hosted setting. Confirm local repo trust and hook approval with `foreman doctor`; follow [README repo setup](README.md#one-time-repo-setup) for this repo and others.
+Verify that the repository branch ruleset requires `ci-ok`; repository files do not establish the hosted setting. Confirm that agy accepts the repo's hooks with `foreman doctor`; follow [README repo setup](README.md#one-time-repo-setup) for this repo and others.
 
 ## Deeper context
 

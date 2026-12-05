@@ -2,7 +2,7 @@
 
 Every foreman command with its arguments, main flags and defaults, the outcomes wait reports, and what each exit code means.
 
-Every command accepts `--json`, which prints one JSON value on stdout, and `--help`, which prints its arguments, flags, defaults, accepted states, exit codes and examples. `foreman --version` prints the version. The help text from your installed binary is the final word on flags; this page groups them for reading. All commands work the same for Codex and agy runs unless noted.
+Every command accepts `--json`, which prints one JSON value on stdout, and `--help`, which prints its arguments, flags, defaults, accepted states, exit codes and examples. `foreman --version` prints the version. The help text from your installed binary is the final word on flags; this page groups them for reading.
 
 Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit, and are global within `FOREMAN_HOME`. Durations are whole numbers with `ms`, `s`, `m` or `h`, such as `90s` or `45m`.
 
@@ -22,8 +22,8 @@ Run names are 1 to 64 lowercase letters, digits, dots, underscores or hyphens, s
 | [`interrupt`](#interrupt) | Stop the active turn or cancel start preflight |
 | [`result`](#result) | Digest and latest hand-off |
 | [`archive`](#archive) | Archive an inactive run and clean up its worktree |
-| [`doctor`](#doctor) | Check config, providers, hook trust and the daemon |
-| [`models`](#models) | List each provider's models |
+| [`doctor`](#doctor) | Check config, agy, hook trust and the daemon |
+| [`models`](#models) | List agy's models |
 | [`guide`](#guide) | Print the workflow or a contract template |
 | [`skill install`](#skill-install) | Install the Claude Code skill |
 | [`daemon`](#daemon) | Run or stop the daemon |
@@ -45,11 +45,10 @@ foreman start <name> (--new-worktree | --worktree <path>) --contract <file> [fla
 | `--setup <cmd>` | | Shell command (`/bin/sh`) run before the delegate starts; limited to 10m, or the explicit `--budget`; requires `--new-worktree` |
 | `--contract <file>` | | The task contract |
 | `--write` | Read-only | Full host access, commands and network with no approval prompts |
-| `--model <id>` | Codex default | Picks the provider; `codex:<id>` or `agy:<id>` names it. See [providers](providers.md) |
+| `--model <id>` | `gemini-4-neon` | Any model agy lists; an `agy:` prefix is dropped. See [Models and agy](providers.md) |
 | `--effort <level>` | `high` | Reasoning effort; agy accepts the efforts its model lists |
-| `--tier <tier>` | `priority` | Codex service tier; Codex only |
 | `--budget <duration>` | `60m` | Turn budget |
-| `--question-timeout <duration>` | `15m` | Time before an unanswered question is deferred; capped at 100 seconds on agy |
+| `--question-timeout <duration>` | `100s` | Time before an unanswered question is deferred; 100 seconds is also the longest allowed |
 | `--skip-deps-check` | | Skip the prepared worktree's dependency check |
 | `--wait`, `--timeout <duration>` | `60m` | Wait for this run's attention after acceptance |
 
@@ -118,7 +117,7 @@ Sends instructions to a `running` turn and supersedes unanswered questions. Refu
 foreman followup <name> [<message> | --file <path>] [--budget <duration>] [--effort <level>] [--wait] [--timeout <duration>]
 ```
 
-Starts a turn on an inactive run (`idle`, `failed`, `interrupted` or `lost`) on its saved thread and worktree, keeping its provider and contract scope. `--budget` (default 60m) applies to this turn; `--effort` persists for later turns. Refuses active runs and queued answers.
+Starts a turn on an inactive run (`idle`, `failed`, `interrupted` or `lost`) on its saved session and worktree, keeping its model and contract scope. `--budget` (default 60m) applies to this turn; `--effort` persists for later turns. Refuses active runs and queued answers.
 
 ### interrupt
 
@@ -154,7 +153,7 @@ Archives an inactive run, preserving its records under `runs/.archive/` and free
 foreman doctor
 ```
 
-Checks config, the foreman executable, Codex login and protocol, agy install, sign-in, protocol, hook trust and model count, repo hook trust, home permissions, orphaned worktrees and the daemon build. Never starts a turn or a daemon, and never approves hooks. Exits 0 with the report even when probes fail, so read every line.
+Checks config, the foreman executable, agy install, sign-in, protocol, repo hook trust and model count, home permissions, orphaned worktrees and the daemon build. Never starts a turn or a daemon, and never edits hooks. Exits 0 with the report even when probes fail, so read every line.
 
 ### models
 
@@ -162,7 +161,7 @@ Checks config, the foreman executable, Codex login and protocol, agy install, si
 foreman models
 ```
 
-Lists each provider's models, their efforts and default effort, and the default model. An unavailable provider is listed with the reason.
+Lists agy's models, their efforts and default effort, and the default model. When agy is unavailable, it says why.
 
 ### guide
 
@@ -170,7 +169,7 @@ Lists each provider's models, their efforts and default effort, and the default 
 foreman guide [<topic...>]
 ```
 
-Prints the delegation workflow, or a topic: `contract`, `contract agy`, `contract tests`, `contract tests agy`, `supervise`, `review` or `recover`. Runs without a daemon or provider. An unknown topic exits 2.
+Prints the delegation workflow, or a topic: `contract`, `contract tests`, `supervise`, `review` or `recover`. Runs without a daemon or agy. An unknown topic exits 2.
 
 ### skill install
 
@@ -211,15 +210,15 @@ Finished, failed and interrupted turns include their hand-off when one exists. D
 | --- | --- |
 | 0 | Success, including every wait outcome and doctor with unavailable probes |
 | 1 | Internal error |
-| 2 | Invalid command, arguments or input file, including a model no provider lists |
+| 2 | Invalid command, arguments or input file, including a model agy doesn't list |
 | 3 | Invalid configuration |
 | 4 | Daemon unavailable |
-| 5 | Codex or agy unavailable |
+| 5 | agy unavailable |
 | 6 | Permission denied: input files, run data, repo hooks or daemon sockets |
 | 7 | Run or question not found |
 | 8 | Run conflict, including a refused steer, unsafe archive cleanup, or unreadable or unsupported run data |
 | 9 | Invalid worktree or missing dependencies |
-| 10 | Repo hook trust not confirmed |
+| 10 | agy can't load the repo's hooks |
 | 130 | Interrupted |
 
 On failure stdout is empty and the error is printed once on stderr. With `--json`, the last stderr line is a JSON error envelope; for an unknown model it includes a `candidates` list.

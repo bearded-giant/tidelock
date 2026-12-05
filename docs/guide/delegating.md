@@ -2,19 +2,18 @@
 
 Write a contract, start a run in its own worktree, wait in the background, answer questions, steer a turn, then review and archive the result.
 
-This page follows one run, `doctor-help`, through the loop. Claude Code runs these commands when it uses the foreman skill; the same commands work by hand. Everything here applies to both Codex and agy unless a section says otherwise. `foreman guide` prints the installed version's own walkthrough, and `foreman <command> --help` has every flag.
+This page follows one run, `doctor-help`, through the loop. Claude Code runs these commands when it uses the foreman skill; the same commands work by hand. `foreman guide` prints the installed version's own walkthrough, and `foreman <command> --help` has every flag.
 
 ## Write a contract
 
 A contract is a Markdown file describing the task. Start from a template:
 
 ```sh
-foreman guide contract > /tmp/doctor-help.md          # Codex implementation
-foreman guide contract agy > /tmp/doctor-help.md      # agy implementation
-foreman guide contract tests > /tmp/doctor-help.md    # a test author (add agy for agy)
+foreman guide contract > /tmp/doctor-help.md          # an implementer
+foreman guide contract tests > /tmp/doctor-help.md    # a test author
 ```
 
-Keep the file outside the worktree and fill every placeholder: the goal, files to read first, the interface, acceptance checks, and the review model. The templates ask the delegate for one independent self-review in a fresh process of the same provider (`codex exec` or `agy -p`) and end with a fixed hand-off format: summary, files, decisions, checks, review, things to look closer at, and open questions.
+Keep the file outside the worktree and fill every placeholder: the goal, files to read first, the interface, acceptance checks, and the review model. The templates ask the delegate for one independent self-review in a fresh agy process (`agy -p`) and end with a fixed hand-off format: summary, files, decisions, checks, review, things to look closer at, and open questions.
 
 ### Scope
 
@@ -41,7 +40,7 @@ foreman start doctor-help --new-worktree --setup "bun install" \
   --contract /tmp/doctor-help.md --write --wait
 ```
 
-This uses Codex's default model. Add `--model gemini-4-neon` (with the agy contract) to run it on agy, or name any model from `foreman models`.
+This uses `gemini-4-neon`, or your `defaultModel`. Name any model from `foreman models` with `--model`.
 
 Choose exactly one worktree mode:
 
@@ -54,13 +53,12 @@ Other start flags:
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `--write` | Read-only | Full host access, commands and network, with no approval prompts. Without it, Codex runs in a read-only sandbox with network disabled; agy refuses its edit tools (see [providers](providers.md#where-the-providers-differ)). |
-| `--model` | Codex default | Picks the provider. See [Providers and models](providers.md). |
+| `--write` | Read-only | Full host access, commands and network, with no approval prompts. Without it, agy's edit tools are refused but shell commands still run (see [Models and agy](providers.md#how-agy-runs-behave)). |
+| `--model` | `gemini-4-neon` | Any model `foreman models` lists. See [Models and agy](providers.md). |
 | `--effort` | `high` | agy accepts only the efforts its model lists. |
-| `--tier` | `priority` | Codex only. |
 | `--setup <cmd>` | None | Runs in the new worktree before the delegate starts, through `/bin/sh`; limited to 10 minutes, or to `--budget` when you pass one. Requires `--new-worktree`. |
 | `--budget` | `60m` | Time limit for each working turn. |
-| `--question-timeout` | `15m` | Time before an unanswered question is deferred. Capped at 100 seconds on agy. |
+| `--question-timeout` | `100s` | Time before an unanswered question is deferred; 100 seconds is also the longest allowed. |
 | `--skip-deps-check` | Off | Skips the `node_modules/` or `.pnp.cjs` check for a prepared worktree. |
 | `--wait`, `--timeout` | Off, `60m` | Wait for this run's attention after the start is accepted. |
 
@@ -115,7 +113,7 @@ Send `answer` on the same id when the decision arrives, even after deferral or t
 
 Answering an id that was already answered sends a correction. If another question is pending, answer that one first and include both decisions in its text.
 
-On agy, a held question ends after about 180 seconds, so agy runs defer at 100 seconds. A question agy drops before an answer is recorded as cancelled, and a later answer to it takes the late-answer path.
+agy drops a held question after about 180 seconds, so runs defer at 100 seconds. A question agy drops before an answer is recorded as cancelled, and a later answer to it takes the late-answer path.
 
 ## Steer, follow up or interrupt
 
@@ -127,9 +125,9 @@ On agy, a held question ends after about 180 seconds, so agy runs defer at 100 s
 
 `steer`, `followup` and `answer` take one message argument or `--file`, never both. A steer or follow-up supersedes unanswered questions; their ids still accept late answers.
 
-If a question is pending, `steer` refuses: answer the question and include the change. Codex can refuse a steer for a turn that isn't steerable; wait for the turn, then follow up. On agy a steer joins the running turn as a second prompt.
+If a question is pending, `steer` refuses: answer the question and include the change. A steer joins the running turn as a second prompt. agy refuses one that arrives after it finished the turn (exit 8); wait for the turn, then follow up.
 
-`followup` keeps the run's provider, model, contract scope and sandbox. `--budget` applies to that turn; `--effort` persists for later turns. It needs the saved session and the worktree, and refuses while answers are queued.
+`followup` keeps the run's model, contract scope and read-only or write mode. `--budget` applies to that turn; `--effort` persists for later turns. It needs the saved session and the worktree, and refuses while answers are queued.
 
 `interrupt` is a request, not proof the writer stopped. Read `foreman status` before reusing the worktree. Cancelling during start preflight returns without a cursor, even with `--wait`.
 
@@ -141,7 +139,7 @@ Each working turn has a budget, 60 minutes unless you pass `--budget` to `start`
 2. starts a read-only hand-off turn with its own 10-minute budget, asking the delegate to stop and report,
 3. leaves the run `interrupted` once the hand-off ends.
 
-A later follow-up restores the run's configured sandbox. On agy the hand-off turn refuses edits and allows shell commands, like a read-only agy run, and fails if a command changed files. A hand-off that overruns its own budget is interrupted without another hand-off.
+A later follow-up restores the run's configured mode. The hand-off turn refuses edits and allows shell commands, like a read-only run, and fails if a command changed files. A hand-off that overruns its own budget is interrupted without another hand-off.
 
 ## Review the result
 
@@ -176,6 +174,5 @@ On `failed`, `lost` or `unknown`, read `foreman status`, `foreman result` and `f
 - `failed` and `interrupted` runs keep their edits. If the approach is sound, send a short follow-up.
 - `lost` means supervision ended. Check for leftover processes and the logs before resuming, so two writers don't share the worktree.
 - `unknown` means foreman can't confirm execution stopped and keeps the worktree reserved. Don't start another run there.
-- A `transient:` hint suggests a short follow-up will work; `usage-limit:` needs plan capacity.
 
 After the same failure twice, stop and ask instead of retrying. `foreman guide recover` and [How it works](how-it-works.md#recovery) go further.

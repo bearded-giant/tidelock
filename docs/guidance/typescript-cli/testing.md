@@ -2,7 +2,7 @@
 
 Vitest runs on Node through test:unit; test chains that command. Bun runs only `bun test ./e2e` after the host build. Never pass --bun to Vitest or use unscoped bun test. Optional native adapters declare their own Bun test directories.
 
-Bun merges the root `bunfig.toml` test preload into every `bun test` run beneath the repo, even with `--config`. Run the smoke suite with `--cwd ./smoke` so the root preload cannot replace its real Codex login and environment.
+Bun merges the root `bunfig.toml` test preload into every `bun test` run beneath the repo, even with `--config`. Run the smoke suite with `--cwd ./smoke` so the root preload cannot replace its real agy sign-in and environment.
 
 Both runners load tests/helpers/setup.ts before application code. It clears inherited credentials and project config env, gives HOME a temporary path (isolating the default `.foreman` home), and cleans up at process exit. runCli and binary subprocesses build their environments from scratch, so no personal config or credentials reach a command.
 

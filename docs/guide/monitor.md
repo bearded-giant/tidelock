@@ -2,7 +2,7 @@
 
 foreman monitor shows every run on your machine live, grouped by repository, and can answer, steer or archive a run after you confirm.
 
-The monitor is the human's view. Agents use `foreman status --all`, `foreman wait` and `foreman events` instead. It works the same for Codex and agy runs.
+The monitor is the human's view. Agents use `foreman status --all`, `foreman wait` and `foreman events` instead.
 
 ```sh
 foreman monitor              # every run on this machine
@@ -26,7 +26,7 @@ The budget bar shows time used of the turn's limit, not progress. A running turn
 
 ## Detail and review
 
-Press Enter on a run, or start with `foreman monitor <name>`, to open its detail: contract, digest, questions, subagents, hand-off, changed files, timeline and the live event feed. For a finished run, `r` opens review, where `r` again marks it reviewed. Marking reviewed doesn't commit or archive anything, and the next turn clears it.
+Press Enter on a run, or start with `foreman monitor <name>`, to open its detail: contract, digest, questions, hand-off, changed files, timeline and the live event feed. For a finished run, `r` opens review, where `r` again marks it reviewed. Marking reviewed doesn't commit or archive anything, and the next turn clears it.
 
 ## Keys
 
@@ -63,6 +63,6 @@ Line mode shows the oldest pending question and run counts, or saved or reconnec
 
 ## Snapshots
 
-Without an interactive stdin and stdout, with `--json`, or inside a Codex or agy delegate (`CODEX_DELEGATE` or `AGY_DELEGATE` set), `foreman monitor` prints a snapshot instead: `status <name>` for a named run, otherwise `status --all`. That path uses the normal status command and may start the daemon.
+Without an interactive stdin and stdout, with `--json`, or inside an agy delegate (`AGY_DELEGATE` set), `foreman monitor` prints a snapshot instead: `status <name>` for a named run, otherwise `status --all`. That path uses the normal status command and may start the daemon.
 
 `foreman events <name> --follow` is the plain-text alternative for one run: it streams events until the run becomes inactive and, like line mode, never starts or keeps a daemon alive.

@@ -2,7 +2,7 @@
   "name": "@steamfield/foreman",
   "version": "0.6.0",
   "private": true,
-  "description": "Delegate coding tasks to Codex and supervise them from the command line",
+  "description": "Delegate coding tasks to agy (Gemini) and supervise them from the command line",
   "license": "MIT",
   "type": "module",
   "scripts": {

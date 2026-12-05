@@ -1,8 +1,8 @@
 # Getting started
 
-Install foreman, sign in to Codex or agy, install the Claude Code skill and run your first delegated task from a clean repository.
+Install foreman, sign in to agy, install the Claude Code skill and run your first delegated task from a clean repository.
 
-You need git, a repository with at least one commit, and [Bun 1.4 or newer](https://bun.sh) to build foreman. You need at least one provider: Codex, agy, or both.
+You need git, a repository with at least one commit, [Bun 1.4 or newer](https://bun.sh) to build foreman, and agy, Google's Antigravity CLI.
 
 ## Install foreman
 
@@ -16,22 +16,9 @@ cp dist/foreman "$HOME/.local/bin/foreman.new" && mv -f "$HOME/.local/bin/forema
 
 Copy to a new name and rename it into place, never overwrite the installed binary: on macOS that can get it killed with exit 137. Keep the directory on `PATH`, then check it with `foreman --version`.
 
-## Sign in to a provider
+## Sign in to agy
 
-### Codex
-
-Install Codex 0.171.0, the version foreman's protocol check is recorded against, and sign in with ChatGPT:
-
-```sh
-npm i -g @openai/codex@0.171.0
-codex login
-```
-
-A different Codex version still works, but new runs carry a protocol warning. If a version-manager shim gets in the way, set `CODEX_BIN` to the real executable.
-
-### agy
-
-agy is optional. Install the Antigravity CLI (foreman's protocol check is recorded against agy 1.5.25 and accepts newer releases), then run it once and sign in with your Google account:
+Install the Antigravity CLI. foreman is verified against agy 1.5.25 and accepts newer releases; an older agy still starts runs, but each new run carries a version warning. Run it once and sign in with your Google account:
 
 ```sh
 agy
@@ -58,21 +45,17 @@ foreman doctor
 foreman models
 ```
 
-Doctor checks config, each provider, hook trust, home permissions and the daemon without starting a turn or a daemon. It exits 0 even when a probe fails, so read every line. Look for:
+Doctor checks config, agy, hook trust, home permissions and the daemon without starting a turn or a daemon. It exits 0 even when a probe fails, so read every line. The agy section should show the version, `Signed in: true`, `Protocol matches: true`, `Repo hooks: accepted` and a model count. `agy: not installed` means foreman can't find agy on `PATH` or at `AGY_BIN`.
 
-- `Logged in: true` for Codex.
-- An agy section with the version, sign-in, protocol and catalog size, or `agy: not installed`, which is fine if you only use Codex.
-- `foreman start will accept runs here (hook trust).`, or `Repo hooks: no repo hooks apply.` in a repo without `.codex/hooks.json`.
-
-If doctor says start will refuse runs, follow [Repo setup](repo-setup.md) first. `foreman models` lists every model each provider offers; see [Providers and models](providers.md).
+If doctor shows `Repo hooks: refused`, follow [Repo setup](repo-setup.md) first. `foreman models` lists every model agy offers; see [Models and agy](providers.md).
 
 ## Your first delegation
 
 Open Claude Code in the repo and ask:
 
-> Use the foreman skill to delegate this task to Codex, then review its work.
+> Use the foreman skill to delegate this task to Gemini, then review its work.
 
-Name a Gemini model (for example "delegate this to gemini-4-neon") to use agy instead. Claude reads `foreman guide`, fills a contract, starts the run with `--wait` in the background and handles questions as they come.
+Name a model (for example "delegate this to gemini-3.8-flash") to pick one other than the default. Claude reads `foreman guide`, fills a contract, starts the run with `--wait` in the background and handles questions as they come.
 
 To try it by hand, write a small contract and start a read-only run:
 
@@ -86,7 +69,7 @@ CONTRACT
 foreman start first-run --new-worktree --contract "$contract" --wait
 ```
 
-Without `--model` the run goes to Codex's default model; add `--model gemini-4-neon` to send it to agy. Without `--write` the run is read-only. The command returns when the run needs attention. Then:
+Without `--model` the run uses `gemini-4-neon` (or your `defaultModel`). Without `--write` the run is read-only, which on agy means its edit tools are refused. The command returns when the run needs attention. Then:
 
 ```sh
 foreman result first-run     # the hand-off

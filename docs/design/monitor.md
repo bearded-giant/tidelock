@@ -22,10 +22,10 @@ The full screen is painted with `console` so that contrast holds on any terminal
 | `console-fg` | `#E4E8E0` | Text, run names, the focused pane's border and title |
 | `console-muted` | `#9AA294` | Meta: ages, timestamps, paths, key-hint labels, secondary lines |
 | `signal` | `#FF5B14` | Attention only (see above) |
-| `state-running` | `#6FA8FF` | `starting`, `running`, working subagents, open commands |
+| `state-running` | `#6FA8FF` | `starting`, `running`, open commands |
 | `state-done` | `#5CC98A` | `idle` after success, exit 0 |
-| `state-failed` | `#FF7A70` | `failed`, non-zero exits, hooks blocked, the budget at or past its limit |
-| `state-interrupted` | `#E2C04F` | `interrupted` and `unknown`, plus caution flags: quiet, retrying, files outside May change, the budget past 80% |
+| `state-failed` | `#FF7A70` | `failed`, non-zero exits, the budget at or past its limit |
+| `state-interrupted` | `#E2C04F` | `interrupted` and `unknown`, plus caution flags: quiet, files outside May change, the budget past 80% |
 | `lost` | uses `console-muted` | `lost` |
 
 Fallbacks:
@@ -52,9 +52,6 @@ The vocabulary is the site's event feed and state badges, extended for motion.
 | Open command | `…` | `state-running` |
 | Command exit 0 | `✓` | `state-done` |
 | Command exit N | `×N` | `state-failed` |
-| Working subagent | `⠿` pulse: `⠿` / `⠶`, 400 ms | `state-running` |
-| Idle subagent | `·` | `console-muted` |
-| Tree | `├─` and `└─` | `console-line` |
 | Mark | `›››`, two in `console-fg` and the front one in `signal` | as given |
 
 The run-row lead glyph by state:
@@ -70,7 +67,7 @@ The run-row lead glyph by state:
 | `unknown` | `◐` amber |
 | `lost` | `◌` muted |
 
-When no daemon is running, the saved record can say `starting`, `running`, `waiting` or `unknown` for runs that nothing supervises. Those rows use a static muted `◌` and read `<state> · not supervised`. They lose the budget bar and the quiet flag, and their subagents stop animating. While an older daemon is still running, its runs keep animating, because it may still be supervising them, and the header says the data is saved state.
+When no daemon is running, the saved record can say `starting`, `running`, `waiting` or `unknown` for runs that nothing supervises. Those rows use a static muted `◌` and read `<state> · not supervised`. They lose the budget bar and the quiet flag. While an older daemon is still running, its runs keep animating, because it may still be supervising them, and the header says the data is saved state.
 
 ## Motion
 
@@ -96,11 +93,11 @@ Non-question attention follows the question notes: failed runs first, then activ
 
 `g` cycles repo, state and recent grouping. Repo grouping puts the cwd's main checkout first, then repos by recent activity. State grouping orders waiting, running, starting, failed, interrupted, unknown, lost and idle. Recent grouping is one flat group ordered by state-change time. Group rules use `console-line`, bold fg titles and muted state counts; while filtering, summaries report shown and hidden counts. Idle runs older than 24 hours collapse to a muted count per group; Enter expands them.
 
-Each run has two lines, plus subagent lines at 100 columns and above. Line 1 has the lead glyph, bold name, model and effort, state and age, task, pace, progress, budget and flags as width allows. The task is the stored title taken from the contract's first heading, falling back to its first nonblank line. Model names are shortened and medium effort reads `med`. Progress reads `t2 · 14 cmds` with a red failure count. Pace is events per minute over the last 12 minutes, an activity signal rather than completion progress.
+Each run has two lines. Line 1 has the lead glyph, bold name, model and effort, state and age, task, pace, progress, budget and flags as width allows. The task is the stored title taken from the contract's first heading, falling back to its first nonblank line. Model names are shortened and medium effort reads `med`. Progress reads `t2 · 14 cmds` with a red failure count. Pace is events per minute over the last 12 minutes, an activity signal rather than completion progress.
 
-Line 2 is indented four columns. It shows the open command and age first, otherwise commentary in quotes, otherwise the outcome as `done:` or `failed:` and its first prose line. Subagents use tree lines, a working or idle glyph, path and activity age; model and effort appear when they differ from the parent's. Below 100 columns the activity line carries a subagent count instead. Selection fills every line of the run with `console-2`, with no colored stripe.
+Line 2 is indented four columns. It shows the open command and age first, otherwise commentary in quotes, otherwise the outcome as `done:` or `failed:` and its first prose line. Selection fills every line of the run with `console-2`, with no colored stripe.
 
-Flags after the budget show pending questions in `signal`, deferred questions, quiet, retries and outside-scope writes in amber, hook blocks in red, and non-default settings in muted. Below 100 columns only the most urgent flag is kept, with compact wording; when no urgent flag applies it can show budget percent or `review`/`reviewed`.
+Flags after the budget show pending questions in `signal`, deferred questions, quiet and outside-scope writes in amber, and non-default settings in muted. Below 100 columns only the most urgent flag is kept, with compact wording; when no urgent flag applies it can show budget percent or `review`/`reviewed`.
 
 The budget bar uses `━` for elapsed cells and `─` in `console-line` for remaining cells. Elapsed cells are blue below 80%, amber from 80% and red at 100%. It has 10 cells at 120 columns and above, 6 at 80–119, and none below 80. The `12/60m` label appears at 140 columns and above. Inactive or unsupervised runs have no bar. It measures time spent against the turn's limit, never work completed.
 
@@ -150,13 +147,13 @@ Notices occupy one line above the footer: `✓` with done color for success, `×
 
 ## Detail, diff and review
 
-Enter on a list run or `foreman monitor <name>` opens detail. Its framed header shows state and name plus worktree, branch, base, model, turn and connection facts. Labels are muted and values fg. The panes are Task, Digest, Questions, Subagents, Hand-off, Commands, Files and Feed, cycled with Tab. Focused borders and titles use fg; other borders use `console-line`. Arrows or `j`/`k` scroll the focused pane; Home/End and PgUp/PgDn move through it. Esc returns to the list.
+Enter on a list run or `foreman monitor <name>` opens detail. Its framed header shows state and name plus worktree, branch, base, model, turn and connection facts. Labels are muted and values fg. The panes are Task, Digest, Questions, Hand-off, Commands, Files and Feed, cycled with Tab. Focused borders and titles use fg; other borders use `console-line`. Arrows or `j`/`k` scroll the focused pane; Home/End and PgUp/PgDn move through it. Esc returns to the list.
 
-Feed entries use muted timestamps; commands use `…`, `✓` and `×N`; file writes read `write <path>`; messages use fg; questions and hook blocks are framed notes. State, turn and resolution lines use muted. Monitor resolutions and interruptions say `from monitor`. `f` toggles follow; scrolling upward in the feed pauses it. The title reads `following` or `paused · f to follow`. Keys `1`–`5` select all, commands, files, messages or questions (including hook blocks). `/` searches displayed feed lines case-insensitively; Enter retains the search and Esc clears it. The feed buffers 1,000 events and shows dropped-event and gap notices.
+Feed entries use muted timestamps; commands use `…`, `✓` and `×N`; file writes read `write <path>`; messages use fg; questions are framed notes. State, turn and resolution lines use muted. Monitor resolutions and interruptions say `from monitor`. `f` toggles follow; scrolling upward in the feed pauses it. The title reads `following` or `paused · f to follow`. Keys `1`–`5` select all, commands, files, messages or questions (including hook blocks). `/` searches displayed feed lines case-insensitively; Enter retains the search and Esc clears it. The feed buffers 1,000 events and shows dropped-event and gap notices.
 
 Files lists changed paths against the recorded base commit, including untracked files, with status, added/removed counts and `▲` for paths outside May change. Unavailable untracked counts read `?`; other unavailable counts read `binary`. Reads happen on opening detail or review and on `R`, rather than continuously. `j`/`k` selects a file and `d` opens its unified diff, including an untracked file's contents. `D` from detail, diff or review opens the combined tracked Git diff in `$PAGER` (default `less -R`); it excludes untracked files, which must be opened individually with `d`. Diff lines retain `+`/`-`, old/new line numbers and hunk headers; additions are green, removals red and hunk headers blue. `n`/`p` jumps hunks, `[`/`]` changes files, arrows or `j`/`k` scroll, and PgUp/PgDn/Home/End navigate. Esc closes the diff. Inline diffs stop at 512 KiB with a notice; pager reads refuse diffs over 16 MiB.
 
-A timeline frame above detail compresses the run's lifetime into working `━`, failed-command `×`, quiet `┄` and question `■` cells, with time ticks and a legend. When subagents exist it adds their activity track. It uses retained events, appears at widths of at least 40 columns when height permits, and is absent in review.
+A timeline frame above detail compresses the run's lifetime into working `━`, failed-command `×`, quiet `┄` and question `■` cells, with time ticks and a legend. It uses retained events, appears at widths of at least 40 columns when height permits, and is absent in review.
 
 `r` from the list or detail opens review for an idle, failed or interrupted run. The summary shows turns, elapsed/budget time, commands, changed files, outside-scope count and review status. Hand-off and `Decided without you` frames sit above Files and Diff; below 120 columns Files and Diff stack. Deferred decisions show the question and the first subsequent agent message when available. Tab cycles hand-off, decisions, files and diff. `a` can answer an unresolved deferred question late; `r` marks reviewed through the daemon, `F` follows up and `x` archives. Marking reviewed does not commit or archive; a new turn clears the mark.
 
@@ -164,7 +161,7 @@ A timeline frame above detail compresses the run's lifetime into working `━`, 
 
 With no current runs and a compatible or absent daemon, the first-run screen explains that the coding agent starts runs, gives an example delegation request, and names `foreman doctor` and `foreman skill install`. It teaches running, waiting, done and failed, plus the budget bar's meaning. With no daemon it shows the next probe countdown and updates itself. An outdated daemon keeps its saved-state explanation instead. The screen does not offer a start-run action.
 
-`?` opens a centered keyboard reference and the same state legend, plus starting, unknown, interrupted, lost and subagent glyphs. It ends with `foreman status --all for scripts and agents`. `?` or Esc closes it. `q` quits when no action overlay or text input is open; Ctrl-C interrupts and restores the terminal.
+`?` opens a centered keyboard reference and the same state legend, plus starting, unknown, interrupted and lost glyphs. It ends with `foreman status --all for scripts and agents`. `?` or Esc closes it. `q` quits when no action overlay or text input is open; Ctrl-C interrupts and restores the terminal.
 
 Saved, outdated, reconnecting and archived-detail states say what is available and give a command where needed. No daemon means saved active rows are explicitly unsupervised. An outdated daemon's rows can still animate, but acting is unavailable. Reconnecting retains the last data with subdued tones. Watching and acting both preserve the feed's passive reconnection behavior; acting has its own connection-loss notice.
 
@@ -175,7 +172,7 @@ Saved, outdated, reconnecting and archived-detail states say what is available a
 | ≥ 140 | All optional columns, including the numeric budget label; 10-cell bar and side-by-side detail/feed |
 | 120–139 | Budget label drops; pace remains; 10-cell bar and side-by-side detail/feed |
 | 100–119 | Pace drops; progress remains; 6-cell bar; detail panes stack |
-| 90–99 | Progress drops; model and task remain; subagents become a count and flags compact |
+| 90–99 | Progress drops; model and task remain; flags compact |
 | 80–89 | Model drops; task remains with name, state, age and 6-cell budget bar; compact question notes and pins |
 | < 80 | Task and budget bar drop; name, state, age, activity and a compact flag remain |
 
@@ -186,15 +183,15 @@ Saved, outdated, reconnecting and archived-detail states say what is available a
 | ≥ 30 | Five-line selected-run preview in the list |
 | ≥ 40 | Detail panes have more room for feed entries and the timeline |
 
-At 80 columns the list remains two lines per run, with Task still visible. Notes take three lines, pins share one line, subagents become a count and the footer keeps its shorter hints. Optional columns drop in this order: budget label, pace, progress, model, task. Truncation uses `…`, and rows never wrap. Terminal string width determines clipping, including wide characters. Overlay paragraphs and input can wrap within their frames.
+At 80 columns the list remains two lines per run, with Task still visible. Notes take three lines, pins share one line and the footer keeps its shorter hints. Optional columns drop in this order: budget label, pace, progress, model, task. Truncation uses `…`, and rows never wrap. Terminal string width determines clipping, including wide characters. Overlay paragraphs and input can wrap within their frames.
 
 ## Line mode and snapshots
 
 `foreman monitor --line` prints a compact passive overview without input, overlays or an alternate screen. With a pending question it shows the oldest run/question and age, plus a count of further questions; it also counts working, done, failed and interrupted runs. With no pending question it says `nothing needs you`. Saved state identifies no daemon or an outdated daemon and counts saved runs; reconnecting is explicit.
 
-On a TTY it rewrites one line, clipped to terminal width minus one, until interrupted. With redirected output it prints changed lines without color. `--line --once` prints the first update and exits for a status bar, even when that update is saved state. Line mode works inside a Codex delegate and never starts, replaces or keeps a daemon alive. It rejects a run name or `--json`; `--once` requires `--line`.
+On a TTY it rewrites one line, clipped to terminal width minus one, until interrupted. With redirected output it prints changed lines without color. `--line --once` prints the first update and exits for a status bar, even when that update is saved state. Line mode works inside an agy delegate and never starts, replaces or keeps a daemon alive. It rejects a run name or `--json`; `--once` requires `--line`.
 
-Ordinary `monitor` without both TTYs, with `--json`, or under `CODEX_DELEGATE` prints the normal named status or all-runs snapshot. That path may start the daemon; text output includes a note explaining the fallback. Scripts and agents use `status --all`, `wait` and `events`.
+Ordinary `monitor` without both TTYs, with `--json`, or under `AGY_DELEGATE` prints the normal named status or all-runs snapshot. That path may start the daemon; text output includes a note explaining the fallback. Scripts and agents use `status --all`, `wait` and `events`.
 
 ## Verification
 
