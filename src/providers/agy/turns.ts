@@ -172,7 +172,7 @@ export function abandonPrompts(
     _tag: "TurnCompleted",
     turn,
     status: "interrupted",
-    failure: { message: failure, codexErrorInfo: null },
+    failure: { message: failure },
     handoff,
   });
   return { state: next, events };
@@ -250,7 +250,7 @@ export function finishPrompt(
     _tag: "TurnCompleted",
     turn,
     status,
-    failure: failure === null ? null : { message: failure, codexErrorInfo: null },
+    failure: failure === null ? null : { message: failure },
     handoff,
   });
   return { state: next, events };
@@ -258,7 +258,7 @@ export function finishPrompt(
 
 /**
  * Converts a reply's ACP usage into foreman's token totals. agy counts cache reads and writes
- * apart from `inputTokens`; foreman's input, like Codex's, includes them.
+ * apart from `inputTokens`; foreman's input includes them.
  */
 export function tokensOf(usage: Acp.PromptUsage): TokenTotals {
   return {

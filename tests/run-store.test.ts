@@ -123,7 +123,7 @@ it.effect("removes incomplete creation on failure so a valid retry can use the s
   Effect.gen(function* () {
     const { fs, path, root, run } = yield* setup();
     const dataDir = path.join(root, "retry");
-    const invalid = { ...run, failure: { message: "Cannot encode", codexErrorInfo: 1n } };
+    const invalid = { ...run, questionTimeoutMs: 1.5 };
     expect((yield* Effect.flip(Store.createRun(dataDir, invalid, "contract")))._tag).toBe(
       "SchemaError",
     );
@@ -598,7 +598,6 @@ it("redacts credentials while retaining known run paths", () => {
   const failure = Store.redactFailure(
     {
       message: `Inspect ${path}; token=${path}PRIVATE_SUFFIX`,
-      codexErrorInfo: { token: "PRIVATE_INFO" },
     },
     [path],
   );

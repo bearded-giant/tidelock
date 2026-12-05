@@ -66,7 +66,6 @@ const enforceRepoHooks = Effect.fnUntraced(function* (
   yield* registry.save(run, {
     failure: {
       message: facts.hookBypassMessage(run.record.group, run.record.worktree),
-      codexErrorInfo: null,
     },
   });
   if (run.record.state === "waiting") yield* registry.state(run, "running");

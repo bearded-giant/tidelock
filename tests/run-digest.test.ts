@@ -262,61 +262,19 @@ describe("digest data", () => {
     expect(renderDigest(digest)).toContain("  last:    declined  exit=(none)");
   });
 
-  it.each([
-    "serverOverloaded",
-    "rateLimitExceeded",
-    "policyCapacityUnavailable",
-    "responseStreamDisconnected",
-    "responseTooManyFailedAttempts",
-    "httpConnectionFailed",
-  ])("classifies %s as transient, in both string and object forms", (kind) => {
-    for (const codexErrorInfo of [kind, { [kind]: { detail: "capacity" } }]) {
-      const digest = buildDigest(
-        { ...run, state: "failed", failure: { message: "Failed", codexErrorInfo } },
-        [],
-        [],
-        "/runs/unit-a",
-        now,
-        null,
-      );
-      expect(digest.failure).toEqual({ message: "Failed", hint: "transient" });
-      expect(renderDigest(digest)).toContain(
-        "failure:   Failed\ntransient: send a short followup like 'continue'",
-      );
-    }
+  it("gives a failure no hint", () => {
+    const digest = buildDigest(
+      { ...run, state: "failed", failure: { message: "agy refused the turn: quota exceeded" } },
+      [],
+      [],
+      "/runs/unit-a",
+      now,
+      null,
+    );
+    expect(digest.failure).toEqual({ message: "agy refused the turn: quota exceeded", hint: null });
+    expect(renderDigest(digest)).toContain("failure:   agy refused the turn: quota exceeded");
+    expect(renderDigest(digest)).not.toMatch(/transient:|usage-limit:/);
   });
-
-  it.each(["usageLimitExceeded", { usageLimitExceeded: {} }])(
-    "classifies usage limits: %j",
-    (codexErrorInfo) => {
-      const digest = buildDigest(
-        { ...run, failure: { message: "Limit", codexErrorInfo } },
-        [],
-        [],
-        "/runs/unit-a",
-        now,
-        null,
-      );
-      expect(digest.failure).toEqual({ message: "Limit", hint: "usage-limit" });
-      expect(renderDigest(digest)).toContain("usage-limit: the plan's usage limit was reached");
-    },
-  );
-
-  it.each([null, "somethingNew", { somethingNew: {} }, "internalServerError", 1])(
-    "keeps unknown failures without guessing a hint: %j",
-    (codexErrorInfo) => {
-      expect(
-        buildDigest(
-          { ...run, failure: { message: "Unknown", codexErrorInfo } },
-          [],
-          [],
-          "/runs/unit-a",
-          now,
-          null,
-        ).failure,
-      ).toEqual({ message: "Unknown", hint: null });
-    },
-  );
 
   it("passes through warnings and clamps negative question ages and elapsed time", () => {
     const digest = buildDigest(

@@ -21,7 +21,7 @@ import type { Registry, Run } from "./registry";
 export const UNSANDBOXED_READ_ONLY: ReadonlyMap<ProviderId, string> = new Map([
   [
     "agy",
-    "read-only on agy blocks agy's edit tools but not shell commands; use a Codex model when you need an enforced read-only sandbox.",
+    "read-only on agy blocks agy's edit tools but not shell commands; a read-only turn that changes files fails.",
   ],
 ]);
 
@@ -194,5 +194,5 @@ export const checkReadOnlyTurn = Effect.fnUntraced(function* (registry: Registry
   const message = `read-only ${providerOf(run.record)} run changed files: ${changed.join(", ")}`;
   if (!run.record.warnings.includes(message))
     yield* registry.save(run, { warnings: [...run.record.warnings, message] });
-  return { message, codexErrorInfo: null };
+  return { message };
 });

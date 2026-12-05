@@ -180,7 +180,7 @@ export const redactFailure = (
   message = redactDiagnosticText(message);
   for (const [index, path] of known.entries())
     message = message.replaceAll(`__FMPATH_${index}__`, path);
-  return { message, codexErrorInfo: redactDiagnostic(failure.codexErrorInfo) };
+  return { message };
 };
 
 export const entryExists = Effect.fnUntraced(function* (dir: string) {

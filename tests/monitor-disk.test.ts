@@ -26,10 +26,7 @@ const record = (name: string, state: RunRecord["state"]): RunRecord => ({
   turnStartedAt: at,
   restoreSandbox: false,
   tokens: { input: 10, output: 5, cachedInput: 0, reasoningOutput: 0 },
-  failure:
-    state === "failed"
-      ? { message: "Usage limit reached", codexErrorInfo: "usageLimitExceeded" }
-      : null,
+  failure: state === "failed" ? { message: "Usage limit reached" } : null,
   warnings: [],
   createdAt: at,
   updatedAt: at,
@@ -53,108 +50,106 @@ const listing = Effect.fnUntraced(function* (
   return entries;
 });
 
-it.effect(
-  "reads saved runs, questions, titles and failure hints without changing any home file",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({
-        directory: testTempRoot(),
-        prefix: "fm-disk-",
-      });
-      for (const state of ["idle", "failed", "waiting", "running"] as const) {
-        const dir = `${home}/runs/${state}`;
-        yield* fs.makeDirectory(dir, { recursive: true });
-        yield* Store.writeRun(dir, record(state, state));
-        yield* fs.writeFileString(`${dir}/contract.md`, "# Saved task\n\nDo this.");
-        yield* fs.writeFileString(`${dir}/last-message.md`, "Finished the work.\nMore detail.");
-      }
-      const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
-      const q2 = Schema.decodeUnknownSync(QuestionId)("q2");
-      const q3 = Schema.decodeUnknownSync(QuestionId)("q3");
-      const dir = `${home}/runs/waiting`;
-      for (const id of [q1, q2, q3])
-        yield* Store.appendQuestion(dir, {
-          _tag: "Asked",
-          id,
-          turn: 1,
-          kind: "blocked",
-          question: `Help ${id}?`,
-          at,
-        });
-      yield* Store.appendQuestion(dir, { _tag: "Deferred", id: q2, at, by: "orchestrator" });
+it.effect("reads saved runs, questions, titles and failures without changing any home file", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped({
+      directory: testTempRoot(),
+      prefix: "fm-disk-",
+    });
+    for (const state of ["idle", "failed", "waiting", "running"] as const) {
+      const dir = `${home}/runs/${state}`;
+      yield* fs.makeDirectory(dir, { recursive: true });
+      yield* Store.writeRun(dir, record(state, state));
+      yield* fs.writeFileString(`${dir}/contract.md`, "# Saved task\n\nDo this.");
+      yield* fs.writeFileString(`${dir}/last-message.md`, "Finished the work.\nMore detail.");
+    }
+    const q1 = Schema.decodeUnknownSync(QuestionId)("q1");
+    const q2 = Schema.decodeUnknownSync(QuestionId)("q2");
+    const q3 = Schema.decodeUnknownSync(QuestionId)("q3");
+    const dir = `${home}/runs/waiting`;
+    for (const id of [q1, q2, q3])
       yield* Store.appendQuestion(dir, {
-        _tag: "Resolved",
-        id: q3,
+        _tag: "Asked",
+        id,
+        turn: 1,
+        kind: "blocked",
+        question: `Help ${id}?`,
         at,
-        resolution: "answered",
-        text: "yes",
       });
-      yield* fs.makeDirectory(`${home}/runs/corrupt`);
-      yield* fs.writeFileString(`${home}/runs/corrupt/run.json`, "broken");
-      yield* fs.makeDirectory(`${home}/runs/bad-questions`);
-      yield* Store.writeRun(`${home}/runs/bad-questions`, record("bad-questions", "waiting"));
-      yield* fs.writeFileString(`${home}/runs/bad-questions/questions.jsonl`, "broken\n");
-      const before = yield* listing(home);
-      const view = yield* diskOverview(home);
-      assert.deepStrictEqual(yield* listing(home), before);
+    yield* Store.appendQuestion(dir, { _tag: "Deferred", id: q2, at, by: "orchestrator" });
+    yield* Store.appendQuestion(dir, {
+      _tag: "Resolved",
+      id: q3,
+      at,
+      resolution: "answered",
+      text: "yes",
+    });
+    yield* fs.makeDirectory(`${home}/runs/corrupt`);
+    yield* fs.writeFileString(`${home}/runs/corrupt/run.json`, "broken");
+    yield* fs.makeDirectory(`${home}/runs/bad-questions`);
+    yield* Store.writeRun(`${home}/runs/bad-questions`, record("bad-questions", "waiting"));
+    yield* fs.writeFileString(`${home}/runs/bad-questions/questions.jsonl`, "broken\n");
+    const before = yield* listing(home);
+    const view = yield* diskOverview(home);
+    assert.deepStrictEqual(yield* listing(home), before);
+    assert.deepStrictEqual(
+      view.runs.map((run) => run.name),
+      ["failed", "idle", "running", "waiting"],
+    );
+    assert.strictEqual(view.daemon, null);
+    assert.strictEqual(view._tag, "Overview");
+    for (const run of view.runs) {
+      assert.strictEqual(run.title, "Saved task");
+      assert.deepStrictEqual(run.stateSince, at);
       assert.deepStrictEqual(
-        view.runs.map((run) => run.name),
-        ["failed", "idle", "running", "waiting"],
-      );
-      assert.strictEqual(view.daemon, null);
-      assert.strictEqual(view._tag, "Overview");
-      for (const run of view.runs) {
-        assert.strictEqual(run.title, "Saved task");
-        assert.deepStrictEqual(run.stateSince, at);
-        assert.deepStrictEqual(
-          {
-            subagents: run.subagents,
-            quiet: run.quiet,
-            lastActivityAt: run.lastActivityAt,
-            retrying: run.retrying,
-            hooksBlocked: run.hooksBlocked,
-            outsideMayChange: run.outsideMayChange,
-          },
-          {
-            subagents: [],
-            quiet: false,
-            lastActivityAt: null,
-            retrying: null,
-            hooksBlocked: 0,
-            outsideMayChange: null,
-          },
-        );
-        assert.strictEqual(run.tokensTotal, 15);
-      }
-      assert.deepStrictEqual(view.runs[0]?.failure, {
-        message: "Usage limit reached",
-        hint: "usage-limit",
-      });
-      assert.deepStrictEqual(view.runs[0]?.activity, {
-        kind: "failure",
-        text: "Usage limit reached",
-        since: at,
-      });
-      assert.deepStrictEqual(view.runs[1]?.activity, {
-        kind: "outcome",
-        text: "Finished the work.",
-        since: at,
-      });
-      assert.strictEqual(view.runs[2]?.state, "running");
-      assert.strictEqual(view.runs[2]?.activity, null);
-      assert.strictEqual(view.runs[3]?.state, "waiting");
-      assert.deepStrictEqual(view.runs[3]?.questions, [
         {
-          id: q1,
-          kind: "blocked",
-          text: "Help q1?",
-          askedAt: at,
-          defersAt: DateTime.makeUnsafe(DateTime.toEpochMillis(at) + 60_000),
+          subagents: run.subagents,
+          quiet: run.quiet,
+          lastActivityAt: run.lastActivityAt,
+          retrying: run.retrying,
+          hooksBlocked: run.hooksBlocked,
+          outsideMayChange: run.outsideMayChange,
         },
-      ]);
-      assert.strictEqual(view.runs[3]?.unansweredCount, 1);
-    }).pipe(Effect.provide(NodeServices.layer)),
+        {
+          subagents: [],
+          quiet: false,
+          lastActivityAt: null,
+          retrying: null,
+          hooksBlocked: 0,
+          outsideMayChange: null,
+        },
+      );
+      assert.strictEqual(run.tokensTotal, 15);
+    }
+    assert.deepStrictEqual(view.runs[0]?.failure, {
+      message: "Usage limit reached",
+      hint: null,
+    });
+    assert.deepStrictEqual(view.runs[0]?.activity, {
+      kind: "failure",
+      text: "Usage limit reached",
+      since: at,
+    });
+    assert.deepStrictEqual(view.runs[1]?.activity, {
+      kind: "outcome",
+      text: "Finished the work.",
+      since: at,
+    });
+    assert.strictEqual(view.runs[2]?.state, "running");
+    assert.strictEqual(view.runs[2]?.activity, null);
+    assert.strictEqual(view.runs[3]?.state, "waiting");
+    assert.deepStrictEqual(view.runs[3]?.questions, [
+      {
+        id: q1,
+        kind: "blocked",
+        text: "Help q1?",
+        askedAt: at,
+        defersAt: DateTime.makeUnsafe(DateTime.toEpochMillis(at) + 60_000),
+      },
+    ]);
+    assert.strictEqual(view.runs[3]?.unansweredCount, 1);
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("disk state ages use the last state event, falling back to creation", () =>

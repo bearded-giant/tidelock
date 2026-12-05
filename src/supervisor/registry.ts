@@ -392,7 +392,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
       activeTurnId: null,
       failure: {
         message: `${reason}. Inspect ${run.record.worktree} and ${run.dir}, then run foreman doctor before starting or resuming work.`,
-        codexErrorInfo: null,
       },
     });
     yield* state(run, "lost");
@@ -481,7 +480,6 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
         ? {
             failure: {
               message: `Supervisor operation failed (${diagnostic.reasonTag}${diagnostic.method ? `: ${diagnostic.method}` : ""}${diagnostic.reason ? `, ${diagnostic.reason}` : ""}) for run ${run.record.name}${diagnostic.path ? ` at ${diagnostic.path}` : ""}. Run foreman doctor and inspect ${run.dir} before retrying.`,
-              codexErrorInfo: null,
             },
           }
         : {}),

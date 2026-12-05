@@ -81,6 +81,35 @@ it.effect.each([1, 3])("refuses a format %i run.json naming another provider", (
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("reads a stored failure and turn event that still carry codexErrorInfo", () =>
+  Effect.gen(function* () {
+    const { fs, dir, run } = yield* setup({ ...baseRecord, provider: "agy" });
+    const failure = { message: "agy refused the turn: quota exceeded" };
+    const stale = { ...failure, codexErrorInfo: null };
+    const encoded = yield* Schema.encodeEffect(RunRecord)(run);
+    yield* fs.writeFileString(
+      `${dir}/run.json`,
+      JSON.stringify({ ...encoded, state: "failed", failure: stale, formatVersion: 3 }),
+    );
+    yield* fs.writeFileString(
+      `${dir}/events.jsonl`,
+      `${JSON.stringify({
+        seq: 1,
+        at: "2026-12-05T00:00:00Z",
+        event: { _tag: "TurnCompleted", turn: 1, status: "failed", failure: stale },
+        formatVersion: 2,
+      })}\n`,
+    );
+    const stored = yield* Store.readRun(dir);
+    expect(stored.failure).toEqual(failure);
+    expect((yield* Store.readEvents(dir)).events.map(({ event }) => event)).toEqual([
+      { _tag: "TurnCompleted", turn: 1, status: "failed", failure },
+    ]);
+    yield* Store.writeRun(dir, stored);
+    expect(JSON.parse(yield* fs.readFileString(`${dir}/run.json`)).failure).toEqual(failure);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect("refuses a version 4 run.json as unsupported", () =>
   Effect.gen(function* () {
     const { fs, dir, run } = yield* setup(baseRecord);

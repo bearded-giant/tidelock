@@ -10,23 +10,6 @@ import {
 import { pendingQuestions, unansweredQuestions } from "./store";
 import type { WorktreeFields } from "./worktree";
 
-const transientKinds = new Set([
-  "serverOverloaded",
-  "rateLimitExceeded",
-  "policyCapacityUnavailable",
-  "responseStreamDisconnected",
-  "responseTooManyFailedAttempts",
-  "httpConnectionFailed",
-]);
-
-function failureHint(info: unknown): "transient" | "usage-limit" | null {
-  let kinds: string[] = [];
-  if (typeof info === "string") kinds = [info];
-  else if (info !== null && typeof info === "object") kinds = Object.keys(info);
-  if (kinds.includes("usageLimitExceeded")) return "usage-limit";
-  return kinds.some((kind) => transientKinds.has(kind)) ? "transient" : null;
-}
-
 export function buildDigest(
   run: RunRecord,
   events: readonly RunEvent[],
@@ -87,13 +70,7 @@ export function buildDigest(
     outsideMayChange: worktree?.outsideMayChange ?? null,
     newInGitStatus: worktree?.newInGitStatus ?? null,
     tokens: run.tokens,
-    failure:
-      run.failure === null
-        ? null
-        : {
-            message: run.failure.message,
-            hint: failureHint(run.failure.codexErrorInfo),
-          },
+    failure: run.failure === null ? null : { message: run.failure.message, hint: null },
     ...(interruption?._tag === "Interrupted" ? { interruptedBy: interruption.by } : {}),
     warnings: [...new Set(warnings)],
   };
@@ -157,11 +134,9 @@ export function renderStatus(digest: Digest): string {
   ].join("  ");
 }
 
-/** Model and effort as the text digest shows them; non-Codex runs name their provider. */
+/** Model, provider and effort as the text digest shows them. */
 function runSettings(digest: Digest): string {
-  const provider = digest.provider ?? "codex";
-  if (provider === "codex") return `${digest.model}, ${digest.effort}`;
-  return `${digest.model} on ${provider}, ${digest.effort}`;
+  return `${digest.model} on ${digest.provider ?? "agy"}, ${digest.effort}`;
 }
 
 export function renderDigest(digest: Digest): string {

@@ -76,11 +76,7 @@ export const TokenTotals = Schema.Struct({
 });
 export type TokenTotals = typeof TokenTotals.Type;
 
-export const RunFailure = Schema.Struct({
-  message: Schema.String,
-  // Codex's codexErrorInfo, kept as received.
-  codexErrorInfo: Schema.NullOr(Schema.Unknown),
-});
+export const RunFailure = Schema.Struct({ message: Schema.String });
 
 export const ManagedWorktree = Schema.Struct({
   branch: Schema.String,
@@ -217,7 +213,7 @@ export const QuestionLine = Schema.TaggedUnion({
     id: QuestionId,
     resolution: QuestionResolution,
     delivery: Schema.optionalKey(AnswerDelivery),
-    // The answer sent to Codex; null when cancelled or superseded.
+    // The answer sent to the agent; null when cancelled or superseded.
     text: Schema.NullOr(Schema.String),
     at: Schema.DateTimeUtcFromString,
   },

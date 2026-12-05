@@ -416,7 +416,6 @@ it.effect("a read-only run refuses agy's edit and the turn fails with the refusa
           message: expect.stringContaining(
             "foreman refused File result.txt (edit) in a read-only run",
           ),
-          codexErrorInfo: null,
         },
         handoff: "Reading first.",
       });
@@ -533,7 +532,7 @@ it.effect("a stop reason other than end_turn fails the turn naming it", () =>
         _tag: "TurnCompleted",
         turn: "t1",
         status: "failed",
-        failure: { message: "agy stopped the turn: max_tokens", codexErrorInfo: null },
+        failure: { message: "agy stopped the turn: max_tokens" },
         handoff: "Partial",
       });
     }),
@@ -558,7 +557,7 @@ it.effect("a prompt agy refuses fails the turn with its message", () =>
         _tag: "TurnCompleted",
         turn: "t1",
         status: "failed",
-        failure: { message: "agy refused the turn: quota exceeded", codexErrorInfo: null },
+        failure: { message: "agy refused the turn: quota exceeded" },
         handoff: null,
       });
     }),
@@ -616,7 +615,6 @@ it.effect(
           status: "interrupted",
           failure: {
             message: "agy did not confirm the cancel within 30 seconds; its prompt was abandoned",
-            codexErrorInfo: null,
           },
           handoff: null,
         });
