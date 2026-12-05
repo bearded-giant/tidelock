@@ -125,7 +125,7 @@ it.each([140, 100, 80])(
       "\n",
     )[0];
     expect(header).toContain("◆ acting");
-    expect(header).toContain("gpt-6.1-sol");
+    expect(header).toContain("gemini-4-neon");
     if (columns === 140)
       expect(header).toContain("daemon stays up while this monitor is open · w to watch only");
     else expect(header).not.toContain("daemon stays up");

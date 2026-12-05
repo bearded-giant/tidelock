@@ -10,7 +10,7 @@ import { type Overview, RunView } from "../../src/schemas/monitor";
 export const now = Date.parse("2026-11-16T12:00:00Z");
 export const at = (offset = 0) => DateTime.makeUnsafe(now + offset);
 export const defaults = {
-  model: "gpt-6.1-sol",
+  model: "gemini-4-neon",
   effort: "high",
   sandbox: "danger-full-access",
 } as const;
@@ -23,6 +23,7 @@ export function run(name = "fix-hooks", overrides: Partial<RunView> = {}): RunVi
       worktree: "/repo/work",
       branch: "work",
       title: "Fix hooks",
+      provider: "agy",
       ...defaults,
       state: "running",
       stateSince: "2026-11-16T11:48:00Z",

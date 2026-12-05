@@ -22,6 +22,7 @@ const agy = (name: string, model: string, effort: string) =>
 const neon = agy("neon", "gemini-4-neon", "high");
 const flash = agy("flash", "gemini-3.8-flash", "low");
 const fixed = agy("fixed", "claude-opus-4-7", "none");
+const { provider: _provider, ...untagged } = run("untagged");
 const state = (runs: readonly RunView[], columns: number) =>
   reduce(initialState({ group: "/repo", defaults, version: "test", now, columns, rows: 40 }), {
     type: "feed",
@@ -48,25 +49,25 @@ describe("monitor provider tag", () => {
   it.each([90, 100, 140])(
     "keeps the tag and effort visible in the rendered model cell at %i columns",
     (columns) => {
-      const lines = rendered([neon, flash, fixed, run("untagged")], columns);
+      const lines = rendered([neon, flash, fixed, untagged], columns);
       const row = (name: string) => lines.find((line) => line.includes(` ${name} `)) ?? "";
       expect(row("neon")).toContain("agy 4-n… · high ");
       expect(row("flash")).toContain("agy 3.8-… · low ");
       expect(row("fixed")).toContain("agy claude-opu… ");
       expect(row("fixed")).not.toContain("none");
-      expect(row("untagged")).toContain("gpt-6.1… · high ");
+      expect(row("untagged")).toContain("gemini-… · high ");
     },
   );
 
   it("drops the model column, and the tag with it, below 90 columns", () => {
     const lines = rendered([neon], 80);
-    expect(lines.join("\n")).not.toMatch(/agy|4-ne|MODEL/);
+    expect(lines.slice(1).join("\n")).not.toMatch(/agy|4-ne|MODEL/);
   });
 
   it("names the provider first on the agy detail model fact and omits effort none", () => {
     expect(modelFact(neon)).toBe("agy · gemini-4-neon · high");
     expect(modelFact(fixed)).toBe("agy · claude-opus-4-7");
-    expect(modelFact(run())).toBe("gpt-6.1-sol · high");
+    expect(modelFact(untagged)).toBe("gemini-4-neon · high");
   });
 });
 

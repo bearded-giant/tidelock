@@ -57,11 +57,11 @@ describe("monitor filter", () => {
     expect(state.act).toMatchObject({ overlay: null, inFlight: null });
   });
   it("accepts whole filter text from a controlled input and ignores it when closed", () => {
-    const state = reduce(key(start(), "/"), { type: "filter-text", text: "MODEL:SOL hooks" });
-    expect(view(state).filterBar?.text).toBe("MODEL:SOL hooks");
+    const state = reduce(key(start(), "/"), { type: "filter-text", text: "MODEL:NEON hooks" });
+    expect(view(state).filterBar?.text).toBe("MODEL:NEON hooks");
     expect(names(state)).toEqual(["fix-hooks"]);
     expect(reduce(key(state, "enter"), { type: "filter-text", text: "missing" }).filter.text).toBe(
-      "MODEL:SOL hooks",
+      "MODEL:NEON hooks",
     );
   });
   it.each([

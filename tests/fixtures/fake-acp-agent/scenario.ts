@@ -5,14 +5,13 @@ import { Schema } from "effect";
 // the real agent and appends every line it receives to FAKE_ACP_LOG (when set). It exits when
 // foreman closes its stdin, unless a `gate` step is open; then it exits once the gate opens.
 //
-// Steps match the fake app server's steps (notify, request, awaitResponse, awaitRequest, sleepMs,
-// stderr, writeFile, gate, exit). `awaitRequest` also matches notifications such as
-// `session/cancel`, and only those of the rule's own session (any message that names no
-// session matches).
+// Steps are notify, request, awaitResponse, awaitRequest, sleepMs, stderr, writeFile, gate and
+// exit. `awaitRequest` also matches notifications such as `session/cancel`, and only those of
+// the rule's own session (any message that names no session matches).
 //
 // For each request foreman sends, the fake picks the first unused rule whose `method` matches
-// and whose `when` is a subset of the params. Unlike Codex, an ACP prompt's reply ends the
-// turn, so a rule with `respondAfterSteps` plays its steps first and replies afterwards.
+// and whose `when` is a subset of the params. An ACP prompt's reply ends the turn, so a rule
+// with `respondAfterSteps` plays its steps first and replies afterwards.
 // A `session/prompt` that arrives while an earlier prompt of the same session is still playing
 // its `respondAfterSteps` rule merges into that turn, as agy does with a prompt sent mid-turn:
 // the fake replies to the earlier prompt at once (before the new prompt's rule starts) with its
@@ -55,8 +54,6 @@ import { Schema } from "effect";
 
 const Json = Schema.Unknown;
 
-// The fake app server's steps, repeated here because Node's type stripping can't follow an
-// extensionless import into the other fixture.
 export const Step = Schema.Union([
   Schema.Struct({ notify: Schema.String, params: Json }),
   Schema.Struct({ request: Schema.String, params: Json, label: Schema.String }),

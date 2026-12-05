@@ -223,11 +223,11 @@ describe("model routing", () => {
       }),
     ],
     [
-      "a codex: prefix, without reading agy's catalog",
-      { model: "codex:gpt-6.1-sol" },
+      "an openai: prefix, without reading agy's catalog",
+      { model: "openai:gpt-6.1-sol" },
       catalogs({ agy: neverReadAgy }),
       new ModelUnresolved({
-        detail: 'Unknown provider "codex" in --model codex:gpt-6.1-sol. Use agy or no prefix.',
+        detail: 'Unknown provider "openai" in --model openai:gpt-6.1-sol. Use agy or no prefix.',
       }),
     ],
     [

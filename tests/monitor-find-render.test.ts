@@ -91,13 +91,13 @@ function fixture(): ViewModel {
     screen: "list",
     message: [],
     filterBar: {
-      text: "state:running repo:claude-codex retry",
+      text: "state:running repo:billing-api retry",
       editing: false,
       shown: 1,
       total: 6,
       hiddenWaiting: 1,
     },
-    groups: [{ id: "repo", title: "claude-codex", summary: "1 running", rows: [], older: null }],
+    groups: [{ id: "repo", title: "billing-api", summary: "1 running", rows: [], older: null }],
   };
 }
 function frame(model: ViewModel, noColor = false) {
@@ -114,7 +114,7 @@ function frame(model: ViewModel, noColor = false) {
 it("renders filter tokens as chips with counts immediately under the header", () => {
   const output = frame(fixture());
   const lines = stripVTControlCharacters(output).split("\n");
-  expect(lines[1]).toContain("/  state:running   repo:claude-codex  retry");
+  expect(lines[1]).toContain("/  state:running   repo:billing-api  retry");
   expect(lines[1]?.trimEnd()).toMatch(/1 of 6 runs · esc clear$/);
   expect(output.split("\n")[1]).toContain("\u001b[48;2;27;30;26m");
 });
