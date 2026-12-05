@@ -139,7 +139,7 @@ export function replay(codex: string, journal: string) {
       const lastActivity = anchors.findLast((time) => time <= from) ?? null;
       const flagged = quiet(
         "running",
-        command ? { type: "commandExecution", command: null, startedAt: from } : null,
+        command ? { kind: "command", command: null, startedAt: from } : null,
         lastActivity,
         from,
       );

@@ -138,16 +138,11 @@ describe("monitor attention", () => {
   it("marks only running runs without an open command quiet after five minutes", () => {
     expect(quiet("running", null, 0, QUIET_AFTER_MS)).toBe(true);
     expect(
-      quiet("running", { type: "reasoning", command: null, startedAt: 0 }, 0, QUIET_AFTER_MS),
+      quiet("running", { kind: "other", command: null, startedAt: 0 }, 0, QUIET_AFTER_MS),
     ).toBe(true);
     expect(quiet("running", null, 0, QUIET_AFTER_MS - 1)).toBe(false);
     expect(
-      quiet(
-        "running",
-        { type: "commandExecution", command: "check", startedAt: 0 },
-        0,
-        QUIET_AFTER_MS,
-      ),
+      quiet("running", { kind: "command", command: "check", startedAt: 0 }, 0, QUIET_AFTER_MS),
     ).toBe(false);
     expect(quiet("waiting", null, 0, QUIET_AFTER_MS)).toBe(false);
     expect(quiet("idle", null, 0, QUIET_AFTER_MS)).toBe(false);
@@ -163,7 +158,7 @@ describe("monitor attention", () => {
   it("selects commands before commentary while active and outcomes or failures when inactive", () => {
     const input = {
       state: "running" as const,
-      openItem: { type: "commandExecution", command: "check", startedAt: 1 },
+      openItem: { kind: "command", command: "check", startedAt: 1 },
       commentary: { text: "Working", at: 2 },
       handoff: { text: "Done", at: 3 },
       failure: { text: "Failed", at: 4 },
@@ -174,7 +169,7 @@ describe("monitor attention", () => {
       text: "Working",
       at: 2,
     });
-    expect(activity({ ...input, openItem: { ...input.openItem, type: "reasoning" } })).toEqual({
+    expect(activity({ ...input, openItem: { ...input.openItem, kind: "other" } })).toEqual({
       kind: "message",
       text: "Working",
       at: 2,

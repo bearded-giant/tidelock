@@ -76,7 +76,7 @@ export interface Run {
   readonly answers: Queue.Queue<Effect.Effect<void, unknown>, Cause.Done>;
   queuedAnswers: number;
   subagents: Map<string, SubAgentState>;
-  openItem: { type: string; command: string | null; startedAt: number; id: string } | null;
+  openItem: { kind: string; command: string | null; startedAt: number; id: string } | null;
   lastActivityAt: number | null;
   title: string | null;
   lastCommentary: { text: string; at: number } | null;

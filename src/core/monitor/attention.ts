@@ -12,7 +12,7 @@ import type { State } from "./model-types";
 
 export const QUIET_AFTER_MS = 5 * 60_000;
 
-type OpenItem = { type: string; command: string | null; startedAt: number } | null;
+type OpenItem = { kind: string; command: string | null; startedAt: number } | null;
 type TextAt = { text: string; at: number };
 
 export const quiet = (
@@ -22,7 +22,7 @@ export const quiet = (
   now: number,
 ) =>
   state === "running" &&
-  openItem?.type !== "commandExecution" &&
+  openItem?.kind !== "command" &&
   lastActivityAt !== null &&
   now - lastActivityAt >= QUIET_AFTER_MS;
 
@@ -37,7 +37,7 @@ export function activity(input: {
   failure: TextAt | null;
 }) {
   if (activeStates.has(input.state)) {
-    if (input.openItem?.type === "commandExecution")
+    if (input.openItem?.kind === "command")
       return {
         kind: "command" as const,
         text: shellCommand(input.openItem.command ?? ""),

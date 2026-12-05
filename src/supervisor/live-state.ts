@@ -15,7 +15,7 @@ const FOLDED_KINDS: ReadonlySet<string> = new Set(["started", "interacted", "com
 
 /** Records the item as the run's open item. */
 export function openItem(run: Run, event: EventOf<"ItemStarted">, now: number): boolean {
-  run.openItem = { id: event.id, type: event.type, command: event.command, startedAt: now };
+  run.openItem = { id: event.id, kind: event.kind, command: event.command, startedAt: now };
   return true;
 }
 
