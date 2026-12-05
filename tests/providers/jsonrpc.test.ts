@@ -5,8 +5,19 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
-import { describe, expect, it } from "@effect/vitest";
-import { Cause, Data, Effect, Exit, Fiber, FileSystem, Schema, Scope, Stream } from "effect";
+import { assert, describe, expect, it } from "@effect/vitest";
+import {
+  Cause,
+  Data,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Schema,
+  Scope,
+  Stream,
+} from "effect";
 import { TestClock } from "effect/testing";
 import {
   type ChannelEnd,
@@ -194,6 +205,57 @@ describe("JSON-RPC channel", () => {
       );
       expect(yield* channel.exitCode).toBe(4);
       expect(stderr).toEqual(["leaving with code 4"]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("fails pending requests on exit even when the stderr sink is blocked", () =>
+    Effect.gen(function* () {
+      const blocked = yield* Deferred.make<void>();
+      const channel = yield* open({ stderr: () => Deferred.await(blocked) });
+      const held = yield* holdRequest(channel);
+      yield* channel.notify("stderr", { line: "still flushing" });
+      const exiting = yield* channel
+        .request("exit", { code: 17 }, Schema.Unknown)
+        .pipe(Effect.flip, Effect.forkChild);
+      const exited = failed({ reason: "exit", detail: "exited with code 17", exitCode: 17 });
+      expect(yield* channel.exitCode).toBe(17);
+      expect(failureOf(yield* Fiber.join(held.pending).pipe(Effect.timeout("500 millis")))).toEqual(
+        exited,
+      );
+      expect(yield* Fiber.join(exiting)).toEqual(exited);
+      expect(
+        yield* channel.notifications.pipe(Stream.runCollect, Effect.timeout("500 millis")),
+      ).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("propagates background defects through pending requests and inbound streams", () =>
+    Effect.gen(function* () {
+      const channel = yield* open({ stderr: () => Effect.die("stderr sink defect") });
+      const held = yield* holdRequest(channel);
+      const fault = yield* channel
+        .request("stderr", { line: "trigger defect" }, Schema.Unknown)
+        .pipe(Effect.exit, Effect.forkChild);
+      for (const exit of [
+        yield* Fiber.join(held.pending).pipe(Effect.timeout("500 millis")),
+        yield* Fiber.join(fault),
+        yield* channel.notifications.pipe(Stream.runDrain, Effect.exit),
+        yield* channel.serverRequests.pipe(Stream.runDrain, Effect.exit),
+        yield* channel.request("later", {}, Schema.Unknown).pipe(Effect.exit),
+      ]) {
+        assert.isTrue(Exit.isFailure(exit));
+        if (Exit.isFailure(exit)) {
+          assert.isTrue(Cause.hasDies(exit.cause));
+          expect(Cause.squash(exit.cause)).toBe("stderr sink defect");
+        }
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("round-trips a request whose method is a prototype property name", () =>
+    Effect.gen(function* () {
+      const channel = yield* open();
+      expect(yield* channel.request("constructor", {}, Schema.String)).toBe("okay");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

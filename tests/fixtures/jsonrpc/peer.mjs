@@ -8,9 +8,12 @@
 //   garbage   writes a line that is not JSON
 //   exit      exits with params.code
 //   cwd       replies with the process working directory
+//   stderr    writes params.line to stderr and sends no reply
+//   constructor  replies "okay", so a prototype property name reaches a real handler
 //   farewell  (a notification) writes a stderr line and a "goodbye" notification, then exits
 //             with params.code
 // A response the test sends back (no method) is reported as an "answered" notification.
+// Other methods, prototype property names included, get no reply.
 import { createInterface } from "node:readline";
 
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -38,6 +41,8 @@ const handlers = {
     process.stdin.destroy();
   },
   cwd: ({ id }) => reply(id, process.cwd()),
+  stderr: ({ params }) => process.stderr.write(`${params.line}\n`),
+  constructor: ({ id }) => reply(id, "okay"),
   farewell: ({ params }) => {
     process.stderr.write(`leaving with code ${params.code}\n`);
     write({ jsonrpc: "2.0", method: "goodbye", params });
@@ -52,5 +57,5 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     write({ jsonrpc: "2.0", method: "answered", params: { id: message.id, result: message.result, error: message.error } });
     return;
   }
-  handlers[message.method]?.(message);
+  if (Object.hasOwn(handlers, message.method)) handlers[message.method](message);
 });

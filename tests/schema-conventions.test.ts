@@ -3,7 +3,13 @@
 // document and the Standard Schema adapter. Copy these patterns for new boundary schemas.
 import { Arbitrary, Effect, Exit, Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { DaemonRequest, DaemonRequestBody, DaemonResult } from "../src/schemas/daemon";
+import {
+  DaemonRequest,
+  DaemonRequestBody,
+  DaemonResponse,
+  DaemonResult,
+  RunName,
+} from "../src/schemas/daemon";
 import { Overview, SubAgentView } from "../src/schemas/monitor";
 
 const OrderId = Schema.String.check(Schema.isMinLength(1)).pipe(Schema.brand("OrderId"));
@@ -17,6 +23,8 @@ const Order = Schema.Struct({
 type Order = typeof Order.Type;
 
 const decode = Schema.decodeUnknownSync(Order);
+const decodes = (schema: Schema.ConstraintDecoder<unknown>, value: unknown) =>
+  Exit.isSuccess(Schema.decodeUnknownExit(schema)(value));
 const encode = Schema.encodeSync(Order);
 
 describe("Schema conventions", () => {
@@ -104,5 +112,30 @@ describe("Schema conventions", () => {
     const standard = Schema.toStandardSchemaV1(Order);
     const result = await standard["~standard"].validate({ id: "", quantity: 1 });
     expect("issues" in result && result.issues !== undefined).toBe(true);
+  });
+});
+
+describe("daemon protocol", () => {
+  it("round-trips a request and both response forms", () => {
+    const request = {
+      id: 1,
+      body: { _tag: "Steer", name: "unit-a", message: "Use the existing helper." },
+    };
+    const decoded = Schema.decodeUnknownSync(DaemonRequest)(request);
+    expect(Schema.encodeSync(DaemonRequest)(decoded)).toEqual(request);
+    for (const response of [
+      { id: 1, result: { _tag: "Ok" } },
+      { id: 1, error: { tag: "RunConflict", detail: "unit-a has no turn in progress" } },
+    ])
+      expect(
+        Schema.encodeSync(DaemonResponse)(Schema.decodeUnknownSync(DaemonResponse)(response)),
+      ).toEqual(response);
+  });
+
+  it.each(["unit-a", "a", "fix.cli_2"])("accepts run name %s", (name) => {
+    expect(decodes(RunName, name)).toBe(true);
+  });
+  it.each(["", "Unit", "-a", "a/b", "a".repeat(65)])("rejects run name %j", (name) => {
+    expect(decodes(RunName, name)).toBe(false);
   });
 });

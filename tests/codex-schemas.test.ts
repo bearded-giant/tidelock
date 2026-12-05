@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { Exit, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import * as Codex from "../src/schemas/codex";
-import { DaemonRequest, DaemonResponse, RunName } from "../src/schemas/daemon";
 
 const lines = readFileSync(new URL("./fixtures/codex-0.166.0.jsonl", import.meta.url), "utf8")
   .split("\n")
@@ -142,30 +141,5 @@ describe("Codex schemas", () => {
     const params = { threadId: "t", turn: { id: "u", status: "somethingNew", items: "?" } };
     expect(decodes(Codex.TurnNotification, params)).toBe(false);
     expect(decodes(Codex.TurnNotificationMinimal, params)).toBe(true);
-  });
-});
-
-describe("daemon protocol", () => {
-  it("round-trips a request and both response forms", () => {
-    const request = {
-      id: 1,
-      body: { _tag: "Steer", name: "unit-a", message: "Use the existing helper." },
-    };
-    const decoded = Schema.decodeUnknownSync(DaemonRequest)(request);
-    expect(Schema.encodeSync(DaemonRequest)(decoded)).toEqual(request);
-    for (const response of [
-      { id: 1, result: { _tag: "Ok" } },
-      { id: 1, error: { tag: "RunConflict", detail: "unit-a has no turn in progress" } },
-    ])
-      expect(
-        Schema.encodeSync(DaemonResponse)(Schema.decodeUnknownSync(DaemonResponse)(response)),
-      ).toEqual(response);
-  });
-
-  it.each(["unit-a", "a", "fix.cli_2"])("accepts run name %s", (name) => {
-    expect(decodes(RunName, name)).toBe(true);
-  });
-  it.each(["", "Unit", "-a", "a/b", "a".repeat(65)])("rejects run name %j", (name) => {
-    expect(decodes(RunName, name)).toBe(false);
   });
 });

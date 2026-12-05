@@ -4,9 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Schema, Scope, Stream } from "effect";
+import { Cause, Effect, Exit, Fiber, FileSystem, Schema, Scope, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { CurrentPlatform } from "../src/platform";
 import { posix } from "../src/platform/posix";
 import { checkProtocol, codexVersion, hashSchemas } from "../src/providers/codex/check";
 import { CodexRpcError, openConnection } from "../src/providers/codex/client";
@@ -80,24 +79,6 @@ const begin = Effect.fnUntraced(function* (client: Effect.Success<ReturnType<typ
 });
 
 describe("app-server environment", () => {
-  it.effect("matches child environment names exactly", () =>
-    Effect.gen(function* () {
-      const platform = yield* CurrentPlatform;
-      const inherited = {
-        Claude_Test: "claude",
-        Foreman_Home: "foreman",
-        Log_Level: "trace",
-        OpenAi_Api_Key: "test-value",
-        CodeX_Delegate: "0",
-        Stacks_Delegate: "0",
-        Path: "path",
-      };
-      const markers = { CODEX_DELEGATE: "1", STACKS_DELEGATE: "1" };
-      expect(
-        appServerEnvironment(inherited, { alive: true, launchdSocket: undefined }, platform),
-      ).toEqual({ ...inherited, ...markers });
-    }),
-  );
   it.each(["OPENAI_API_KEY", "OPENAI_API_BASE", "CODEX_API_KEY"])(
     "drops %s while preserving unrelated environment",
     (key) => {
@@ -110,46 +91,6 @@ describe("app-server environment", () => {
       ).toEqual({ PATH: "/bin", OTHER: "keep", CODEX_DELEGATE: "1", STACKS_DELEGATE: "1" });
     },
   );
-  it("drops controlled variables and preserves PATH and unrelated keys", () => {
-    expect(
-      appServerEnvironment(
-        {
-          CLAUDE_A: "a",
-          CLAUDE_B: "b",
-          FOREMAN_A: "a",
-          FOREMAN_B: "b",
-          LOG_LEVEL: "debug",
-          PATH: "/bin",
-          HOME: "/home",
-          OTHER: "x",
-          UNSET: undefined,
-          CODEX_DELEGATE: "0",
-          STACKS_DELEGATE: "0",
-        },
-        { alive: false, launchdSocket: undefined },
-        posix,
-      ),
-    ).toEqual({
-      PATH: "/bin",
-      HOME: "/home",
-      OTHER: "x",
-      CODEX_DELEGATE: "1",
-      STACKS_DELEGATE: "1",
-    });
-  });
-  it.each([
-    { inherited: undefined, alive: false, expected: "/launchd" },
-    { inherited: "/dead", alive: false, expected: "/launchd" },
-    { inherited: "/live", alive: true, expected: "/live" },
-  ])("selects SSH socket $expected", ({ inherited, alive, expected }) => {
-    expect(
-      appServerEnvironment(
-        { SSH_AUTH_SOCK: inherited },
-        { alive, launchdSocket: "/launchd" },
-        posix,
-      ).SSH_AUTH_SOCK,
-    ).toBe(expected);
-  });
 });
 
 describe("real Node app-server client", () => {
@@ -165,95 +106,6 @@ describe("real Node app-server client", () => {
         });
       }).pipe(Effect.provide(NodeServices.layer)),
   );
-  it.live("fails pending requests on exit even when the stderr sink is blocked", () =>
-    Effect.gen(function* () {
-      const blocked = yield* Deferred.make<void>();
-      const client = yield* setup(
-        {
-          rules: [
-            { method: "held", respond: "none", steps: [{ notify: "ready", params: {} }] },
-            {
-              method: "crash",
-              respond: "none",
-              steps: [{ stderr: "still flushing" }, { exit: 17 }],
-            },
-          ],
-        },
-        () => Deferred.await(blocked),
-      );
-      const pending = yield* client
-        .request("held", {}, Schema.Unknown)
-        .pipe(Effect.flip, Effect.forkChild);
-      yield* client.notifications.pipe(Stream.take(1), Stream.runDrain);
-      const crashRequest = yield* client
-        .request("crash", {}, Schema.Unknown)
-        .pipe(Effect.flip, Effect.forkChild);
-      expect(yield* client.exitCode).toBe(17);
-      expect(yield* Fiber.join(pending).pipe(Effect.timeout("500 millis"))).toMatchObject({
-        _tag: "CodexUnavailable",
-        detail: "app server exited with code 17",
-      });
-      expect(yield* Fiber.join(crashRequest)).toMatchObject({
-        _tag: "CodexUnavailable",
-        detail: "app server exited with code 17",
-      });
-      expect(
-        yield* client.notifications.pipe(Stream.runCollect, Effect.timeout("500 millis")),
-      ).toEqual([]);
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.live("propagates background defects through pending requests and inbound streams", () =>
-    Effect.gen(function* () {
-      const client = yield* setup(
-        {
-          rules: [
-            {
-              method: "held",
-              respond: "none",
-              steps: [
-                { notify: "ready", params: {} },
-                { awaitRequest: "fault" },
-                { stderr: "trigger defect" },
-              ],
-            },
-            { method: "fault", respond: "none" },
-          ],
-        },
-        () => Effect.die("stderr sink defect"),
-      );
-      const pending = yield* client
-        .request("held", {}, Schema.Unknown)
-        .pipe(Effect.exit, Effect.forkChild);
-      yield* client.notifications.pipe(Stream.take(1), Stream.runDrain);
-      const fault = yield* client
-        .request("fault", {}, Schema.Unknown)
-        .pipe(Effect.exit, Effect.forkChild);
-      for (const exit of [
-        yield* Fiber.join(pending).pipe(Effect.timeout("500 millis")),
-        yield* Fiber.join(fault),
-        yield* client.notifications.pipe(Stream.runDrain, Effect.exit),
-        yield* client.serverRequests.pipe(Stream.runDrain, Effect.exit),
-        yield* client.request("later", {}, Schema.Unknown).pipe(Effect.exit),
-      ]) {
-        assert.isTrue(Exit.isFailure(exit));
-        if (Exit.isFailure(exit)) {
-          assert.isTrue(Cause.hasDies(exit.cause));
-          expect(Cause.squash(exit.cause)).toBe("stderr sink defect");
-        }
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("treats prototype property method names as unknown methods", () =>
-    Effect.gen(function* () {
-      const client = yield* setup({
-        rules: [{ method: "constructor", respond: { result: "okay" } }],
-      });
-      expect(yield* client.request("constructor", {}, Schema.String)).toBe("okay");
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
   it.effect("stores expanded supplied ids for later placeholder substitutions", () =>
     Effect.gen(function* () {
       const success = successfulTurn();

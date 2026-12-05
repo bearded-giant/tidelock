@@ -147,4 +147,42 @@ describe("agy environment", () => {
     );
     expect(env).toEqual({ CODEX_DELEGATE: "1", AGY_DELEGATE: "1", STACKS_DELEGATE: "1" });
   });
+
+  it("matches child environment names exactly", () => {
+    const inherited = {
+      Claude_Test: "claude",
+      Foreman_Home: "foreman",
+      Log_Level: "trace",
+      Gemini_Api_Key: "test-value",
+      Agy_Delegate: "0",
+      Stacks_Delegate: "0",
+      Path: "path",
+    };
+    expect(agyEnvironment(inherited, ssh, platform)).toEqual({
+      ...inherited,
+      AGY_DELEGATE: "1",
+      STACKS_DELEGATE: "1",
+    });
+  });
+
+  it("drops unset variables and overrides inherited delegate markers", () => {
+    expect(
+      agyEnvironment(
+        { PATH: "/bin", UNSET: undefined, AGY_DELEGATE: "0", STACKS_DELEGATE: "0" },
+        { alive: false, launchdSocket: undefined },
+        platform,
+      ),
+    ).toEqual({ PATH: "/bin", AGY_DELEGATE: "1", STACKS_DELEGATE: "1" });
+  });
+
+  it.each([
+    { inherited: undefined, alive: false, expected: "/launchd" },
+    { inherited: "/dead", alive: false, expected: "/launchd" },
+    { inherited: "/live", alive: true, expected: "/live" },
+  ])("selects SSH socket $expected", ({ inherited, alive, expected }) => {
+    expect(
+      agyEnvironment({ SSH_AUTH_SOCK: inherited }, { alive, launchdSocket: "/launchd" }, platform)
+        .SSH_AUTH_SOCK,
+    ).toBe(expected);
+  });
 });
