@@ -11,7 +11,7 @@ import { Clock, Effect } from "effect";
 import { QUIET_AFTER_MS } from "../core/monitor/attention";
 import * as Store from "../core/runs/store";
 import type { Inbound, ProviderConnection, ProviderEvent } from "../providers/contract";
-import { activeStates, providerOf } from "../schemas/daemon";
+import { activeStates } from "../schemas/daemon";
 import { abandonQuestion } from "./abandoned-questions";
 import * as LiveState from "./live-state";
 import { checkReadOnlyTurn } from "./read-only-check";
@@ -19,12 +19,6 @@ import type { Registry, Run } from "./registry";
 import { toRunEvents } from "./run-events";
 import { isStaleMessage } from "./stale";
 import type { Turns } from "./turns";
-
-/** What the supervisor knows about the provider that sent the message. */
-export interface ProviderFacts {
-  /** The provider's name in run warnings ("agy"). */
-  readonly displayName: string;
-}
 
 type EventOf<Tag extends ProviderEvent["_tag"]> = Extract<ProviderEvent, { _tag: Tag }>;
 
@@ -38,13 +32,12 @@ const refreshActivity = Effect.fnUntraced(function* (registry: Registry, run: Ru
 const recordDecodeIssue = Effect.fnUntraced(function* (
   registry: Registry,
   run: Run,
-  facts: ProviderFacts,
   issue: EventOf<"DecodeIssue">,
 ) {
   yield* Effect.logWarning("supervisor.notification.invalid").pipe(
     Effect.annotateLogs({ method: issue.method }),
   );
-  const warning = `${facts.displayName} ${issue.method} notification could not be decoded; run foreman doctor to check compatibility.`;
+  const warning = `agy ${issue.method} notification could not be decoded; run foreman doctor to check compatibility.`;
   if (!run.record.warnings.includes(warning))
     yield* registry.save(run, { warnings: [...run.record.warnings, warning] });
 });
@@ -170,17 +163,15 @@ export const handleNotification = Effect.fn("supervisor.notification")(function*
   turns: Turns,
   run: Run,
   connection: ProviderConnection,
-  facts: ProviderFacts,
   inbound: Inbound,
 ) {
   const now = yield* Clock.currentTimeMillis;
   yield* refreshActivity(registry, run, now);
   // A synthesized message (raw null) has nothing to log.
-  if (inbound.raw !== null)
-    yield* Store.appendProviderMessage(run.dir, providerOf(run.record), inbound.raw);
+  if (inbound.raw !== null) yield* Store.appendProviderMessage(run.dir, inbound.raw);
   const { events } = inbound;
   for (const event of events)
-    if (event._tag === "DecodeIssue") yield* recordDecodeIssue(registry, run, facts, event);
+    if (event._tag === "DecodeIssue") yield* recordDecodeIssue(registry, run, event);
   const unrecognized = events.find((event) => event._tag === "Unrecognized");
   if (unrecognized) return yield* recordUnrecognized(registry, run, unrecognized.method);
   if (events.length > 0 && events.every((event) => event._tag === "Activity")) return;

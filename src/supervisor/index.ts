@@ -26,22 +26,17 @@ import { defectTrace } from "../logging";
 import {
   type Inbound,
   isProviderUnavailable,
+  type Provider,
   type ProviderDescriptor,
-  type ProviderId,
   type QuestionCall,
   QuestionCancelled,
   QuestionRefused,
 } from "../providers/contract";
 import { RpcError, RpcRequestTimeout } from "../providers/jsonrpc";
-import { wordingFor } from "../providers/wording";
-import {
-  activeStates,
-  type DaemonRequestBody,
-  type DaemonResult,
-  providerOf,
-} from "../schemas/daemon";
+import { providerWording } from "../providers/wording";
+import { activeStates, type DaemonRequestBody, type DaemonResult } from "../schemas/daemon";
 import { Host } from "../services/host";
-import { type LiveConnection, makeConnections, makeProviders, type Providers } from "./connections";
+import { type LiveConnection, makeConnections, makeProvider } from "./connections";
 import { detail } from "./detail";
 import { handleNotification } from "./notifications";
 import { overview } from "./overview";
@@ -51,10 +46,7 @@ import { makeRegistry, type Run } from "./registry";
 import { makeTurns } from "./turns";
 import { acceptedCursor, groupFor, wait } from "./wait";
 
-/**
- * Maps a request's failure to a public error. Provider failures are worded and tagged for
- * `provider`, the provider of the run the request names.
- */
+/** Maps a request's failure to a public error; provider failures are worded for `provider`. */
 const requestFailure = (
   error: unknown,
   body: DaemonRequestBody,
@@ -69,7 +61,7 @@ const requestFailure = (
   if (isProviderUnavailable(error) && "name" in body && body.name !== undefined) {
     const detail = error.detail ?? `${provider.displayName} is unavailable`;
     return provider.unavailable(
-      `Run ${body.name}, ${provider.displayName} ${JSON.stringify(provider.binary)}: ${detail}${detail.includes("foreman doctor") ? "" : `. Run foreman doctor and inspect ${wordingFor(provider.id).logs} under ${home} before retrying.`}`,
+      `Run ${body.name}, ${provider.displayName} ${JSON.stringify(provider.binary)}: ${detail}${detail.includes("foreman doctor") ? "" : `. Run foreman doctor and inspect ${providerWording.logs} under ${home} before retrying.`}`,
     );
   }
   if (error instanceof RpcRequestTimeout)
@@ -170,7 +162,7 @@ const alreadyResolved = (name: string, id: string, state: string | undefined) =>
     detail: `Question ${id} in run ${name} was resolved as ${state}; nothing was sent. Use foreman answer ${name} ${id} "<text>" to send a late answer or correction.`,
   });
 
-const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Providers) {
+const buildSupervisor = Effect.fn("supervisor.build")(function* (provider: Provider) {
   const path = yield* Path.Path;
   const config = yield* AppConfig;
   const host = yield* Host;
@@ -185,12 +177,8 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
   };
   // The session id is saved before the first turn starts; the run lock orders its reply and
   // early notifications.
-  const route = (connection: LiveConnection, session: string) =>
-    Effect.sync(() =>
-      [...registry.runs.values()].find(
-        (run) => run.record.threadId === session && providerOf(run.record) === connection.provider,
-      ),
-    );
+  const route = (session: string) =>
+    Effect.sync(() => [...registry.runs.values()].find((run) => run.record.threadId === session));
   const notification = Effect.fnUntraced(function* (
     connection: LiveConnection,
     inbound: Inbound,
@@ -203,30 +191,28 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
       return yield* Effect.logDebug("supervisor.notification.unrouted").pipe(
         Effect.annotateLogs({ method: inbound.method }),
       );
-    const run = yield* route(connection, inbound.session);
+    const run = yield* route(inbound.session);
     if (!run)
       return yield* Effect.logDebug("supervisor.thread.unknown").pipe(
         Effect.annotateLogs({ method: inbound.method }),
       );
-    const provider = yield* connections.describe(connection.provider);
-    const facts = { displayName: provider.displayName };
     yield* registry.enqueue(
       run,
       Effect.suspend(() =>
         registry.isCurrent(run)
-          ? handleNotification(registry, turns, run, connection, facts, inbound)
+          ? handleNotification(registry, turns, run, connection, inbound)
           : Effect.void,
       ),
     );
   });
   const question = Effect.fnUntraced(function* (connection: LiveConnection, call: QuestionCall) {
-    const run = yield* route(connection, call.session);
+    const run = yield* route(call.session);
     if (!run) return yield* rejectUnknownThread(call);
     yield* registry.enqueue(
       run,
       Effect.gen(function* () {
         if (!registry.isCurrent(run)) return yield* rejectUnknownThread(call);
-        yield* Store.appendProviderMessage(run.dir, connection.provider, call.raw);
+        yield* Store.appendProviderMessage(run.dir, call.raw);
         yield* questions.receive(run, connection.generation, call);
       }),
     );
@@ -237,7 +223,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
     registry,
     notification,
     question,
-    providers,
+    provider,
   );
   const questions = yield* makeQuestions(registry);
   const turns = yield* makeTurns(registry, connections, config);
@@ -328,7 +314,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
           const accepted = yield* acceptedCursor(run);
           yield* questions.resolve(
             run,
-            (yield* connections.forRun(run)).generation,
+            (yield* connections.get).generation,
             body.question,
             body.text,
             "answered",
@@ -416,7 +402,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
     const { session, connection } = yield* run.lock.withPermits(1)(
       Effect.gen(function* () {
         yield* registry.requireCurrent(run);
-        return { session: run.record.threadId, connection: yield* connections.forRun(run) };
+        return { session: run.record.threadId, connection: yield* connections.get };
       }),
     );
     if (session === null) return yield* new RunConflict({ detail: TURN_NOT_ACTIVE });
@@ -561,11 +547,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
                 yield* questions.supersede(run);
                 break;
               case "Interrupt":
-                yield* turns.interrupt(
-                  run,
-                  yield* connections.forRun(run),
-                  body.source ?? "orchestrator",
-                );
+                yield* turns.interrupt(run, yield* connections.get, body.source ?? "orchestrator");
                 break;
               case "Defer": {
                 const question = yield* questions.inspect(run, body.question);
@@ -575,7 +557,7 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
                   });
                 yield* questions.resolve(
                   run,
-                  (yield* connections.forRun(run)).generation,
+                  (yield* connections.get).generation,
                   body.question,
                   deferral + (body.note === undefined ? "" : `\n\nOrchestrator note: ${body.note}`),
                   "deferred",
@@ -592,25 +574,11 @@ const buildSupervisor = Effect.fn("supervisor.build")(function* (providers: Prov
       }
     }
   });
-  const requestProvider = (body: DaemonRequestBody): ProviderId => {
-    if (body._tag === "Start") return body.provider ?? "agy";
-    if (!("name" in body) || body.name === undefined) return "agy";
-    const run = registry.runs.get(body.name);
-    return run === undefined ? "agy" : providerOf(run.record);
-  };
   return {
     handler: (body: DaemonRequestBody) =>
       Effect.gen(function* () {
         const work = dispatch(body).pipe(
-          Effect.catchCause((cause) =>
-            providers
-              .describe(requestProvider(body))
-              .pipe(
-                Effect.flatMap((provider) =>
-                  rejectRequest(body, cause, config.home, provider, path),
-                ),
-              ),
-          ),
+          Effect.catchCause((cause) => rejectRequest(body, cause, config.home, provider, path)),
           Effect.provide(context),
         );
         if (
@@ -640,12 +608,10 @@ export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
     AppConfig | Host | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
   >();
   const host = yield* Host;
-  const providers = yield* makeProviders(config, host.version, host.executable);
-  // Failures before the supervisor exists can't name a run's provider.
-  const agy = yield* providers.describe("agy");
+  const provider = yield* makeProvider(config, host.version, host.executable);
   const ready = yield* Deferred.make<Effect.Success<ReturnType<typeof buildSupervisor>>, unknown>();
   const initialize = yield* Effect.cached(
-    buildSupervisor(providers).pipe(
+    buildSupervisor(provider).pipe(
       Scope.provide(scope),
       Effect.provide(context),
       Effect.tap((value) => Deferred.succeed(ready, value)),
@@ -656,7 +622,7 @@ export const makeSupervisor = Effect.fn("supervisor.make")(function* () {
     shutdown: Scope.close(scope, Exit.void),
     handler: (body: DaemonRequestBody) =>
       initialize.pipe(
-        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, agy, path)),
+        Effect.catchCause((cause) => rejectRequest(body, cause, config.home, provider, path)),
         Effect.flatMap((value) => value.handler(body)),
       ),
     busy: initialize.pipe(

@@ -123,14 +123,14 @@ it.effect("refuses a version 4 run.json as unsupported", () =>
 it.effect("appends agy raw messages to agy.jsonl and checks its version header", () =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup({ ...baseRecord, provider: "agy" });
-    expect(Store.rawLogName("agy")).toBe("agy.jsonl");
-    yield* Store.appendProviderMessage(dir, "agy", { method: "session/update" });
+    expect(Store.RAW_LOG).toBe("agy.jsonl");
+    yield* Store.appendProviderMessage(dir, { method: "session/update" });
     const line = JSON.parse((yield* fs.readFileString(`${dir}/agy.jsonl`)).trim());
     expect(line).toMatchObject({ method: "session/update", formatVersion: 1 });
 
     yield* fs.writeFileString(`${dir}/agy.jsonl`, `${JSON.stringify({ formatVersion: 4 })}\n`);
     expectFormatVersionRefusal(
-      yield* Effect.flip(Store.appendProviderMessage(dir, "agy", { method: "again" })),
+      yield* Effect.flip(Store.appendProviderMessage(dir, { method: "again" })),
     );
     expectFormatVersionRefusal(yield* Effect.flip(Store.writeRun(dir, baseRecord)));
   }).pipe(Effect.provide(NodeServices.layer)),

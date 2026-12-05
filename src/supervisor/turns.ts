@@ -21,14 +21,12 @@ import { causeFields } from "../logging";
 import {
   isProviderUnavailable,
   type ProviderConnection,
-  type ProviderId,
   type SessionSettings,
 } from "../providers/contract";
 import { RpcError, RpcRequestTimeout } from "../providers/jsonrpc";
 import {
   activeStates,
   type DaemonRequestBody,
-  providerOf,
   type RunName,
   type RunRecord,
   type TurnKind,
@@ -37,21 +35,19 @@ import { DEFAULT_EFFORT } from "../schemas/provider";
 import type { Connections } from "./connections";
 import { preamble, timeUp } from "./prompts";
 import { questionTimeout } from "./questions";
-import { turnStartSnapshot, UNSANDBOXED_READ_ONLY } from "./read-only-check";
+import { READ_ONLY_WARNING, turnStartSnapshot } from "./read-only-check";
 import type { Registry, Run } from "./registry";
 
 /** The warnings a new run starts with: the provider's own, then any about its read-only mode. */
 function startWarnings(
-  provider: ProviderId,
   write: boolean,
   compatibility: string | null,
   diagnostics: readonly string[],
 ): string[] {
-  const readOnly = write ? undefined : UNSANDBOXED_READ_ONLY.get(provider);
   return [
     ...(compatibility ? [compatibility] : []),
     ...diagnostics,
-    ...(readOnly === undefined ? [] : [readOnly]),
+    ...(write ? [] : [READ_ONLY_WARNING]),
   ];
 }
 
@@ -131,7 +127,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     error instanceof RpcError || isProviderUnavailable(error) || error instanceof RpcRequestTimeout;
   /** Parks the run in `unknown` until the provider reports the turn ended or recovery gives up. */
   const markUnconfirmed = Effect.fnUntraced(function* (run: Run, by: string, failure: unknown) {
-    const provider = yield* connections.describe(providerOf(run.record));
+    const { provider } = connections;
     const reason = unconfirmedReason(failure);
     yield* Effect.logWarning("supervisor.interrupt.unconfirmed").pipe(
       Effect.annotateLogs({
@@ -239,7 +235,6 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       return yield* new RunConflict({
         detail: `${body.name} has unreadable run data in ${yield* Store.runDirectory(config.home, body.name)}; preserve and inspect that directory before reusing the name.`,
       });
-    const providerId: ProviderId = body.provider ?? "agy";
     const prepare = Effect.gen(function* () {
       if (body.newWorktree)
         yield* createWorktree(body.worktree, body.name, body.from, (owned) => {
@@ -250,25 +245,24 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         yield* setupWorktree(
           worktree,
           body.setup,
-          yield* connections.environment(providerId),
+          yield* connections.provider.environment,
           body.budgetMs,
         );
       const validated = yield* validateWorktree(worktree, body.skipDepsCheck);
       yield* available;
-      const provider = yield* connections.describe(providerId);
-      const connection = yield* connections.get(providerId);
+      const { provider } = connections;
+      const connection = yield* connections.get;
       // Inspected here first so an unreadable hooks file reports PermissionDenied; the
       // provider's trust check can only report untrusted hooks.
-      yield* provider.hasRepoHooks(validated.mainCheckout, validated.worktree);
-      yield* connection.hookTrust(validated.mainCheckout, validated.worktree);
+      yield* provider.hasRepoHooks(validated.worktree);
+      yield* connection.hookTrust(validated.worktree);
       return {
         validated,
         model: body.model ?? (yield* provider.defaultModel),
         warnings: startWarnings(
-          providerId,
           body.write,
-          yield* connections.compatibilityWarning(providerId),
-          yield* connections.warnings(providerId),
+          yield* provider.compatibilityWarning,
+          yield* connections.warnings,
         ),
       };
     });
@@ -313,7 +307,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
         const record: RunRecord = {
           name: body.name,
           threadId: null,
-          provider: providerId,
+          provider: "agy",
           group: validated.mainCheckout,
           worktree: validated.worktree,
           baseCommit: validated.baseCommit,
@@ -343,7 +337,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     yield* Effect.gen(function* () {
       let turnRequested = false;
       const open = Effect.gen(function* () {
-        const connection = yield* connections.forRun(run);
+        const connection = yield* connections.get;
         run.serverGeneration = connection.generation;
         run.retireServer = connections.retire(connection);
         const opened = yield* connection.open(run.record.name, sessionSettings(run.record));
@@ -376,7 +370,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
                 if (Cause.hasDies(cause) || Cause.hasInterrupts(cause))
                   return yield* Effect.failCause(cause);
                 const error = cause.reasons.find(Cause.isFailReason)?.error;
-                const provider = yield* connections.describe(providerOf(run.record));
+                const { provider } = connections;
                 if (error instanceof RpcRequestTimeout)
                   return yield* Effect.fail(
                     provider.unavailable(
@@ -452,8 +446,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
    */
   const checkFollowupEffort = Effect.fnUntraced(function* (run: Run, effort: string | undefined) {
     if (effort === undefined) return;
-    const provider = yield* connections.describe(providerOf(run.record));
-    yield* provider.checkEffort(run.record.model, effort);
+    yield* connections.provider.checkEffort(run.record.model, effort);
   });
   const reserveFollowup = Effect.fnUntraced(function* (run: Run) {
     if (run.record.state === "waiting") {
@@ -474,7 +467,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       });
     if (!run.record.threadId)
       return yield* new RunConflict({
-        detail: `${run.record.name} has no ${(yield* connections.describe(providerOf(run.record))).displayName} thread because its start did not create one. Start a new run with a different name; see foreman start --help.`,
+        detail: `${run.record.name} has no ${connections.provider.displayName} thread because its start did not create one. Start a new run with a different name; see foreman start --help.`,
       });
     yield* registry
       .state(run, "starting")
@@ -486,7 +479,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     body: Extract<DaemonRequestBody, { _tag: "Followup" }>,
     threadId: string,
   ) {
-    const connection = yield* connections.forRun(run);
+    const connection = yield* connections.get;
     run.serverGeneration = connection.generation;
     run.retireServer = connections.retire(connection);
     if (!connection.isLoaded(threadId)) {
@@ -514,7 +507,7 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
       return yield* new RunConflict({
         detail: `No steerable turn is in progress for run ${run.record.name}; run foreman status ${run.record.name} before choosing the next action.`,
       });
-    const connection = yield* connections.forRun(run);
+    const connection = yield* connections.get;
     yield* connection.steer(run.record.threadId, run.record.activeTurnId, message);
     yield* registry.event(run, { _tag: "Steered", message });
   });
@@ -523,9 +516,8 @@ export const makeTurns = Effect.fn("supervisor.turns")(function* (
     steerOrRefuse(run, message).pipe(
       Effect.catchTag("SteerRefused", () =>
         Effect.gen(function* () {
-          const provider = yield* connections.describe(providerOf(run.record));
           return yield* new RunConflict({
-            detail: `${provider.displayName} refused the steer for run ${run.record.name}; run foreman status ${run.record.name}, then wait for the active turn before sending a followup.`,
+            detail: `${connections.provider.displayName} refused the steer for run ${run.record.name}; run foreman status ${run.record.name}, then wait for the active turn before sending a followup.`,
           });
         }),
       ),

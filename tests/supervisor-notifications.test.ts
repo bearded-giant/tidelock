@@ -20,7 +20,6 @@ const baseRecord = Schema.decodeUnknownSync(Schema.fromJsonString(RunRecord))(
 
 // The provider's child process is the third party here; nothing in these cases calls it.
 const unusedConnection: ProviderConnection = {
-  provider: "agy",
   generation: Symbol("test"),
   inbound: Stream.empty,
   questions: Stream.empty,
@@ -47,8 +46,6 @@ const services = Layer.mergeAll(
     pid: process.pid,
   }),
 );
-
-const facts = { displayName: "agy" };
 
 /**
  * An idle run, with the supervisor pieces that apply its messages. A run loaded as active
@@ -83,8 +80,8 @@ const setup = Effect.fnUntraced(function* (provider: ProviderId) {
   const turns = yield* makeTurns(registry, connections, config);
   const run = yield* registry.lookup(record.name);
   const apply = (inbound: Inbound) =>
-    handleNotification(registry, turns, run, unusedConnection, facts, inbound);
-  const rawLog = path.join(dir, Store.rawLogName(provider));
+    handleNotification(registry, turns, run, unusedConnection, inbound);
+  const rawLog = path.join(dir, Store.RAW_LOG);
   const readRaw = fs
     .exists(rawLog)
     .pipe(

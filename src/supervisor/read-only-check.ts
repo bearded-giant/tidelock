@@ -1,6 +1,6 @@
 /**
- * The changed-files check for read-only turns on providers whose read-only mode leaves shell
- * commands unsandboxed (agy). A checked turn snapshots the worktree's changed paths with a
+ * The changed-files check for read-only turns: agy's read-only mode leaves shell commands
+ * unsandboxed. A checked turn snapshots the worktree's changed paths with a
  * content hash each when it begins; when it ends, any path that appeared, disappeared or
  * changed fails the turn. The snapshot rules are plain functions; git runs only in
  * `readSnapshot`.
@@ -10,27 +10,15 @@ import { ChildProcess } from "effect/process";
 import { commandResult } from "../core/process";
 import { readGitStatus } from "../core/runs/worktree";
 import { WorktreeInvalid } from "../errors";
-import type { ProviderId } from "../providers/contract";
-import { providerOf, type RunRecord, type TurnKind } from "../schemas/daemon";
+import type { RunRecord, TurnKind } from "../schemas/daemon";
 import type { Registry, Run } from "./registry";
 
-/**
- * Providers whose read-only mode covers their edit tools but not their shell commands, with
- * the warning their read-only runs carry.
- */
-export const UNSANDBOXED_READ_ONLY: ReadonlyMap<ProviderId, string> = new Map([
-  [
-    "agy",
-    "read-only on agy blocks agy's edit tools but not shell commands; a read-only turn that changes files fails.",
-  ],
-]);
+/** The warning a read-only run carries: agy's read-only mode covers its edit tools only. */
+export const READ_ONLY_WARNING =
+  "read-only on agy blocks agy's edit tools but not shell commands; a read-only turn that changes files fails.";
 
-/**
- * Whether foreman checks the worktree after this turn: a read-only or hand-off turn on a
- * provider whose read-only mode leaves shell commands unsandboxed.
- */
+/** Whether foreman checks the worktree after this turn: a read-only or hand-off turn. */
 export function checksReadOnly(record: RunRecord, kind: TurnKind): boolean {
-  if (!UNSANDBOXED_READ_ONLY.has(providerOf(record))) return false;
   return record.sandbox === "read-only" || kind === "handoff";
 }
 
@@ -191,7 +179,7 @@ export const checkReadOnlyTurn = Effect.fnUntraced(function* (registry: Registry
   if (!(yield* fs.exists(run.record.worktree))) return null;
   const changed = changedSince(before, yield* readSnapshot(run.record.worktree));
   if (changed.length === 0) return null;
-  const message = `read-only ${providerOf(run.record)} run changed files: ${changed.join(", ")}`;
+  const message = `read-only agy run changed files: ${changed.join(", ")}`;
   if (!run.record.warnings.includes(message))
     yield* registry.save(run, { warnings: [...run.record.warnings, message] });
   return { message };

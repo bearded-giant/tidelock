@@ -52,7 +52,7 @@ it.effect("reuses the format check for the log just written and detects external
           : fs.stream(file, options),
     };
     const write = (method: string) =>
-      Store.appendProviderMessage(dir, "agy", { method }).pipe(
+      Store.appendProviderMessage(dir, { method }).pipe(
         Effect.provideService(FileSystem.FileSystem, observed),
       );
     yield* write("first");
@@ -396,8 +396,8 @@ it.effect("captures unfamiliar provider fields with an explicit storage version"
   Effect.gen(function* () {
     const { fs, path, dir } = yield* setup();
     const message = { method: "new/method", params: { future: true } };
-    yield* Store.appendProviderMessage(dir, "agy", message);
-    yield* Store.appendProviderMessage(dir, "agy", message);
+    yield* Store.appendProviderMessage(dir, message);
+    yield* Store.appendProviderMessage(dir, message);
     expect(yield* fs.readFileString(path.join(dir, "agy.jsonl"))).toBe(
       `${JSON.stringify({ ...message, formatVersion: 1 })}\n${JSON.stringify({ ...message, formatVersion: 1 })}\n`,
     );
@@ -496,7 +496,7 @@ it.effect.each<"run.json" | "events.jsonl" | "questions.jsonl" | "agy.jsonl">([
     const attempts = [
       Store.writeRun(dir, { ...run, state: "lost" }),
       Store.appendEvent(dir, { _tag: "Other", method: "probe" }),
-      Store.appendProviderMessage(dir, "agy", { method: "probe" }),
+      Store.appendProviderMessage(dir, { method: "probe" }),
     ];
     for (const attempt of attempts) expect((yield* Effect.result(attempt))._tag).toBe("Failure");
     expect(yield* fs.readFileString(`${dir}/${file}`)).toBe(bytes);
@@ -542,7 +542,7 @@ it.effect.each([
 ])("redacts secret-looking values in wire capture and command tails: %s", (secret) =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup();
-    yield* Store.appendProviderMessage(dir, "agy", {
+    yield* Store.appendProviderMessage(dir, {
       method: "item/completed",
       params: { output: `useful ${secret}`, secret: "private-value" },
     });
@@ -570,7 +570,7 @@ it.effect("bounds diagnostic capture and retains one rotated file", () =>
       `${dir}/agy.jsonl`,
       `${JSON.stringify({ method: "legacy", params: "x".repeat(5_000_001) })}\n`,
     );
-    yield* Store.appendProviderMessage(dir, "agy", {
+    yield* Store.appendProviderMessage(dir, {
       method: "after-rotation",
       params: "PRIVATE_SENTINEL",
     });
@@ -582,7 +582,7 @@ it.effect("bounds diagnostic capture and retains one rotated file", () =>
 it.effect("versions the bounded omission of an oversized incoming raw record", () =>
   Effect.gen(function* () {
     const { fs, dir } = yield* setup();
-    yield* Store.appendProviderMessage(dir, "agy", {
+    yield* Store.appendProviderMessage(dir, {
       method: "probe",
       params: "ordinary ".repeat(600_000),
     });

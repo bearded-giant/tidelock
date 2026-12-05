@@ -19,10 +19,10 @@ import type { RunFailure as RunFailureSchema, TokenTotals, TurnKind } from "../s
 
 type RunFailure = typeof RunFailureSchema.Type;
 
-import type { Access, ProviderId } from "../schemas/provider";
+import type { Access } from "../schemas/provider";
 import type { RpcError, RpcRequestTimeout } from "./jsonrpc";
 
-export type { Access, ProviderId, RpcError, RpcRequestTimeout };
+export type { Access, RpcError, RpcRequestTimeout };
 
 /** The provider's conversation id: an agy session id. */
 export type SessionId = string;
@@ -214,7 +214,6 @@ export interface Resumed {
  * provider's public unavailable error, `RpcRequestTimeout`, or `RpcError` for a refusal.
  */
 export interface ProviderConnection {
-  readonly provider: ProviderId;
   /** Changes on every new child; runs and held questions are tied to one generation. */
   readonly generation: symbol;
   /** Notifications, decoded and routed. Ends or fails when the child goes away. */
@@ -266,7 +265,6 @@ export interface ProviderConnection {
    * @throws {RepoHooksUntrusted} When hooks exist but the provider won't run them.
    */
   readonly hookTrust: (
-    mainCheckout: string,
     worktree: string,
   ) => Effect.Effect<void, ProviderUnavailable | RepoHooksUntrusted | RpcError | RpcRequestTimeout>;
 }
@@ -277,7 +275,6 @@ export interface ProviderConnection {
  * none of these require any.
  */
 export interface ProviderDescriptor {
-  readonly id: ProviderId;
   /** The provider's name in messages ("agy"). */
   readonly displayName: string;
   /** The configured executable, quoted in unavailable errors. */
@@ -297,7 +294,6 @@ export interface ProviderDescriptor {
    * @throws {RepoHooksUntrusted} When inspecting the hooks file fails for another reason.
    */
   readonly hasRepoHooks: (
-    mainCheckout: string,
     worktree: string,
   ) => Effect.Effect<boolean, PermissionDenied | RepoHooksUntrusted>;
   /**

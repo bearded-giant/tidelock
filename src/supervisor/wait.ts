@@ -2,13 +2,12 @@ import { Clock, DateTime, Effect, Schema } from "effect";
 import { mainCheckout } from "../core/main-checkout";
 import { readEvents, readHandoff } from "../core/runs/store";
 import { Usage } from "../errors";
-import { wordingFor } from "../providers/wording";
+import { providerWording } from "../providers/wording";
 import {
   activeStates,
   Cursor,
   type DaemonRequestBody,
   type DaemonResult,
-  providerOf,
   RunName,
   type WaitOutcome,
 } from "../schemas/daemon";
@@ -175,7 +174,7 @@ const attention = Effect.fnUntraced(function* (
         summary:
           event.to === "failed"
             ? "supervisor operation failed"
-            : `${wordingFor(providerOf(run.record)).server} or daemon went away`,
+            : `${providerWording.server} or daemon went away`,
         digest,
         handoff: null,
       });

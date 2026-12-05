@@ -24,7 +24,6 @@ import {
   retireStoredEvent,
   StorageHeader,
 } from "../../schemas/daemon";
-import type { ProviderId } from "../../schemas/provider";
 import { readGitStatus } from "./worktree";
 
 const decodeStored = Effect.fnUntraced(function* <A>(
@@ -115,10 +114,10 @@ const rememberVersion = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
   checksFor(fs).set(file, fileStamp(yield* fs.stat(file)));
 });
-/** The raw protocol log a provider's messages are appended to. */
-export const rawLogName = (provider: ProviderId) => `${provider}.jsonl`;
+/** The raw protocol log agy's messages are appended to. */
+export const RAW_LOG = "agy.jsonl";
 
-const versionedLogs = ["events.jsonl", "questions.jsonl", rawLogName("agy")];
+const versionedLogs = ["events.jsonl", "questions.jsonl", RAW_LOG];
 
 const forgetVersions = Effect.fnUntraced(function* (dir: string) {
   const path = yield* Path.Path;
@@ -480,11 +479,10 @@ export const appendEvent = Effect.fn("runs.appendEvent")(function* (
 /** Appends one raw protocol message to the provider's log, redacted and rotated. */
 export const appendProviderMessage = Effect.fn("runs.appendProviderMessage")(function* (
   runDir: string,
-  provider: ProviderId,
   message: unknown,
 ) {
   const path = yield* Path.Path;
-  const file = path.join(runDir, rawLogName(provider));
+  const file = path.join(runDir, RAW_LOG);
   yield* assertSupported(runDir);
   const text = yield* encodeStored(Schema.Unknown, message, true);
   yield* repairTail(file);

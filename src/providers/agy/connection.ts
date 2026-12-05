@@ -73,7 +73,6 @@ const makeConnection = Effect.fnUntraced(function* (live: Live) {
   const locks: SessionLocks = new Map();
   yield* readMessages(live, locks).pipe(Effect.forkScoped);
   const connection: ProviderConnection = {
-    provider: "agy",
     generation: Symbol("agy"),
     inbound: Stream.fromQueue(live.inbound),
     questions: Stream.fromQueue(live.questions),
@@ -85,8 +84,7 @@ const makeConnection = Effect.fnUntraced(function* (live: Live) {
     steer: (session, turn, input) => steerSession(live, locks, session, turn, input),
     interrupt: (session) => interruptSession(live, session),
     ask: (session, question) => askQuestion(live, session, question),
-    hookTrust: (_mainCheckout, worktree) =>
-      agyHookTrust(worktree).pipe(Effect.asVoid, Effect.provide(context)),
+    hookTrust: (worktree) => agyHookTrust(worktree).pipe(Effect.asVoid, Effect.provide(context)),
   };
   return connection;
 });

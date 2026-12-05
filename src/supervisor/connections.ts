@@ -1,12 +1,12 @@
 /**
- * One lazily started connection per provider, and what happens when one goes away.
+ * The lazily started provider connection, and what happens when it goes away.
  *
  * A connection starts on first use and gets a new generation each time; runs and held
  * questions are tied to the generation they used. When a connection ends unexpectedly, every
  * active run on it becomes lost. A deliberate close (retirement or daemon shutdown) loses
- * nothing more. Each child's stderr is redacted into a per-provider log under the home.
+ * nothing more. Each child's stderr is redacted into a log under the home.
  *
- * This is the composition root for providers: the only supervisor module that imports a
+ * This is the composition root for the provider: the only supervisor module that imports the
  * provider's own modules.
  */
 import {
@@ -29,12 +29,9 @@ import {
   isProviderUnavailable,
   type Provider,
   type ProviderConnection,
-  type ProviderDescriptor,
-  type ProviderId,
   type QuestionCall,
 } from "../providers/contract";
-import { wordingFor } from "../providers/wording";
-import { providerOf, type RunRecord } from "../schemas/daemon";
+import { providerWording } from "../providers/wording";
 import type { Registry } from "./registry";
 import { makeStderrLog } from "./stderr-log";
 
@@ -56,65 +53,33 @@ export type QuestionHandler = (
   call: QuestionCall,
 ) => Effect.Effect<void, unknown, FileSystem.FileSystem | Path.Path>;
 
-/** A registered provider and where the supervisor logs its child's stderr. */
-interface Registration {
-  readonly provider: Provider;
-  /** The stderr log, relative to the home. */
-  readonly stderrLog: string;
-}
-
-/** The providers this daemon runs, by id. A provider absent here can't run. */
-export interface Providers {
-  /**
-   * The descriptor of a registered provider. Runs are only ever created for registered
-   * providers, so a miss is a defect.
-   */
-  readonly describe: (provider: ProviderId) => Effect.Effect<ProviderDescriptor>;
-  readonly registrations: Partial<Record<ProviderId, Registration>>;
-}
-
-/** Builds the daemon's providers. Building starts no child. */
-export const makeProviders = Effect.fn("supervisor.providers")(function* (
+/** Builds the daemon's provider. Building starts no child. */
+export const makeProvider = (
   config: AppConfig["Service"],
   version: string,
   executable: readonly string[],
-) {
-  const agy = yield* makeAgyProvider({
+) =>
+  makeAgyProvider({
     agyBin: config.agyBin,
     home: config.home,
     inheritedEnvironment: config.inheritedEnvironment,
     version,
     executable,
   });
-  const registrations: Providers["registrations"] = {
-    agy: { provider: agy, stderrLog: "logs/agy-stderr.log" },
-  };
-  const providers: Providers = {
-    registrations,
-    describe: (provider) => {
-      const found = registrations[provider];
-      return found === undefined
-        ? Effect.die(new Error(`No ${provider} provider is registered in this daemon`))
-        : Effect.succeed(found.provider);
-    },
-  };
-  return providers;
-});
 
-const retiredReason = (provider: ProviderId) =>
-  `${wordingFor(provider).server} retired after unconfirmed execution`;
+const STDERR_LOG = "logs/agy-stderr.log";
+const retiredReason = `${providerWording.server} retired after unconfirmed execution`;
 
-function lossReason(cause: Cause.Cause<unknown>, provider: ProviderId): string {
-  const { server } = wordingFor(provider);
+function lossReason(cause: Cause.Cause<unknown>): string {
   const error = cause.reasons.find(Cause.isFailReason)?.error;
-  if (isProviderUnavailable(error)) return error.detail ?? `${server} unavailable`;
-  return `${server} supervision failed`;
+  if (isProviderUnavailable(error)) return error.detail ?? `${providerWording.server} unavailable`;
+  return `${providerWording.server} supervision failed`;
 }
 
-/** The lifecycle of one provider's connection: start, loss, retirement and diagnostics. */
+/** The lifecycle of the provider's connection: start, loss, retirement and diagnostics. */
 const makeSlot = Effect.fnUntraced(function* (
   config: AppConfig["Service"],
-  registration: Registration,
+  provider: Provider,
   registry: Registry,
   inbound: InboundHandler,
   question: QuestionHandler,
@@ -124,8 +89,8 @@ const makeSlot = Effect.fnUntraced(function* (
   const lock = yield* Semaphore.make(1);
   const path = yield* Path.Path;
   const stderrLog = yield* makeStderrLog(
-    path.join(config.home, registration.stderrLog),
-    registration.provider.displayName,
+    path.join(config.home, STDERR_LOG),
+    provider.displayName,
     registry,
   );
   let current: LiveConnection | undefined;
@@ -142,7 +107,7 @@ const makeSlot = Effect.fnUntraced(function* (
     const affected = [...registry.runs.values()].filter(
       (run) => run.serverGeneration === live.generation,
     );
-    const reason = lossReason(cause, registration.provider.id);
+    const reason = lossReason(cause);
     yield* Effect.logError("supervisor.appServer.ended").pipe(
       Effect.annotateLogs({
         names: affected.map((run) => run.record.name).join(", "),
@@ -191,7 +156,7 @@ const makeSlot = Effect.fnUntraced(function* (
     // Registered before the process resources, so this runs after their finalizers.
     yield* Scope.addFinalizer(scope, Deferred.succeed(completed, undefined));
     let generation: symbol | undefined;
-    const connection = yield* registration.provider.connect(stderrLog.sink(() => generation)).pipe(
+    const connection = yield* provider.connect(stderrLog.sink(() => generation)).pipe(
       Scope.provide(scope),
       // A failed start closes the child it may have launched.
       Effect.tapCause((cause) => Scope.close(scope, Exit.failCause(cause))),
@@ -212,22 +177,17 @@ const makeSlot = Effect.fnUntraced(function* (
   return {
     get: lock.withPermits(1)(Effect.suspend(() => (current ? Effect.succeed(current) : start))),
     retire: (live: LiveConnection) =>
-      ended(
-        live,
-        Cause.fail(registration.provider.unavailable(retiredReason(registration.provider.id))),
-      ).pipe(Effect.andThen(close(live)), Effect.provide(context)),
-    compatibilityWarning: registration.provider.compatibilityWarning,
-    environment: registration.provider.environment,
+      ended(live, Cause.fail(provider.unavailable(retiredReason))).pipe(
+        Effect.andThen(close(live)),
+        Effect.provide(context),
+      ),
     warnings: stderrLog.warnings,
   };
 });
 
-type Slot = Effect.Success<ReturnType<typeof makeSlot>>;
-
 /**
- * Builds a connection slot for every registered provider; `get` starts a provider's
- * connection on first use and returns the live one after that. Builds the providers when the
- * caller hasn't.
+ * Builds the provider's connection slot; `get` starts the connection on first use and returns
+ * the live one after that. Builds the provider when the caller hasn't.
  */
 export const makeConnections = Effect.fn("supervisor.connections")(function* (
   config: AppConfig["Service"],
@@ -235,44 +195,16 @@ export const makeConnections = Effect.fn("supervisor.connections")(function* (
   registry: Registry,
   inbound: InboundHandler,
   question: QuestionHandler,
-  built?: Providers,
+  built?: Provider,
 ) {
-  const providers = built ?? (yield* makeProviders(config, version, []));
-  const slots: Partial<Record<ProviderId, Slot>> = {};
-  for (const registration of Object.values(providers.registrations))
-    if (registration !== undefined)
-      slots[registration.provider.id] = yield* makeSlot(
-        config,
-        registration,
-        registry,
-        inbound,
-        question,
-      );
-  const slot = (provider: ProviderId) => {
-    const found = slots[provider];
-    // Runs are only ever created for registered providers, so a miss is a bug.
-    return found === undefined
-      ? Effect.die(new Error(`No ${provider} provider is registered in this daemon`))
-      : Effect.succeed(found);
-  };
-  const get = (provider: ProviderId) => slot(provider).pipe(Effect.flatMap((found) => found.get));
+  const provider = built ?? (yield* makeProvider(config, version, []));
+  const slot = yield* makeSlot(config, provider, registry, inbound, question);
   return {
-    get,
-    /** The connection for the run's provider, started if needed. */
-    forRun: (run: { readonly record: RunRecord }) => get(providerOf(run.record)),
-    retire: (live: LiveConnection) =>
-      slot(live.provider).pipe(Effect.flatMap((found) => found.retire(live))),
+    get: slot.get,
+    retire: slot.retire,
     /** The provider's names, wording and checks, without starting it. */
-    describe: providers.describe,
-    /** The provider's public unavailable error with the given detail. */
-    unavailable: (provider: ProviderId, detail: string) =>
-      providers.describe(provider).pipe(Effect.map((found) => found.unavailable(detail))),
-    compatibilityWarning: (provider: ProviderId) =>
-      slot(provider).pipe(Effect.flatMap((found) => found.compatibilityWarning)),
-    environment: (provider: ProviderId) =>
-      slot(provider).pipe(Effect.flatMap((found) => found.environment)),
-    warnings: (provider: ProviderId) =>
-      slot(provider).pipe(Effect.flatMap((found) => found.warnings)),
+    provider,
+    warnings: slot.warnings,
   };
 });
 

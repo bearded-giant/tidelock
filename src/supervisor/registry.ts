@@ -25,11 +25,10 @@ import { AgyUnavailable, PermissionDenied, RunConflict, RunNotFound } from "../e
 import { causeFields, redactDiagnosticText } from "../logging";
 import type { QuestionCall } from "../providers/contract";
 import { RpcError, RpcRequestTimeout } from "../providers/jsonrpc";
-import { wordingFor } from "../providers/wording";
+import { providerWording } from "../providers/wording";
 import {
   activeStates,
   type InterruptedBy,
-  providerOf,
   type QuestionId,
   type QuestionLine,
   type RunEvent,
@@ -406,10 +405,7 @@ export const makeRegistry = Effect.fn("supervisor.registry")(function* (dataDir:
                   run.recoveryVersion === version
                 ) {
                   yield* run.retireServer;
-                  yield* lost(
-                    run,
-                    `${wordingFor(providerOf(run.record)).server} retired after unconfirmed execution`,
-                  );
+                  yield* lost(run, `${providerWording.server} retired after unconfirmed execution`);
                 }
               }),
             ),

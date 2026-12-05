@@ -40,10 +40,10 @@ import { Overview } from "../src/schemas/monitor";
 import { askOrchestratorDefinition } from "../src/schemas/questions";
 import { Host } from "../src/services/host";
 import { makeSupervisor } from "../src/supervisor";
-import { makeConnections, makeProviders } from "../src/supervisor/connections";
+import { makeConnections, makeProvider } from "../src/supervisor/connections";
 import { deferral, preamble, timeUp } from "../src/supervisor/prompts";
 import { makeQuestions } from "../src/supervisor/questions";
-import { UNSANDBOXED_READ_ONLY } from "../src/supervisor/read-only-check";
+import { READ_ONLY_WARNING } from "../src/supervisor/read-only-check";
 import { makeRegistry } from "../src/supervisor/registry";
 import { makeTurns } from "../src/supervisor/turns";
 import {
@@ -442,7 +442,7 @@ const agy = Effect.fnUntraced(function* (script: AcpScenario, legacy = false, re
     rescript,
     hooks,
     runDir: join(dataDir, "runs/unit"),
-    rawLog: join(dataDir, "runs/unit", Store.rawLogName("agy")),
+    rawLog: join(dataDir, "runs/unit", Store.RAW_LOG),
   };
 });
 
@@ -457,7 +457,7 @@ const agyPreflightFixture = Effect.fnUntraced(function* () {
     registry,
     () => Effect.void,
     () => Effect.void,
-    yield* makeProviders(config, "test", bridge.executable),
+    yield* makeProvider(config, "test", bridge.executable),
   );
   const turns = yield* makeTurns(registry, servers, config);
   const body = {
@@ -613,12 +613,12 @@ describe("supervisor over the real daemon socket", () => {
                   "",
                   `repo (${f.repo})`,
                   "unit  waiting 0s  turn 1 (start)  gemini-4-neon high read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
-                  `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
+                  `  warning: ${READ_ONLY_WARNING}`,
                   `  next: ${nextPrefix(f.dataDir)} answer unit q1 "<answer>"`,
                   "",
                   `a-other (${other.repo}) · other repo: its own session supervises it`,
                   "foreign  waiting 0s  turn 1 (start)  gemini-4-neon high read-only  budget 0s/1h0m  q1 (blocked) pending 0s, auto-defer in 1m40s: Which path?",
-                  `  warning: ${UNSANDBOXED_READ_ONLY.get("agy")}`,
+                  `  warning: ${READ_ONLY_WARNING}`,
                   "",
                 ].join("\n"),
               );
@@ -3136,9 +3136,9 @@ exec '${realGit}' "$@"
         registry,
         () => Effect.void,
         () => Effect.void,
-        yield* makeProviders(config, "test", bridge.executable),
+        yield* makeProvider(config, "test", bridge.executable),
       );
-      const server = yield* servers.get("agy");
+      const server = yield* servers.get;
       const held = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const completed = yield* Deferred.make<void>();
@@ -5447,7 +5447,7 @@ else {
           model: "gemini-4-neon",
           warnings: [
             expect.stringContaining("is version 1.5.24; compatibility is unverified"),
-            UNSANDBOXED_READ_ONLY.get("agy"),
+            READ_ONLY_WARNING,
           ],
         });
         yield* f.start();

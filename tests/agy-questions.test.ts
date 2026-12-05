@@ -291,7 +291,6 @@ const baseRecord = Schema.decodeUnknownSync(Schema.fromJsonString(RunRecord))(
 
 // agy's child process is the third party here; these cases never call it.
 const unusedConnection: ProviderConnection = {
-  provider: "agy",
   generation: Symbol("agy"),
   inbound: Stream.empty,
   questions: Stream.empty,
@@ -366,14 +365,7 @@ const supervisedRun = Effect.fnUntraced(function* () {
   };
   /** What the agy connection does when the bridge's socket closes: settle, then report. */
   const bridgeLeaves = Deferred.fail(outcome, new QuestionCancelled());
-  const applyAbandoned = handleNotification(
-    registry,
-    turns,
-    run,
-    unusedConnection,
-    { displayName: "agy" },
-    abandoned,
-  );
+  const applyAbandoned = handleNotification(registry, turns, run, unusedConnection, abandoned);
   const journal = Store.readEvents(run.dir).pipe(
     Effect.map((page) => page.events.map((entry) => entry.event)),
   );

@@ -84,7 +84,6 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
   // undefined until a connection completes its handshake.
   let agentVersion: string | null | undefined;
   const provider: Provider = {
-    id: "agy",
     displayName: "agy",
     binary: options.agyBin,
     environment,
@@ -92,7 +91,7 @@ export const makeAgyProvider = Effect.fn("agy.provider")(function* (options: Agy
     defaultModel: Effect.succeed(DEFAULT_MODEL),
     unavailable: (detail) => new AgyUnavailable({ detail }),
     // agy loads hooks from the worktree it runs in, not the main checkout.
-    hasRepoHooks: (_mainCheckout, worktree) =>
+    hasRepoHooks: (worktree) =>
       findAgyHooks(worktree).pipe(
         Effect.map((path) => path !== null),
         Effect.provide(context),
