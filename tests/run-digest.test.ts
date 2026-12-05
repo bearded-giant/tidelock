@@ -270,7 +270,7 @@ describe("human digest", () => {
   it("matches the full RFC example layout", () => {
     expect(renderDigest(fullDigest())).toBe(
       [
-        "run:       unit-a  running  12m04s  (gpt-6.1-sol on agy, high, write)",
+        "run:       unit-a  running  12m04s  (gpt-6.1-sol, high, write)",
         "dir:       ~/.foreman/runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      2 (followup)",
@@ -347,7 +347,7 @@ describe("human digest", () => {
     );
     expect(renderDigest(minimal)).toBe(
       [
-        "run:       unit-a  starting  0s  (gpt-6.1-sol on agy, high, read-only)",
+        "run:       unit-a  starting  0s  (gpt-6.1-sol, high, read-only)",
         "dir:       /runs/unit-a",
         "worktree:  /repo/.claude/worktrees/unit-a",
         "turn:      0",

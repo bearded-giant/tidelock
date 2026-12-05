@@ -19,25 +19,18 @@ export function duration(ms: number): string {
 /** Width of the list's model cell, shared by the row label and the column layout. */
 export const MODEL_CELL_WIDTH = 16;
 
-/** The provider's short tag, or null when the view names none. */
-export function providerTag(run: Pick<RunView, "provider">): string | null {
-  return run.provider ?? null;
-}
-
 /** Effort as the list shows it: medium reads `med`, and a fixed-effort model has none. */
 export function effortLabel(effort: string): string | null {
   if (effort === "none") return null;
   return effort === "medium" ? "med" : effort;
 }
 
-/** Builds the model cell, clipping only the model so the tag and effort stay readable. */
-export function taggedModelLabel(tag: string | null, model: string, effort: string | null): string {
-  const prefix = tag === null ? "" : `${tag} `;
+/** Builds the model cell, clipping only the model so the effort stays readable. */
+export function modelLabel(model: string, effort: string | null): string {
   const suffix = effort === null ? "" : ` · ${effort}`;
   // One cell stays free so the label never touches the status column.
-  const room = Math.max(1, MODEL_CELL_WIDTH - 1 - prefix.length - suffix.length);
-  const name = tag === null ? model : model.replace(/^gemini-/, "");
-  return `${prefix}${cliTruncate(name, room)}${suffix}`;
+  const room = Math.max(1, MODEL_CELL_WIDTH - 1 - suffix.length);
+  return `${cliTruncate(model.replace(/^gemini-/, ""), room)}${suffix}`;
 }
 
 const epoch = DateTime.toEpochMillis;

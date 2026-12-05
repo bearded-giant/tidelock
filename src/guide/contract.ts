@@ -6,7 +6,7 @@ export const contractText = `# Contract: {TITLE}
 <!-- Claude: copy to a scratch file outside the worktree, fill task placeholders and remove
 this comment and inapplicable sections. Leave REVIEW DIR for the delegate's mktemp output.
 Choose a model from foreman models and pass it to foreman start --model. Fill REVIEW MODEL and REVIEW EFFORT
-with the model and effort the digest's run: header shows ("<model> on agy, <effort>": the family,
+with the model and effort the digest's run: header shows ("<model>, <effort>": the family,
 without any agy: prefix or effort suffix), and check them there. When the effort is none (a
 model with a fixed effort), delete --effort "{REVIEW EFFORT}" from the review command.
 Start with foreman start <name> --worktree <path> --contract <this-file> --write --model <model>.

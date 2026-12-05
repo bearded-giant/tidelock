@@ -129,9 +129,9 @@ export function renderStatus(digest: Digest): string {
   ].join("  ");
 }
 
-/** Model, provider and effort as the text digest shows them. */
+/** Model and effort as the text digest shows them. */
 function runSettings(digest: Digest): string {
-  return `${digest.model} on ${digest.provider ?? "agy"}, ${digest.effort}`;
+  return `${digest.model}, ${digest.effort}`;
 }
 
 export function renderDigest(digest: Digest): string {

@@ -45,28 +45,29 @@ const rendered = (runs: readonly RunView[], columns: number) => {
 const modelFact = (data: RunView) =>
   detailHeader(state([data], 140), detail(data), "live").find(([label]) => label === "model")?.[1];
 
-describe("monitor provider tag", () => {
+describe("monitor model cell", () => {
   it.each([90, 100, 140])(
-    "keeps the tag and effort visible in the rendered model cell at %i columns",
+    "shows the model and effort without a provider tag in the rendered model cell at %i columns",
     (columns) => {
       const lines = rendered([neon, flash, fixed, untagged], columns);
       const row = (name: string) => lines.find((line) => line.includes(` ${name} `)) ?? "";
-      expect(row("neon")).toContain("agy 4-n… · high ");
-      expect(row("flash")).toContain("agy 3.8-… · low ");
-      expect(row("fixed")).toContain("agy claude-opu… ");
+      expect(row("neon")).toContain(" 4-neon · high ");
+      expect(row("flash")).toContain(" 3.8-flash · low ");
+      expect(row("fixed")).toContain(" claude-opus-4-7 ");
       expect(row("fixed")).not.toContain("none");
-      expect(row("untagged")).toContain("gemini-… · high ");
+      expect(row("untagged")).toContain(" 4-neon · high ");
+      expect(lines.join("\n")).not.toContain("agy ");
     },
   );
 
-  it("drops the model column, and the tag with it, below 90 columns", () => {
+  it("drops the model column below 90 columns", () => {
     const lines = rendered([neon], 80);
     expect(lines.slice(1).join("\n")).not.toMatch(/agy|4-ne|MODEL/);
   });
 
-  it("names the provider first on the agy detail model fact and omits effort none", () => {
-    expect(modelFact(neon)).toBe("agy · gemini-4-neon · high");
-    expect(modelFact(fixed)).toBe("agy · claude-opus-4-7");
+  it("shows the model alone on the detail model fact and omits effort none", () => {
+    expect(modelFact(neon)).toBe("gemini-4-neon · high");
+    expect(modelFact(fixed)).toBe("claude-opus-4-7");
     expect(modelFact(untagged)).toBe("gemini-4-neon · high");
   });
 });

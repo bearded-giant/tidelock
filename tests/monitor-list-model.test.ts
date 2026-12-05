@@ -43,11 +43,12 @@ describe("monitor list columns and row facts", () => {
     expect(rows(state([run("untitled", { title: null })]))[0]?.task).toBeNull();
   });
   it.each([
-    ["gemini-4-neon", "medium", "agy 4-ne… · med"],
-    ["gemini-4-neon", "high", "agy 4-n… · high"],
-    ["gemini-4-neon", "xhigh", "agy 4-… · xhigh"],
-    ["short", "low", "agy short · low"],
-    ["fixed-model", "none", "agy fixed-model"],
+    ["gemini-4-neon", "medium", "4-neon · med"],
+    ["gemini-4-neon", "high", "4-neon · high"],
+    ["gemini-4-neon", "xhigh", "4-neon · xhigh"],
+    ["gemini-4-hydrogen", "xhigh", "4-hydr… · xhigh"],
+    ["short", "low", "short · low"],
+    ["fixed-model", "none", "fixed-model"],
   ])("labels %s at %s effort", (model, effort, expected) => {
     expect(rows(state([run("model", { model, effort })]))[0]?.modelLabel).toBe(expected);
   });

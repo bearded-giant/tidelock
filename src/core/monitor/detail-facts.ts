@@ -1,7 +1,7 @@
 import { activeStates, type RunEvent } from "../../schemas/daemon";
 import type { Detail, RunView } from "../../schemas/monitor";
 import { tokenCount } from "../runs/digest";
-import { cleanText, oneLine, providerTag, stamp } from "./format";
+import { cleanText, oneLine, stamp } from "./format";
 import type { DetailLine, State, Tone } from "./model-types";
 
 /** Formats the run's command, file and token digest. */
@@ -65,12 +65,9 @@ export function detailConnection(detail: NonNullable<State["detail"]>) {
   return { connection, message };
 }
 
-/** Formats the model fact; a run that names its provider leads with it. */
+/** Formats the model fact; a fixed-effort model shows no effort. */
 function modelFact(run: RunView): string {
-  const tag = providerTag(run);
-  if (tag === null) return `${run.model} · ${run.effort}`;
-  const effort = run.effort === "none" ? null : run.effort;
-  return [tag, run.model, effort].filter(Boolean).join(" · ");
+  return run.effort === "none" ? run.model : `${run.model} · ${run.effort}`;
 }
 
 /** Formats the run's recorded worktree and execution metadata. */
