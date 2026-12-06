@@ -202,6 +202,8 @@ Start with `tidelock doctor`. It checks config, which `tidelock` is on `PATH`, a
 
 `Daemon: not running` is normal before the first run command starts it.
 
+After you sign agy in again or switch Google accounts, run `tidelock daemon stop` once the daemon is idle. A running daemon keeps the agy process it started, and that process keeps the old sign-in: doctor reports `Signed in: true` from a fresh `agy`, but a run that picks a model only the new account offers fails with `AgyRpcError`. The next run command starts a daemon with a fresh agy.
+
 When a run fails or goes `lost`, read `tidelock status`, `tidelock result` and `tidelock events <name> --verbose` before retrying, and check its worktree. `lost` means supervision ended, so make sure nothing is still writing before you follow up. `unknown` keeps the worktree reserved; don't start another run there. `tidelock guide recover` has the full procedure.
 
 Logs live under `$TIDELOCK_HOME/logs/`: `daemon.jsonl` for daemon diagnostics, `agy-stderr.log` for agy's stderr, and `agy-acp.log` for agy's own log. Each run's directory has `events.jsonl`, `questions.jsonl`, redacted agy messages in `agy.jsonl` and hand-offs in `turns/<n>.md`. Set `LOG_LEVEL=debug` for more detail.
